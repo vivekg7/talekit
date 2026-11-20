@@ -3,6 +3,7 @@ import { composeFrame, layerTransform } from '../src/engine/compose.js';
 import { cullOffFrame, parseTransform } from '../src/engine/cull.js';
 import { SceneSchema, ShotSchema, type Project } from '../src/engine/types.js';
 import { rasterize } from '../src/render/raster.js';
+import { sceneSheetSvg } from '../src/render/sheets.js';
 
 const W = 1280;
 const H = 720;
@@ -146,5 +147,23 @@ describe('what is drawn far off the frame', () => {
       const p = closeUp(scene, { zoom: 2.5, x, y }, 4);
       expect(isPng(rasterize(composeFrame(p, p.shots[0], 1.3), 320))).toBe(true);
     }
+  });
+
+  it('culls the scene sheet as it does a frame', () => {
+    // A see-through paving joint two frames right of the frame and below it: drawn raw on
+    // the anchor sheet or in its camera tiles, resvg aborted the whole process.
+    const joint = `<path d='M2666.5 737.8 L2860.9 779.8' stroke='#c4a373' stroke-width='2.1' opacity='0.55'/>`;
+    const p = closeUp(
+      {
+        id: 'bagh',
+        name: 'garden',
+        far: `<rect width='${W}' height='${H}' fill='#bfe3f2'/>`,
+        svg: `<rect y='400' width='${W}' height='320' fill='#7aa55c'/>${joint}`,
+      },
+      {}
+    );
+    const svg = sceneSheetSvg(p, p.scenes.bagh);
+    expect(svg).not.toContain('M2666.5');
+    expect(isPng(rasterize(svg, 320))).toBe(true);
   });
 });

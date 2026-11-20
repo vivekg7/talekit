@@ -22,6 +22,7 @@ import { MAX_TURN, springParts } from '../engine/springs.js';
 import { SWAY_FAR, swayMost, swayTip } from '../engine/sway.js';
 import { LOOK_LIMIT, sailLean } from '../engine/timeline.js';
 import { composeFrame, layerTransform, PARALLAX } from '../engine/compose.js';
+import { cullOffFrame, IDENTITY } from '../engine/cull.js';
 import { frameSvg } from './sketch.js';
 import { CAST_DEFS, castLights, floorMap, throwOf } from '../engine/cast.js';
 import { effectsSvg, fireLights, type EffectLayer } from '../engine/effects.js';
@@ -636,6 +637,19 @@ export function sceneSheetSvg(project: Project, scene: Scene): string {
     scene.far || scene.near ? layerStrip(project, scene) : undefined,
     scene.weather || scene.effects.length || scene.sway ? motionStrip(project, scene) : undefined,
   ].filter((x) => x !== undefined);
+  // Culled as a film frame is: resvg aborts on a see-through shape far off the canvas (cull.ts).
+  const art = cullOffFrame(
+    (scene.far ? `<g>${scene.far}</g>` : '') +
+      fx('far') +
+      `<g>${scene.svg}</g>${fx('stage')}${ghost}` +
+      (scene.foreground ? `<g>${scene.foreground}</g>` : '') +
+      fx('front') +
+      (scene.near ? `<g>${scene.near}</g>` : '') +
+      fx('near'),
+    IDENTITY,
+    W,
+    H
+  );
   let y = H;
   let below = '';
   for (const st of strips) {
@@ -645,13 +659,7 @@ export function sceneSheetSvg(project: Project, scene: Scene): string {
   return (
     `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${n(y)}' viewBox='0 0 ${W} ${n(y)}'>` +
     `<rect width='${W}' height='${n(y)}' fill='#000'/>` +
-    (scene.far ? `<g>${scene.far}</g>` : '') +
-    fx('far') +
-    `<g>${scene.svg}</g>${fx('stage')}${ghost}` +
-    (scene.foreground ? `<g>${scene.foreground}</g>` : '') +
-    fx('front') +
-    (scene.near ? `<g>${scene.near}</g>` : '') +
-    fx('near') +
+    art +
     marks +
     depthBars +
     `<text x='12' y='28' font-family='${LABEL_FONT}' font-size='20' fill='#fff' stroke='#000' stroke-width='4' paint-order='stroke'>${escapeXml(scene.name)} (${scene.id}) · green = anchors · yellow = stage shortcuts${scene.shelters.length ? ' · blue = shelters' : ''}${lights.length ? ' · yellow rings = lights' : ''}${scene.sway ? ' · pink = sway pivots' : ''}${scene.perspective ? ' · cyan bars = perspective' : ''}</text>` +
@@ -725,7 +733,7 @@ function layerStrip(project: Project, scene: Scene): { svg: string; height: numb
       out += `<g transform='${at(1)}'>${scene.svg}${scene.foreground ?? ''}</g>`;
     if (parts.includes('near') && scene.near)
       out += `<g transform='${at(scene.parallax?.near ?? PARALLAX.near)}'>${scene.near}</g>`;
-    return out;
+    return cullOffFrame(out, IDENTITY, W, H);
   };
   const still = { zoom: 1, x: W / 2, y: H / 2 };
   const y = H - H / (2 * zoom);
