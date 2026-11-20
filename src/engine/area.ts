@@ -19,6 +19,12 @@ export function inArea(area: Area, p: XY): boolean {
   return inside;
 }
 
+/** Halfway down an area from its back to its front: where a solid stands, for depth. */
+export function middleY(area: Area): number {
+  const ys = area.map((p) => p[1]);
+  return (Math.min(...ys) + Math.max(...ys)) / 2;
+}
+
 /** The nearest point of an area to p: p itself if it is inside. */
 export function nearestIn(area: Area, p: XY): XY {
   return inArea(area, p) ? p : nearestOnEdge(area, p);

@@ -52,9 +52,17 @@ function toScene(frame: FrameState, W: number, H: number, x: number, y: number):
   return { x: r((x - W / 2) / c.zoom + c.x), y: r((y - H / 2) / c.zoom + c.y) };
 }
 
-/** Art drawn over the actors: the foreground, the near layer, a fire standing on the stage. */
+/**
+ * Art drawn over the actors: the foreground, the near layer, a fire standing on the stage, a
+ * solid drawn by depth.
+ */
 const covers = (scene: Scene) =>
-  !!(scene.foreground || scene.near || scene.effects.some(standsAmong));
+  !!(
+    scene.foreground ||
+    scene.near ||
+    scene.effects.some(standsAmong) ||
+    Object.values(scene.solids ?? {}).some((s) => s.layer === 'depth')
+  );
 const hasCover = (frame: FrameState) => covers(frame.scene);
 
 /** Each speaker's face clear of the art in front of the actors, through each of its lines. */
@@ -98,7 +106,7 @@ function faceRule(project: Project, shot: Shot): Finding[] {
       actors: [id],
       at,
       message:
-        `'${id}''s face is ${r(share * 100)}% behind the scenery drawn in front of the actors (the scene's foreground or near layer, or a fire in front of it) while it says "${words}": ` +
+        `'${id}''s face is ${r(share * 100)}% behind the scenery drawn in front of the actors (the scene's foreground or near layer, or a fire or a solid drawn by depth in front of it) while it says "${words}": ` +
         `move it out from behind, or take that part of the art out of the way.`,
     });
   }

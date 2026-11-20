@@ -99,3 +99,39 @@ describe('a hidden actor', () => {
     expect(found(p)).toEqual([]);
   });
 });
+
+describe('behind a solid drawn by depth', () => {
+  // A hedge whose footprint runs from y 600 to 640: whoever stands further back is behind it.
+  function hedge(at: { x: number; y: number }): Project {
+    const p = project({ kid: { at: { ...at, scale: 0.5 }, hidden: true } }, []);
+    const park = p.scenes.park;
+    const solid = {
+      area: [
+        [560, 600],
+        [720, 600],
+        [720, 640],
+        [560, 640],
+      ] as [number, number][],
+      layer: 'depth' as const,
+    };
+    p.scenes.park = {
+      ...park,
+      foreground: undefined,
+      svg:
+        park.svg +
+        "<g id='hedge'><rect x='560' y='420' width='160' height='210' fill='#3c6b35'/></g>",
+      solids: { hedge: solid },
+    };
+    return p;
+  }
+
+  it('hides whoever is behind it', () => {
+    expect(found(hedge({ x: 640, y: 590 }))).toEqual([]);
+  });
+
+  it('not whoever is in front of it, drawn over it', () => {
+    expect(found(hedge({ x: 640, y: 660 })).map((x) => [x.code, x.actors[0]])).toEqual([
+      ['sight.hidden', 'kid'],
+    ]);
+  });
+});

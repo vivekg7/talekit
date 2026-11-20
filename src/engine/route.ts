@@ -5,10 +5,11 @@
  * areas only has its solids gone round. A solid is passed on one side only: the art is flat,
  * so a walker behind one painted in `svg` would show in front of it, and one in `foreground`
  * is drawn over everyone; the strip behind (or in front of) its footprint is in the way too.
+ * One drawn by `depth` is drawn among the walkers, so either side is right.
  * Found on a visibility graph: every corner stood a step off, joined wherever the straight
  * line between two stays on the ground.
  */
-import { dist, EDGE_TOLERANCE, groundOf, inArea, nearestIn, type XY } from './area.js';
+import { dist, EDGE_TOLERANCE, groundOf, inArea, middleY, nearestIn, type XY } from './area.js';
 import type { Area, Scene } from './types.js';
 
 /** How far off a corner the way turns, scene pixels at scale 1: room for the feet. */
@@ -59,14 +60,15 @@ const FAR = 1e4;
 
 /**
  * What of a solid is in the way: its footprint, and the strip behind it (painted in `svg`)
- * or in front of it (in `foreground`), from the middle of the footprint on.
+ * or in front of it (in `foreground`), from the middle of the footprint on. Drawn by
+ * `depth`, only its footprint.
  */
-export function solidBlock(solid: { area: Area; layer?: 'svg' | 'foreground' }): Area[] {
+export function solidBlock(solid: { area: Area; layer?: 'svg' | 'foreground' | 'depth' }): Area[] {
+  if (solid.layer === 'depth') return [solid.area];
   const xs = solid.area.map((p) => p[0]);
-  const ys = solid.area.map((p) => p[1]);
   const x0 = Math.min(...xs);
   const x1 = Math.max(...xs);
-  const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const mid = middleY(solid.area);
   const end = solid.layer === 'foreground' ? FAR : -FAR;
   return [
     solid.area,

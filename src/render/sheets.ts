@@ -1,5 +1,5 @@
 import { depthOf, perspectiveAt } from '../engine/depth.js';
-import { groundOf } from '../engine/area.js';
+import { groundOf, middleY } from '../engine/area.js';
 import type { Finding } from '../engine/world.js';
 import type { Area } from '../engine/types.js';
 import {
@@ -550,12 +550,16 @@ export function sceneSheetSvg(project: Project, scene: Scene): string {
   for (const a of ground.deep) world += area(a, '#3fa9ff', 'water');
   for (const a of ground.shallow) world += area(a, '#9fdcff', 'water (wade)');
   for (const a of ground.climb) world += area(a, '#ff9f1c', 'climb');
-  for (const [id, sol] of Object.entries(scene.solids ?? {}))
-    world += area(
-      sol.area,
-      '#ff5a4f',
-      `solid ${escapeXml(id)} (passed ${sol.layer === 'foreground' ? 'behind' : 'in front'})`
-    );
+  for (const [id, sol] of Object.entries(scene.solids ?? {})) {
+    const passed = { svg: 'in front', foreground: 'behind', depth: 'either side' }[sol.layer];
+    world += area(sol.area, '#ff5a4f', `solid ${escapeXml(id)} (passed ${passed})`);
+    // Drawn by depth: the line it stands at, feet behind it are drawn behind it.
+    if (sol.layer === 'depth') {
+      const xs = sol.area.map((p) => p[0]);
+      const y = n(middleY(sol.area));
+      world += `<line x1='${n(Math.min(...xs))}' y1='${y}' x2='${n(Math.max(...xs))}' y2='${y}' stroke='#ff5a4f' stroke-width='3'/>`;
+    }
+  }
   marks = world + marks;
   // Each swaying group's pivot, a pink ring, labelled with its id (on far or near, in that
   // layer's own coordinates, which line up with the frame when the camera is at rest).

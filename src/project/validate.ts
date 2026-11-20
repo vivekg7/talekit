@@ -1,4 +1,4 @@
-import { missingColorTokens } from '../engine/svg.js';
+import { liftGroups, missingColorTokens } from '../engine/svg.js';
 import { lintCharacter } from './construction.js';
 import { sightFindings } from './sight.js';
 import { follows } from '../engine/stage.js';
@@ -305,6 +305,17 @@ export function validateScene(
   if (Object.keys(s.anchors).length === 0 && !(sketched && !s.svg))
     warn(where, 'no anchors; only the stage shortcuts left/center/right are available');
   out.push(...swayProblems(s));
+  const depth = Object.entries(s.solids ?? {}).filter(([, sol]) => sol.layer === 'depth');
+  const { groups } = liftGroups(
+    s.svg,
+    depth.map(([id]) => id)
+  );
+  for (const [id] of depth)
+    if (!groups.has(id))
+      error(
+        where,
+        `solid '${id}' is drawn by depth, but svg has no top-level <g id='${id}'> holding its picture (not inside another group)`
+      );
   return out;
 }
 

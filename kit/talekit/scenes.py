@@ -150,8 +150,13 @@ def solid(x, y, width, depth, layer="svg", sides=12):
     """A solid: the oval footprint on the floor of something feet cannot pass through (a
     well's ring, a trunk's foot, a boulder), centred on (x, y), `width` across and `depth`
     from back to front. layer="foreground" when its picture is drawn there, so walks go
-    round its back; in "svg" (the default) they go round its front.
-    scene["solids"] = {"well": solid(850, 632, 290, 60, "foreground")}."""
+    round its back; in "svg" (the default) they go round its front. layer="depth" for a
+    prop some shots stand behind and others before (a fallen log, a trunk, a cart): draw
+    it in svg as a top-level <g id> named as the solid, and the engine draws it among the
+    actors, behind whoever's feet are nearer than y and over whoever's are further back;
+    walks pass either side.
+    scene["solids"] = {"well": solid(850, 632, 290, 60, "foreground")}
+    scene["solids"] = {"log": solid(600, 628, 340, 36, "depth")}."""
     pts = [
         [
             round(x + width / 2 * math.cos(2 * math.pi * i / sides)),

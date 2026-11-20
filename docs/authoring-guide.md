@@ -481,9 +481,11 @@ height above the floor and ½ their height in front.
 Anchors used together need a character's width between them (~150 px,
 more at smaller `scale`).
 
-`foreground` is drawn over the actors (table edge, fence). Water is a
-translucent foreground from the waterline down: a swan is cut there, a
-fish lower swims under it, a lower point sinks deeper.
+`foreground` is drawn over the actors (table edge, fence); something
+some stand behind and others before is a `depth` solid instead
+([Layers and depth](#layers-and-depth)). Water is a translucent
+foreground from the waterline down: a swan is cut there, a fish lower
+swims under it, a lower point sinks deeper.
 
 Floor band in the bottom 15–25% of the frame; middle third clear for faces
 and bubbles; a 220 px character is ~⅓ of the frame height. The anchor
@@ -511,7 +513,9 @@ well, door) a ~3 px `#2e2633` outline.
 - **`solids`**: footprints feet cannot cross, by name:
   `{ "well": { "area": [[x, y], ...], "layer": "svg" } }` (the well's ring,
   cot legs, trunk foot, not the picture). `layer` `svg` (default): drawn
-  under everyone, walks pass in front; `foreground`: walks pass behind.
+  under everyone, walks pass in front; `foreground`: walks pass behind;
+  `depth`: drawn among the actors, walks pass either side
+  ([Layers and depth](#layers-and-depth)).
 
 ```json
 "walk": [
@@ -585,8 +589,9 @@ renders until each is fixed or waived.
   swung prop or tool `tip` too far, or a long stick too close); says where
   to stand. `give.reach`: a `give`'s two too far apart or facing away.
 - `sight.face`: a speaker's face more than half behind `foreground`,
-  `near` art or a stage fire's flames during its line (art under ~70%
-  opacity, such as water, does not count; a peek round a pillar is fine).
+  `near` art, a `depth` solid or a stage fire's flames during its line
+  (art under ~70% opacity, such as water, does not count; a peek round a
+  pillar is fine).
   `sight.hidden`: a `hidden` actor shows.
 
 Waive only what the film means, in the shot's `allow` (or the scene's, for
@@ -605,6 +610,24 @@ the right `habitat`.
   the camera. Actors cannot stand on `far` things.
 - `near`: things at the lens over everything (corner leaves, bottom
   grass), `parallax.near` (1–3, default 1.4). Keep it to the edges.
+- **Props in depth**: a thing standing on the floor that some shots pass
+  behind and others stand before (a fallen log, a trunk, a boulder, a
+  cart) is one scene, not a `svg` and a `foreground` variant. Draw it in
+  `svg` as a top-level `<g id>` and give the solid of the same name
+  `"layer": "depth"`. The engine takes the group out of the stage and
+  draws it among the actors (and stage fires) at the middle of its
+  footprint, back to front: feet further back are behind it, nearer in
+  front; a sitter counts by the floor under the seat, so someone sat on
+  the log is in front of it. Walks pass it on either side, the shorter
+  way; it hides like `foreground` art (`hidden`, `sight.face`); `sway`
+  works on it or on groups inside it. The anchor sheet draws its depth
+  line solid red across the footprint. It is painted art, so it takes no
+  haze or cast shadow: paint its own.
+
+```json
+"svg": "...<g id='log'><path d='M420 600 ...' fill='#7a4b2a'/></g>",
+"solids": { "log": { "area": [[420, 610], [760, 610], [760, 645], [420, 645]], "layer": "depth" } }
+```
 
 Interiors rarely need `far`; library `park` and `street` are layered
 examples. The anchor sheet shows each layer and zoomed edges: look for
@@ -821,10 +844,10 @@ Paint shadows of painted things falling the same way.
 - `sketch: "<id>"` draws code on the stage under everything else, and
   `sketchParams` hands it values ([Sketches](#sketches-the-open-canvas)).
 - `hidden: true`: someone meant to be out of sight behind nearer art (a spy
-  behind a `foreground` boulder); the check flags any part that shows
-  (`sight.hidden`). Art under ~70% opacity does not hide. For a peek,
-  `set: { hidden: false }` while up, `true` once down. Bubbles do not avoid
-  hidden faces.
+  behind a `foreground` or `depth` boulder); the check flags any part
+  that shows (`sight.hidden`). Art under ~70% opacity does not hide. For a
+  peek, `set: { hidden: false }` while up, `true` once down. Bubbles do
+  not avoid hidden faces.
 - **Draw order is by feet**: lower on screen is in front. To pass behind
   someone, use a smaller `y`.
 - Positions (`at`, `to`, `set.at`): an anchor name or a point

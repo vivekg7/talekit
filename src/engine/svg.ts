@@ -47,6 +47,28 @@ export function topLevelPieces(svg: string): string[] {
 }
 
 /**
+ * Take the top-level `<g id>` groups named in `ids` out of a fragment: what is left, and each
+ * group found, whole. Only top-level ones, since one inside another group would lose that
+ * group's transform and style on the way out.
+ */
+export function liftGroups(
+  svg: string,
+  ids: string[]
+): { rest: string; groups: Map<string, string> } {
+  const want = new Set(ids);
+  const groups = new Map<string, string>();
+  let rest = svg;
+  for (const piece of topLevelPieces(svg)) {
+    const id = /^<g\b[^>]*?\bid=(['"])(.*?)\1/.exec(piece)?.[2];
+    if (id === undefined || !want.has(id) || groups.has(id)) continue;
+    groups.set(id, piece);
+    const i = rest.indexOf(piece);
+    rest = rest.slice(0, i) + rest.slice(i + piece.length);
+  }
+  return { rest, groups };
+}
+
+/**
  * How far down the page a top-level piece reaches, [top, bottom], stroke included, or
  * undefined when that cannot be told cheaply (a group, a transform, a path with relative
  * commands). Bezier control points and arc radii widen it, so it never comes out short.

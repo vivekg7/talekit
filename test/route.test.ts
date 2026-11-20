@@ -80,6 +80,24 @@ describe('a walk round what is in the way', () => {
     expect(path[path.length - 1]).toEqual({ x: 1000, y: 620 });
   });
 
+  it('round either side of one drawn by depth, the shorter way: here its narrower back', () => {
+    // A cart seen from the front: much wider and deeper in front of the walk than behind it.
+    const cart: Area = [
+      [600, 600],
+      [680, 600],
+      [800, 700],
+      [480, 700],
+    ];
+    const p = across({ solids: { cart: { area: cart, layer: 'depth' } } });
+    expect(solidBlock({ area: cart, layer: 'depth' })).toEqual([cart]);
+    const path = feet(p);
+    for (const f of path) expect(inArea(cart, f)).toBe(false);
+    expect(Math.min(...path.map((f) => f.y))).toBeLessThan(600);
+    expect(Math.max(...path.map((f) => f.y))).toBeCloseTo(620);
+    expect(path[path.length - 1]).toEqual({ x: 1000, y: 620 });
+    expect(shotFindings(p, p.shots[0])).toEqual([]);
+  });
+
   it('takes longer to go round than straight, at the same pace', () => {
     const scene = {
       ...across({}).scenes.park,

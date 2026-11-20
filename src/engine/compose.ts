@@ -32,10 +32,10 @@ import { bubblePlace, bubbleSpec } from './place.js';
 import { needsShaping, shapedText } from './glyphs.js';
 import { clamp01, easeInOut } from './easing.js';
 import { cullOffFrame, IDENTITY, type Affine } from './cull.js';
-import { escapeXml, n, scopeIds } from './svg.js';
+import { escapeXml, liftGroups, n, scopeIds } from './svg.js';
 import { defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
 import { resolveFrame, turnBy, type FrameState } from './timeline.js';
-import type { Project, Shot, View, Weather } from './types.js';
+import type { Project, Scene, Shot, View, Weather } from './types.js';
 import {
   effectsSvg,
   fireLights,
@@ -44,6 +44,7 @@ import {
   type FireLight,
 } from './effects.js';
 import { airOf, hazeAt, type Air } from './depth.js';
+import { middleY } from './area.js';
 import type { Pose } from './motion.js';
 import { rigOf } from './rigs.js';
 import type { ActorState } from './timeline.js';
@@ -313,10 +314,7 @@ function lit(svg: string, id: string, { slopes, offsets }: Tone): string {
   );
 }
 
-/**
- * How far back an actor is drawn, for the order it goes in among the fires standing on the
- * stage: its feet, or those of whoever carries it or it stands on (as timeline.ts sorts).
- */
+/** Whoever an actor's depth comes from: itself, or whoever carries it or it stands on. */
 function rootOf(byId: Map<string, ActorState>, a: ActorState): ActorState {
   for (let i = 0; i < 8; i++) {
     const next = byId.get(a.heldBy ?? a.nockedOn ?? a.on ?? '');
@@ -324,6 +322,57 @@ function rootOf(byId: Map<string, ActorState>, a: ActorState): ActorState {
     a = next;
   }
   return a;
+}
+
+/**
+ * How far back an actor is, for the order it goes in among what stands on the stage (fires,
+ * solids drawn by depth): the feet of its root (as timeline.ts sorts), or the floor under
+ * the seat it sits on, so someone sat on a log is in front of it.
+ */
+function floorOf(byId: Map<string, ActorState>, a: ActorState): number {
+  const r = rootOf(byId, a);
+  return r.y + (r.sit > 0 && !r.perched ? r.seat : 0);
+}
+
+const STAGES = new WeakMap<Scene, { stage: string; solids: { y: number; svg: string }[] }>();
+
+/**
+ * A scene's stage art without its solids drawn by depth, and each of those with the floor y
+ * it stands at (the middle of its footprint), back to front.
+ */
+function stageOf(scene: Scene): { stage: string; solids: { y: number; svg: string }[] } {
+  let got = STAGES.get(scene);
+  if (!got) {
+    const ids = Object.entries(scene.solids ?? {}).filter(([, s]) => s.layer === 'depth');
+    const { rest, groups } = liftGroups(
+      scene.svg,
+      ids.map(([id]) => id)
+    );
+    const solids = ids
+      .filter(([id]) => groups.has(id))
+      .map(([id, s]) => ({ y: middleY(s.area), svg: groups.get(id)! }))
+      .sort((a, b) => a.y - b.y);
+    STAGES.set(scene, (got = { stage: rest, solids }));
+  }
+  return got;
+}
+
+/**
+ * Everything standing on the stage that is drawn in depth order with the actors, back to
+ * front: the fires on it and the solids drawn by depth, swayed for now.
+ */
+function standingOn(
+  scene: Scene,
+  t: number,
+  wind: number,
+  W: number,
+  H: number
+): { y: number; svg: string }[] {
+  const solids = stageOf(scene).solids.map(({ y, svg }) => ({
+    y,
+    svg: `<g class='solid'>${swayLayer(svg, scene.sway, t, wind)}</g>`,
+  }));
+  return [...standingEffects(scene.effects, t, wind, W, H), ...solids].sort((a, b) => a.y - b.y);
 }
 
 /**
@@ -390,9 +439,10 @@ const svgDocument = (w: number, h: number, body: string) =>
  * only what is drawn (its alpha) counts. With `only`, that actor alone. Otherwise what is
  * drawn over the actors: the scene's foreground and its near layer, as swayed now (art
  * only: rain, smoke and the like come and go), and with `over`, everyone drawn in front of
- * that actor as well. With `over` or `front`, also the fires standing on the stage in front
- * of that actor (effects.ts `standsAmong`), whose flames are drawn over it. Drawn `zoom`
- * times the frame's size, of the part of it in `crop` (frame pixels) if given.
+ * that actor as well. With `over` or `front`, also what stands on the stage in front of
+ * that actor: the fires (effects.ts `standsAmong`), whose flames are drawn over it, and the
+ * solids drawn by depth. Drawn `zoom` times the frame's size, of the part of it in `crop`
+ * (frame pixels) if given.
  */
 export function maskDocument(
   project: Project,
@@ -429,8 +479,8 @@ export function maskDocument(
     const me = front ? frame.actors.find((a) => a.id === front) : undefined;
     if (me) {
       const byId = new Map(frame.actors.map((a) => [a.id, a]));
-      const y = rootOf(byId, me).y;
-      for (const f of standingEffects(scene.effects, frame.t, weather.wind ?? 0, W, H))
+      const y = floorOf(byId, me);
+      for (const f of standingOn(scene, frame.t, weather.wind ?? 0, W, H))
         if (f.y > y) world += f.svg;
     }
     if (scene.foreground) world += sway(scene.foreground);
@@ -508,13 +558,13 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
   const planeZoom = (plane: EffectLayer) =>
     Math.pow(c.zoom, plane === 'far' ? farP : plane === 'near' ? nearP : 1);
   // A fire on the stage stands among the actors: its glow goes on the floor with the stage
-  // effects, the fire itself in depth order with them (standingEffects).
+  // effects, the fire itself in depth order with them, as do the solids drawn by depth.
   const fx = (plane: EffectLayer) =>
     effectsSvg(scene.effects, plane, frame.t, w.wind ?? 0, W, H, {
       zoom: planeZoom(plane),
       among: true,
     });
-  const standing = standingEffects(scene.effects, frame.t, w.wind ?? 0, W, H);
+  const standing = standingOn(scene, frame.t, w.wind ?? 0, W, H);
   const fires = fireLights(scene.effects, frame.t, W, H);
   // The air between the camera and whoever stands further back (depth.ts).
   const air = airOf(scene, w, scene.ground ?? defaultGround(project.meta));
@@ -527,7 +577,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     : '';
   let world =
     (canvas?.screen ? '' : sketch) +
-    `<g class='scene'>${sway(scene.svg)}</g>` +
+    `<g class='scene'>${sway(stageOf(scene).stage)}</g>` +
     fx('stage') +
     sky.stage;
   // Footprints in sand or snow lie on the floor, under the shadows.
@@ -548,11 +598,11 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
   let onWater = '';
   let stood = 0;
   for (const [i, { actor, pose }] of posed.entries()) {
-    // The fires further back than this actor (and what it carries) go down first; one
+    // What stands further back than this actor (and what it carries) goes down first; a fire
     // standing just where it does (a flare cast at the fire's own spot) behind it.
-    const root = rootOf(byId, actor);
-    while (stood < standing.length && standing[stood].y <= root.y) world += standing[stood++].svg;
-    const depth = root.perspective;
+    const floor = floorOf(byId, actor);
+    while (stood < standing.length && standing[stood].y <= floor) world += standing[stood++].svg;
+    const depth = rootOf(byId, actor).perspective;
     const { light, tone } = lightOf(actor, w, fires, sun, air, depth);
     const onIt = overArcher.get(actor.id) ?? [];
     const bow = onIt.map((j) => posed[j]).find((o) => !o.actor.nockedOn);

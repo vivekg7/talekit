@@ -115,7 +115,8 @@ export interface ActorState {
   visible: boolean;
   /**
    * Meant to be out of sight behind what is drawn in front of it (the scene's foreground,
-   * the near layer, someone nearer): drawn as usual, and checked to be covered whole.
+   * the near layer, a solid drawn by depth, someone nearer): drawn as usual, and checked to
+   * be covered whole.
    */
   hidden?: boolean;
   opacity: number;

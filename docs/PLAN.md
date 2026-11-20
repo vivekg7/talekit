@@ -608,6 +608,18 @@ are a few lines of our own.
   the front walked "into" a foreground wall). **Openings are not built**: a
   gap is where no footprint is, which is enough until enclosures have insides
   on screen.
+- **Props in depth** (solid `layer: 'depth'`): a log one shot hides behind and
+  the next stands before took two scene variants (one with it moved into
+  `foreground`). Now the solid's picture, a top-level `<g id>` of `svg` named
+  as the solid, is lifted out of the stage and drawn in the depth sort with the
+  actors and stage fires, so walks pass either side. A third layer of solids,
+  not a separate `props` record: what stands among the actors is nearly always
+  something feet go round, and the footprint already says where it stands. It
+  stands at the footprint's middle (feet outside the footprint sort the same
+  at any line inside it); actors count by the floor under a seat, fires too,
+  so someone sat on the log is in front of it. Top-level only, since a nested
+  group would lose its parent's transform. Its shadow and haze stay painted, as
+  the rest of the stage's are.
 - **Art checks** (construction warnings, shown on sheets): a split elbow (the
   drawing reaching more than 4 units past the joint disc; the message gives
   the `bends` that centres it) and a sway whose far end moves more than 40 px

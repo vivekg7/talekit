@@ -721,16 +721,16 @@ export const SceneSchema = z.object({
           "Its footprint on the floor: a polygon of [x, y] corners round where it stands on the ground (the well's ring, the cot's legs, a trunk's foot, a boulder's base), not round its picture"
         ),
         layer: z
-          .enum(['svg', 'foreground'])
+          .enum(['svg', 'foreground', 'depth'])
           .default('svg')
           .describe(
-            'Where its picture is drawn, which decides the side walks pass it on: in `svg` (the default) actors are drawn over it, so they go round its front, never behind it; in `foreground` it is drawn over them, so they go round its back'
+            "Where its picture is drawn, which decides the side walks pass it on: in `svg` (the default) actors are drawn over it, so they go round its front, never behind it; in `foreground` it is drawn over them, so they go round its back. `depth`: its picture is a top-level <g id> in svg named as the solid (<g id='log'>), which the engine takes out of the stage and draws among the actors by depth, at the middle of its footprint from back to front: whoever's feet (a sitter's, the floor under the seat) are further back is behind it, whoever's are nearer in front, so one scene serves a shot with someone hiding behind the log and one with people standing before it. Walks pass it on either side"
           ),
       })
     )
     .optional()
     .describe(
-      'Things standing on the floor that feet cannot pass through: { well: { area: [[560, 600], [720, 600], [730, 640], [550, 640]] } }. A `walk` or `run` whose straight line crosses one goes round it on its own, by the shortest way the walk areas leave (it keeps to them, so it crosses water only by a walk area laid over it, a bridge), on the side its `layer` lets it be seen right; standing inside one is an error. A spot on one (a seat on the cot) is still walked to, straight in at the end. A gap between two is a way through: a hedge with a gap is two solids'
+      'Things standing on the floor that feet cannot pass through: { well: { area: [[560, 600], [720, 600], [730, 640], [550, 640]] } }. A `walk` or `run` whose straight line crosses one goes round it on its own, by the shortest way the walk areas leave (it keeps to them, so it crosses water only by a walk area laid over it, a bridge), on the side its `layer` lets it be seen right (either side for `depth`); standing inside one is an error. A spot on one (a seat on the cot) is still walked to, straight in at the end. A gap between two is a way through: a hedge with a gap is two solids'
     ),
   allow: AllowSchema,
   anchors: z.record(z.string(), AnchorSchema).default({}),
@@ -1044,7 +1044,7 @@ export const CastMemberSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "Meant to be out of sight behind what is drawn in front of it: the scene's foreground or near layer, or someone nearer (a spy behind the boulder, a thief behind the hedge). Drawn as usual, unlike `visible: false`; the check renders the frame and flags any of it that shows. `set: { hidden: false }` for a peek out, `true` again to duck back"
+      "Meant to be out of sight behind what is drawn in front of it: the scene's foreground or near layer, a solid drawn by `depth` in front of it, or someone nearer (a spy behind the boulder, a thief behind the hedge). Drawn as usual, unlike `visible: false`; the check renders the frame and flags any of it that shows. `set: { hidden: false }` for a peek out, `true` again to duck back"
     ),
   emotion: EmotionSchema.default('neutral'),
   on: IdSchema.optional().describe(
