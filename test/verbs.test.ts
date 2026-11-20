@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { holdPoint, poseFor } from '../src/engine/actor.js';
 import { composeFrame } from '../src/engine/compose.js';
-import { toRoot } from '../src/engine/gait.js';
+import { footPoint, toRoot } from '../src/engine/gait.js';
 import { applyVerb, basePose, chewing, emptyPose } from '../src/engine/motion.js';
 import { RIGS, rigOf, type Rig } from '../src/engine/rigs.js';
 import { resolveFrame, type ActorState } from '../src/engine/timeline.js';
@@ -279,5 +279,86 @@ describe('`after`', () => {
     timeActions(p, p.shots[0]);
     // Unvoiced, three words show 2.2 s; a caption, 3 s.
     expect(p.shots[0].actions.map((a) => a.t)).toEqual([0.5, 1, 3.7, 3.4, 6.7]);
+  });
+});
+
+describe('bow, duck, kneel, laugh', () => {
+  const rig = RIGS.humanoid;
+  type How = Parameters<typeof applyVerb>[10];
+  const how = (verb: Parameters<typeof applyVerb>[2], u: number, extra: How = {}, span = 2) => {
+    const p = basePose(rig, 'idle', 0, 0);
+    applyVerb(rig, p, verb, u, 0, undefined, span, undefined, false, 0, extra);
+    return p;
+  };
+  type P = ReturnType<typeof how>;
+  const floor = (p: P, leg: string) => footPoint(rig, p, leg)[1];
+  const at = (p: P, part: string, point: [number, number]) => {
+    const [x, y] = toRoot(rig, p, part, point);
+    return [x + p.dx, y + p.dy];
+  };
+
+  it('bows from the waist, the back and the legs straight, as deep as `amount`', () => {
+    const small = how('bow', 0.5, { amount: 0.25 });
+    const deep = how('bow', 0.5, { amount: 1 });
+    expect(small.rot.torso).toBeGreaterThan(15);
+    expect(deep.rot.torso).toBeGreaterThan(75);
+    for (const p of [small, deep]) {
+      expect(Math.abs(p.bend.legL ?? 0)).toBeLessThan(1);
+      for (const leg of ['legL', 'legR']) expect(floor(p, leg)).toBeCloseTo(400, 0);
+    }
+    // What hangs below the waist (a kurta's skirt) hangs on; and the bow comes back up.
+    expect(deep.bend.torso).toBeLessThan(-60);
+    expect(how('bow', 1, { amount: 1 }).rot.torso ?? 0).toBeCloseTo(0, 3);
+  });
+
+  it('ducks down fast, head tucked, and comes up again', () => {
+    const down = how('duck', 0.15, {}, 0.9);
+    expect(down.dy).toBeGreaterThan(40);
+    expect(down.rot.head).toBeGreaterThan(5);
+    for (const leg of ['legL', 'legR']) expect(floor(down, leg)).toBeCloseTo(400, 0);
+    expect(how('duck', 0.15, { amount: 1 }, 0.9).dy).toBeGreaterThan(down.dy);
+    expect(how('duck', 1, {}, 0.9).dy).toBeCloseTo(0, 3);
+  });
+
+  it('kneels on the far knee with the near foot planted in front, or on both', () => {
+    const one = how('kneel', 0.5);
+    expect(at(one, 'legL', rig.bends.legL)[1]).toBeGreaterThan(385);
+    expect(floor(one, 'legR')).toBeCloseTo(400, 0);
+    expect(footPoint(rig, one, 'legR')[0]).toBeGreaterThan(160);
+    // The shin on the floor lies back along it.
+    expect(floor(one, 'legL')).toBeGreaterThan(365);
+    expect(footPoint(rig, one, 'legL')[0]).toBeLessThan(40);
+    // The near hand rests on the raised knee.
+    const [kx, ky] = at(one, 'legR', rig.bends.legR);
+    const [hx, hy] = at(one, 'armR', rig.hold.point);
+    expect(Math.hypot(hx - kx - 4, hy - ky + 16)).toBeLessThan(3);
+    const both = how('kneel', 0.5, { knees: 2 });
+    for (const leg of ['legL', 'legR'])
+      expect(at(both, leg, rig.bends[leg])[1]).toBeGreaterThan(385);
+  });
+
+  it('laughs with the head thrown back, a chuckle less, the face laughing', () => {
+    const big = how('laugh', 0.5, { amount: 1 });
+    const chuckle = how('laugh', 0.5, { amount: 0.3 });
+    expect(big.rot.head).toBeLessThan(-25);
+    expect(chuckle.rot.head).toBeLessThan(0);
+    expect(chuckle.rot.head).toBeGreaterThan(big.rot.head);
+    // The shoulders shake with each "ha".
+    const ys = [0.4, 0.45, 0.5, 0.55].map(
+      (u) => at(how('laugh', u, { amount: 1 }), 'armR', rig.parts.armR.pivot)[1]
+    );
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1.5);
+    const p = solo('kid', [{ t: 1, actor: 'kid', do: 'laugh', duration: 2 }]);
+    expect(pose(p, 'kid', 2).face.eyes).toBe('happy');
+  });
+
+  it('dips other rigs, which have no arms or knees to do it with, feet left down', () => {
+    const quad = rigOf(LIBRARY.characters.dog);
+    for (const verb of ['bow', 'duck', 'kneel', 'laugh'] as const) {
+      const p = basePose(quad, 'idle', 0, 0);
+      applyVerb(quad, p, verb, 0.55, 0, undefined, 2);
+      for (const leg of ['legFL', 'legBR']) expect(footPoint(quad, p, leg)[1]).toBeCloseTo(200, 0);
+      expect(() => posed(RIGS.simple, verb, 0.5)).not.toThrow();
+    }
   });
 });

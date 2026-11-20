@@ -11,6 +11,7 @@ import {
   attachTime,
   gripAt,
   holderAt,
+  inFarHand,
   movieDuration,
   releases,
   resolveActor,
@@ -179,6 +180,20 @@ export function validateCharacter(c: Character): Problem[] {
   }
   for (const name of c.springs ?? [])
     if (!c.parts[name]) warn(where, `springs names '${name}', which has no part`);
+  for (const [arm, points] of Object.entries(c.hands ?? {})) {
+    const part = c.parts[arm];
+    if (c.rig !== 'humanoid' || (arm !== rig.hold.part && arm !== rig.farHold?.part))
+      error(where, `hands names '${arm}': only a person's arms (armR, armL) hold things`);
+    else
+      for (const variant of Object.keys(points))
+        if (typeof part !== 'object' || part[variant] === undefined)
+          error(where, `hands: '${arm}' has no variant '${variant}'`);
+  }
+  const looks = new Set(
+    Object.values(c.parts).flatMap((part) => (typeof part === 'object' ? Object.keys(part) : []))
+  );
+  for (const look of Object.keys(c.grips ?? {}))
+    if (!looks.has(look)) error(where, `grips: no part of it has a variant '${look}'`);
   for (const name of c.flaps ?? [])
     if (!c.parts[name]) warn(where, `flaps names '${name}', which has no part`);
   const base = RIGS[c.rig];
@@ -580,7 +595,27 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
       else if (a.attach === a.actor) error(w, `attach: '${a.actor}' cannot carry itself`);
       else if (shot.actions.some((b) => b.actor === a.attach && b.attach))
         warn(w, `attach: '${a.attach}' is itself carried in this shot; carry one thing at a time`);
+      // One thing to a hand: the other hand is free for a second.
+      const far = a.hand === 'far';
+      const held = Object.keys(shot.cast).find(
+        (id) =>
+          id !== a.actor &&
+          holderAt(shot, id, attachTime(a) - 1e-6) === a.attach &&
+          inFarHand(shot, id, attachTime(a) - 1e-6) === far
+      );
+      if (held)
+        warn(
+          w,
+          `attach: '${a.attach}''s ${far ? 'far' : 'near'} hand already holds '${held}'; let go of it first, or take '${a.actor}' in the ${far ? 'near' : 'far'} hand (hand: '${far ? 'near' : 'far'}')`
+        );
     }
+    if (a.hand && a.attach === undefined && a.do !== 'hold' && a.do !== 'wipe')
+      warn(w, `'hand' is only read on an attach, a hold or a wipe`);
+    if (a.amount !== undefined && !(a.do && ['bow', 'duck', 'laugh'].includes(a.do)))
+      warn(w, `'amount' is only read on a bow, a duck or a laugh`);
+    if (a.knees !== undefined && a.do !== 'kneel') warn(w, `'knees' is only read on a kneel`);
+    if (a.stoop && !(a.do && ['pickup', 'putdown', 'hold', 'wipe'].includes(a.do)))
+      warn(w, `'stoop' is only read on a pickup, putdown, hold or wipe`);
     if (a.do === 'pickup' && !a.attach)
       error(w, `pickup needs attach: the id of who picks '${a.actor}' up`);
     if (a.do === 'give' && a.actor) {
@@ -714,8 +749,8 @@ function pickupReach(shot: Shot, project: Project): Problem[] {
     const at = attachTime(a);
     const carrier = resolveActor(project, scene, shot, a.attach, at);
     const prop = resolveActor(project, scene, shot, a.actor, at - 1e-3);
-    const hand = holdPoint(carrier, poseFor(carrier, at));
-    const grip = gripAt(prop.character, prop, prop.scale, prop.facing);
+    const hand = holdPoint(carrier, poseFor(carrier, at), a.hand === 'far');
+    const grip = gripAt(prop.character, prop, prop.scale, prop.facing, prop.face);
     const gap = Math.hypot(grip.x - hand.x, grip.y - hand.y);
     if (gap > 0.25 * carrier.character.height * carrier.scale) {
       const x = Math.round(carrier.x + grip.x - hand.x);

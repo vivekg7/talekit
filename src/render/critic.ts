@@ -29,7 +29,7 @@ export interface Beat {
   who: string[];
 }
 
-/** Verbs whose moment is their middle, the hand on the work; the rest are looked at done. */
+/** Verbs whose moment is their middle (the hand on the work, the bottom of a bow); the rest are looked at done. */
 const AT_WORK: ReadonlySet<Verb> = new Set([
   'strike',
   'wipe',
@@ -46,6 +46,10 @@ const AT_WORK: ReadonlySet<Verb> = new Set([
   'shoot',
   'swim',
   'tremble',
+  'bow',
+  'duck',
+  'kneel',
+  'laugh',
 ]);
 
 /** Beats closer than this, seconds, are one look. */

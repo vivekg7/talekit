@@ -237,14 +237,16 @@ describe('carrying', () => {
       const kid = at(p, 'kid', t);
       return holdPoint(kid, poseFor(kid, t));
     };
+    // The grown-up's near shoulder (facing left, toward the kid), on the cap of the joint.
     const shoulder = (t: number) => {
       const g = at(p, 'grownup', t);
-      return { x: g.x, y: g.y - g.character.height * g.scale * 0.62 };
+      const k = (g.character.height * g.scale) / 400;
+      return { x: g.x - k * 24, y: g.y - k * (400 - 178) };
     };
     for (const t of [2, 4.5]) {
       const h = hand(t);
       const s = shoulder(t);
-      expect(Math.hypot(h.x - s.x, h.y - s.y)).toBeLessThan(12);
+      expect(Math.hypot(h.x - s.x, h.y - s.y)).toBeLessThan(6);
     }
     // Not yet, and let go after.
     expect(

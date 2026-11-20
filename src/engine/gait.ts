@@ -417,6 +417,16 @@ export function stride(
  * up would have put it.
  */
 export function raiseFoot(rig: Rig, pose: Pose, leg: string, by: number): void {
+  const [fx, fy] = toRoot(rig, pose, leg, [rigPart(rig, leg).pivot[0], rig.height]);
+  footTo(rig, pose, leg, [fx, fy - by]);
+}
+
+/**
+ * Put a leg's foot at `to` (in the frame, before the body offset) by turning the thigh and
+ * bending the knee, the knee forward of the line to the foot (a hock behind it); out of
+ * reach, the leg points there as far as it goes.
+ */
+export function footTo(rig: Rig, pose: Pose, leg: string, to: Pt): void {
   const knee = rig.bends[leg];
   const pivot = rigPart(rig, leg).pivot;
   // As drawn, hip to knee and knee to foot, either of which may slant (a reptile's knee
@@ -426,9 +436,8 @@ export function raiseFoot(rig: Rig, pose: Pose, leg: string, by: number): void {
   const restUp = restAngle(rig, leg);
   const restDown = Math.atan2(-(pivot[0] - knee[0]), rig.height - knee[1]);
   const hip = toRoot(rig, pose, leg, pivot);
-  const foot = toRoot(rig, pose, leg, [pivot[0], rig.height]);
-  const vx = foot[0] - hip[0];
-  const vy = foot[1] - by - hip[1];
+  const vx = to[0] - hip[0];
+  const vy = to[1] - hip[1];
   const d = Math.min(
     thigh + shin - 1e-6,
     Math.max(Math.abs(thigh - shin) + 1e-6, Math.hypot(vx, vy))

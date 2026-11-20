@@ -23,6 +23,7 @@ import {
   wrap180,
   type Locomotion,
   type Pose,
+  type VerbHow,
 } from './motion.js';
 import { defaultGround, isPortrait, stageSides, uiScale } from './format.js';
 import { textWidth, wrapText } from './bubble.js';
@@ -57,7 +58,7 @@ interface Point {
   rides?: { base: string; at: number };
 }
 
-interface ActiveVerb {
+interface ActiveVerb extends VerbHow {
   verb: Verb;
   /** Progress 0..1. */
   u: number;
@@ -183,6 +184,8 @@ export interface ActorState {
   /** Carried by this actor (`attach`), and whether this actor is carrying something. */
   heldBy?: string;
   holding: boolean;
+  /** Whether this actor carries something in its near hand, and in its far one. */
+  hands?: { near: boolean; far: boolean };
   /** How far the wind leans a carried `sail` now, degrees clockwise in the own frame, about the grip. */
   blown?: number;
   /** Head tilt toward whoever the actor is attending to, degrees (down is positive). */
@@ -596,18 +599,20 @@ function meetingPoint(project: Project, scene: Scene, shot: Shot, a: Action): XY
   // Working it out resolves the two, whose give asks for it again: nowhere, meanwhile.
   known.set(a, null);
   const at = attachTime(a);
-  const reach = (id: string) => {
+  // Each with the hand it gives or takes with.
+  const reach = (id: string, far: boolean) => {
     const st = resolveActor(project, scene, shot, id, at, 1);
     const rig = rigOf(st.character);
-    const arm = rig.parts.armR;
-    const elbow = rig.bends.armR;
+    const grip = (far && rig.farHold) || rig.hold;
+    const arm = rig.parts[grip.part];
+    const elbow = rig.bends[grip.part];
     if (rig.name !== 'humanoid' || !arm || !elbow) {
       const mouth = holdPoint(st, poseFor(st, at));
       return { x: mouth.x, y: mouth.y, arm: 0 };
     }
     const k = (st.character.height / rig.height) * st.scale;
     const side = st.facing === 'left' ? -1 : 1;
-    const hand = rig.hold.point;
+    const hand = grip.point;
     const length =
       Math.hypot(elbow[0] - arm.pivot[0], elbow[1] - arm.pivot[1]) +
       Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]);
@@ -617,8 +622,8 @@ function meetingPoint(project: Project, scene: Scene, shot: Shot, a: Action): XY
       arm: 0.96 * length * k,
     };
   };
-  const g = reach(who.giver);
-  const r = reach(who.taker);
+  const g = reach(who.giver, inFarHand(shot, a.actor!, at - 1e-6));
+  const r = reach(who.taker, a.hand === 'far');
   let meet: XY;
   if (!g.arm && !r.arm) meet = { x: (g.x + r.x) / 2, y: (g.y + r.y) / 2 };
   else if (!g.arm) meet = { x: g.x, y: g.y };
@@ -689,16 +694,47 @@ export function holderAt(shot: Shot, prop: string, t: number): string | undefine
   return holder;
 }
 
-/** The first prop `id` carries at t that `is` picks (any, without it). */
+/**
+ * Whether `prop` is in its holder's far hand at t (`Action.hand`): the hand that last took
+ * it. The near hand is the one that carries unless an attach says otherwise.
+ */
+export function inFarHand(shot: Shot, prop: string, t: number): boolean {
+  let far = false;
+  for (const a of shot.actions)
+    if (a.actor === prop && a.attach !== undefined && attachTime(a) <= t)
+      far = !!a.attach && a.hand === 'far';
+  return far;
+}
+
+/** How a carried prop looks at t: the variants `face` actions have set on it. */
+function lookAt(shot: Shot, prop: string, t: number): Record<string, string> {
+  const look: Record<string, string> = {};
+  for (const a of shot.actions
+    .filter((b) => b.actor === prop && b.face && b.t <= t)
+    .sort((x, y) => x.t - y.t))
+    for (const [part, variant] of Object.entries(a.face!))
+      if (variant) look[part] = variant;
+      else delete look[part];
+  return look;
+}
+
+/**
+ * The first prop `id` carries at t that `is` picks (any, without it), in either hand or,
+ * with `hand`, in that one: tools, sails and what a hand touches with are in the near hand.
+ */
 function carrying(
   project: Project,
   shot: Shot,
   id: string,
   t: number,
-  is: (c: Character | undefined) => unknown = () => true
+  is: (c: Character | undefined) => unknown = () => true,
+  hand?: 'near' | 'far'
 ): string | undefined {
   return Object.keys(shot.cast).find(
-    (pid) => is(project.characters[pid]) && holderAt(shot, pid, t) === id
+    (pid) =>
+      is(project.characters[pid]) &&
+      holderAt(shot, pid, t) === id &&
+      (!hand || inFarHand(shot, pid, t) === (hand === 'far'))
   );
 }
 
@@ -718,7 +754,7 @@ function blownAt(
   facing: Facing,
   t: number
 ): number {
-  const prop = carrying(project, shot, id, t, (c) => c?.sail);
+  const prop = carrying(project, shot, id, t, (c) => c?.sail, 'near');
   if (!prop) return 0;
   const wind = weatherAt(scene, shot, t).wind ?? 0;
   if (!wind) return 0;
@@ -735,18 +771,29 @@ export function sailLean(sail: number, gust = 1.58): number {
   return SAIL_MAX * Math.tanh((SAIL_LEAN * sail * gust) / SAIL_MAX);
 }
 
-/** Where a prop's grip is with its feet at `at`, at this (final) scale, facing this way. */
+/**
+ * Where a prop's grip is with its feet at `at`, at this (final) scale, facing this way,
+ * looking as `look` says (its forced variants, `ActorState.face`).
+ */
 export function gripAt(
   prop: Character,
   at: { x: number; y: number },
   scale: number,
-  facing: Facing
+  facing: Facing,
+  look: Record<string, string> = {}
 ): { x: number; y: number } {
-  return boxPoint(prop, at, scale, facing === 'left' ? -1 : 1, undefined, gripOf(prop));
+  return boxPoint(prop, at, scale, facing === 'left' ? -1 : 1, undefined, gripOf(prop, look));
 }
 
-/** Where a prop is held, in its box: its `grip`, else the middle. */
-function gripOf(prop: Character): Pt {
+/**
+ * Where a prop is held, in its box: the grip of the look it has on (`grips`, by a variant
+ * one of its parts shows), else its `grip`, else the middle.
+ */
+export function gripOf(prop: Character, look: Record<string, string> = {}): Pt {
+  for (const variant of Object.values(look)) {
+    const own = prop.grips?.[variant];
+    if (own) return own;
+  }
   const rig = rigOf(prop);
   return prop.grip ?? [rig.width / 2, rig.height / 2];
 }
@@ -769,10 +816,13 @@ function heldPoint(
   propScale: number,
   holderId: string,
   t: number,
-  depth: number
+  depth: number,
+  propId?: string
 ): Held {
   const holder = resolveActor(project, scene, shot, holderId, t, depth + 1);
-  return heldFrom(holder, poseFor(holder, t), prop, propScale);
+  const far = propId !== undefined && inFarHand(shot, propId, t);
+  const look = propId === undefined ? {} : lookAt(shot, propId, t);
+  return heldFrom(holder, poseFor(holder, t), prop, propScale, far, look);
 }
 
 /**
@@ -788,11 +838,11 @@ function swungLength(
   perspective: number,
   tool = false
 ) {
-  const pid = carrying(project, shot, id, t, (c) => c && (!tool || c.tip));
+  const pid = carrying(project, shot, id, t, (c) => c && (!tool || c.tip), 'near');
   if (pid === undefined) return 0;
   const prop = project.characters[pid];
   const rig = rigOf(prop);
-  const [gx, gy] = gripOf(prop);
+  const [gx, gy] = gripOf(prop, lookAt(shot, pid, t));
   const [tx, ty] = prop.tip ?? [gx, 0];
   const k = (prop.height / rig.height) * shot.cast[pid].scale * perspective;
   return k * Math.hypot(tx - gx, ty - gy);
@@ -818,7 +868,7 @@ export function toolReaches(
     project.characters[to]?.parts.eyes
   )
     return false;
-  return carrying(project, shot, id, t, (c) => c?.tip) !== undefined;
+  return carrying(project, shot, id, t, (c) => c?.tip, 'near') !== undefined;
 }
 
 /**
@@ -832,10 +882,10 @@ export function touchPoint(
   id: string,
   t: number
 ): { x: number; y: number } {
-  const pid = carrying(project, shot, id, t, (c) => c);
+  const pid = carrying(project, shot, id, t, (c) => c, 'near');
   if (pid !== undefined) {
     const p = resolveActor(project, scene, shot, pid, t);
-    return heldPoint(project, scene, shot, p.character, p.scale / p.perspective, id, t, 0).tip;
+    return heldPoint(project, scene, shot, p.character, p.scale / p.perspective, id, t, 0, pid).tip;
   }
   const a = resolveActor(project, scene, shot, id, t);
   return holdPoint(a, poseFor(a, t));
@@ -854,20 +904,27 @@ interface Held {
   far: number;
 }
 
-function heldFrom(holder: ActorState, pose: Pose, prop: Character, propScale: number): Held {
-  // A bow is carried in the near hand like anything else, until an aim hands it to the far
-  // one, the bow hand, leaving the near hand to draw; it stays there after.
+function heldFrom(
+  holder: ActorState,
+  pose: Pose,
+  prop: Character,
+  propScale: number,
+  farHand = false,
+  look: Record<string, string> = {}
+): Held {
+  // In the far hand (`Action.hand`) where there is one. A bow is carried in the near hand
+  // like anything else, until an aim hands it to the far one, the bow hand, leaving the near
+  // hand to draw; it stays there after.
+  const two = !!rigOf(holder.character).farHold;
   const far =
-    prop.bowstring && rigOf(holder.character).farHold
-      ? (pose.bow?.hand ?? (holder.aimed ? 1 : 0))
-      : 0;
+    farHand && two ? 1 : prop.bowstring && two ? (pose.bow?.hand ?? (holder.aimed ? 1 : 0)) : 0;
   let hand = holdPoint(holder, pose);
   if (far > 0) {
     const f = holdPoint(holder, pose, true);
     hand = { x: lerp(hand.x, f.x, far), y: lerp(hand.y, f.y, far) };
   }
   const rig = rigOf(prop);
-  const [gx, gy] = gripOf(prop);
+  const [gx, gy] = gripOf(prop, look);
   const k = (prop.height / rig.height) * propScale * holder.perspective;
   const side = holder.facing === 'left' ? -1 : 1;
   // A sail in a wind (a flag, drawn streaming right) faces downwind, whichever way its
@@ -879,8 +936,12 @@ function heldFrom(holder: ActorState, pose: Pose, prop: Character, propScale: nu
   const [tx, ty] = prop.tip ?? [gx, 0];
   const dx = flip * k * (tx - gx);
   const dy = k * (ty - gy);
-  let wield = pose.wield;
-  if (pose.bite && pose.bite > 0) {
+  // What the near hand's verbs do with what it holds (a swing, a dig) is not the far hand's.
+  const worked = !(farHand && two);
+  let wield = worked ? pose.wield : undefined;
+  const bite = worked ? (pose.bite ?? 0) : 0;
+  const hit = worked ? pose.hit : undefined;
+  if (bite > 0) {
     // Onto the floor: turned by w toward the facing, the tip sits dx sin w + dy cos w below
     // the hand; of the two swings that reach, the first coming down from overhead. Out of
     // reach, as low as it can.
@@ -888,19 +949,19 @@ function heldFrom(holder: ActorState, pose: Pose, prop: Character, propScale: nu
     const drop = holder.y - hand.y;
     const a = Math.atan2(dy, dx);
     const w = (Math.asin(Math.max(-1, Math.min(1, drop / (r || 1)))) - a) * DEG;
-    wield = (wield ?? 0) + (w - (wield ?? 0)) * Math.min(1, pose.bite);
+    wield = (wield ?? 0) + (w - (wield ?? 0)) * Math.min(1, bite);
   }
-  if (pose.hit && pose.hit.k > 0) {
+  if (hit && hit.k > 0) {
     // Brought down onto what is struck: the swing that points the working end at it, from
     // wherever the hand is (the arm put it that far short of the target).
     const hr = rigOf(holder.character);
     const hk = (holder.character.height / hr.height) * holder.scale;
-    const ux = hk * (pose.hit.at[0] - hr.width / 2) - side * (hand.x - holder.x);
-    const uy = holder.y + hk * (pose.hit.at[1] - hr.height) - hand.y;
+    const ux = hk * (hit.at[0] - hr.width / 2) - side * (hand.x - holder.x);
+    const uy = holder.y + hk * (hit.at[1] - hr.height) - hand.y;
     let w = (Math.atan2(uy, ux) - Math.atan2(dy, dx)) * DEG;
     const from = wield ?? 0;
     w = from + ((((w - from + 180) % 360) + 360) % 360) - 180;
-    wield = from + (w - from) * Math.min(1, pose.hit.k);
+    wield = from + (w - from) * Math.min(1, hit.k);
   }
   // A bow in an aim: turned to stand across the line of it.
   if (prop.bowstring && pose.bow)
@@ -910,7 +971,7 @@ function heldFrom(holder: ActorState, pose: Pose, prop: Character, propScale: nu
   // At rest, a seated holder's tool is propped SEATED_TOOL above level across the lap, and
   // nothing carried goes into the floor: it swings up about the grip, the nearer way, until
   // its end rests on the floor line. A tool put to something is left where it is put.
-  const free = 1 - Math.max(pose.bite ?? 0, pose.hit?.k ?? 0);
+  const free = 1 - Math.max(bite, hit?.k ?? 0);
   const r = Math.hypot(dx, dy);
   if (free > 0 && r > 0 && !prop.bowstring) {
     // The angle of the working end from the hand, y down, 0 toward the facing.
@@ -988,7 +1049,7 @@ function soilBursts(
     (blow ? [d * STRIKE_HIT] : digHits(d)).forEach((h, i) => {
       const at = a.t + h;
       if (at > t || t - at >= SOIL_TIME || holderAt(shot, propId, at) !== holderId) return;
-      const held = heldPoint(project, scene, shot, prop, propScale, holderId, at, depth);
+      const held = heldPoint(project, scene, shot, prop, propScale, holderId, at, depth, propId);
       const holder = resolveActor(project, scene, shot, holderId, at, depth + 1);
       out.push({
         x: held.tip.x,
@@ -1110,6 +1171,8 @@ export function resolveActor(
     v: ActiveVerb;
     spot: () => { x: number; y: number; stands?: number } | undefined;
   }[] = [];
+  /** This actor as it ends up at t, for the aims that depend on where it stands. */
+  let me: ActorState | undefined;
   let bubble: Bubble | undefined;
   let talking = false;
   let mouth: boolean | undefined;
@@ -1189,9 +1252,9 @@ export function resolveActor(
         // the hand, rather than jumping to it.
         if (at > 0 && depth < MAX_DEPTH) {
           const from = holder
-            ? heldPoint(project, scene, shot, character, scale, holder, at - 1e-6, depth).point
+            ? heldPoint(project, scene, shot, character, scale, holder, at - 1e-6, depth, id).point
             : point;
-          const held = heldPoint(project, scene, shot, character, scale, a.attach, at, depth);
+          const held = heldPoint(project, scene, shot, character, scale, a.attach, at, depth, id);
           const dx = from.x - held.point.x;
           const dy = from.y - held.point.y;
           // From across the stage it would fly: that is a cut in all but name, so it jumps.
@@ -1202,7 +1265,7 @@ export function resolveActor(
       } else if (holder && depth < MAX_DEPTH) {
         // Let go: from where the hand was just before (the arm relaxes after).
         const before = Math.max(0, at - 1e-6);
-        point = heldPoint(project, scene, shot, character, scale, holder, before, depth).point;
+        point = heldPoint(project, scene, shot, character, scale, holder, before, depth, id).point;
         if (a.do !== 'putdown' && !a.set?.at) {
           // Dropped, it falls straight down to the floor its carrier stands on, or past the
           // perch a carrier up a tree stands on, to the ground.
@@ -1431,7 +1494,7 @@ export function resolveActor(
       } else {
         const d = actionDuration(a);
         if (t < a.t + d) {
-          const v: ActiveVerb = { verb, u: (t - a.t) / d, span: d };
+          const v: ActiveVerb = { verb, u: (t - a.t) / d, span: d, ...howOf(a) };
           verbs.push(v);
           const to = a.to;
           if (
@@ -1439,8 +1502,12 @@ export function resolveActor(
             to &&
             depth < MAX_DEPTH
           ) {
-            aims.push({ v, spot: () => wipeSpot(project, scene, shot, to, t, depth, verb) });
-            if (toolReaches(project, shot, id, verb, to, t)) v.tool = true;
+            aims.push({
+              v,
+              spot: () => wipeSpot(project, scene, shot, to, t, depth, verb, me),
+            });
+            if (!v.far && toolReaches(project, shot, id, verb, to, t)) v.tool = true;
+            v.shoulder = verb === 'hold' && shoulderOf(project, shot, to) !== undefined;
           }
         }
       }
@@ -1452,7 +1519,9 @@ export function resolveActor(
     if (a.t > t || stooper(shot, a) !== id) continue;
     const d = actionDuration(a);
     if (t >= a.t + d) continue;
-    const v: ActiveVerb = { verb: a.do!, u: (t - a.t) / d, span: d };
+    // Into the hand the attach names, or out of the one that holds it.
+    const far = a.do === 'pickup' ? a.hand === 'far' : inFarHand(shot, a.actor!, a.t);
+    const v: ActiveVerb = { verb: a.do!, u: (t - a.t) / d, span: d, far, stoop: a.stoop };
     verbs.push(v);
     // Off a table or into a hand the hand goes to the grip; onto a table, to where the grip
     // will be once it is set down there.
@@ -1464,7 +1533,7 @@ export function resolveActor(
         v,
         spot: () => {
           const p = resolveActor(project, scene, shot, prop, attachTime(a) - 1e-6, depth + 1);
-          return { ...gripAt(p.character, p, p.scale, p.facing), stands: p.y };
+          return { ...gripAt(p.character, p, p.scale, p.facing, p.face), stands: p.y };
         },
       });
     else if (to)
@@ -1474,7 +1543,7 @@ export function resolveActor(
           const p = resolveActor(project, scene, shot, prop, a.t, depth + 1);
           const at = resolvePosition(project, scene, to);
           const k = (p.scale / p.perspective) * at.scale;
-          return { ...gripAt(p.character, at, k, p.facing), stands: at.y };
+          return { ...gripAt(p.character, at, k, p.facing, p.face), stands: at.y };
         },
       });
   }
@@ -1487,7 +1556,9 @@ export function resolveActor(
     if (!who || (who.giver !== id && who.taker !== id)) continue;
     const d = actionDuration(a);
     if (t >= a.t + d) continue;
-    const v: ActiveVerb = { verb: 'give', u: (t - a.t) / d, span: d };
+    // The giver reaches with the hand it is in, the taker with the one the attach names.
+    const far = who.giver === id ? inFarHand(shot, a.actor!, a.t) : a.hand === 'far';
+    const v: ActiveVerb = { verb: 'give', u: (t - a.t) / d, span: d, far };
     verbs.push(v);
     if (depth < MAX_DEPTH) aims.push({ v, spot: () => meetingPoint(project, scene, shot, a) });
   }
@@ -1525,7 +1596,7 @@ export function resolveActor(
   let soil: SoilBurst[] | undefined;
   let bowHeld: Held | undefined;
   if (heldBy) {
-    const held = heldPoint(project, scene, shot, character, scale, heldBy, t, depth);
+    const held = heldPoint(project, scene, shot, character, scale, heldBy, t, depth, id);
     bowHeld = held;
     point = held.point;
     if (lift && t < lift.at + LIFT_TIME) {
@@ -1578,7 +1649,9 @@ export function resolveActor(
     const y = snapDown(groundOf(scene), point);
     if (y !== undefined) point = { ...point, y };
   }
-  const holding = carrying(project, shot, id, t) !== undefined;
+  const near = carrying(project, shot, id, t, undefined, 'near') !== undefined;
+  const farHeld = carrying(project, shot, id, t, undefined, 'far') !== undefined;
+  const holding = near || farHeld;
   const blown = holding ? blownAt(project, scene, shot, id, facing, t) : 0;
   // Struck: knocked back from the blow, wincing, then steady again.
   const blow = heldBy || on ? undefined : blowOn(project, scene, shot, id, point, t, depth);
@@ -1627,6 +1700,7 @@ export function resolveActor(
       undefined,
     behind: bowHeld?.far || undefined,
     holding,
+    ...(farHeld ? { hands: { near, far: true } } : {}),
     ...(blown ? { blown } : {}),
     look: 0,
     take:
@@ -1645,13 +1719,16 @@ export function resolveActor(
   const rig = rigOf(character);
   const s = (character.height / rig.height) * state.scale;
   const side = facing === 'left' ? -1 : 1;
+  me = state;
   for (const { v, spot } of aims) {
     const at = spot();
     if (!at) continue;
     // From the floor a person stoops for a prop; one standing knee high or more (on a
     // table, a shelf) is reached for.
     const knee = rig.bends.legR?.[1] ?? 0;
-    if (at.stands !== undefined && rig.height + (at.stands - state.y) / s > knee) continue;
+    // Bent from the waist, the hand goes down to it there instead.
+    const floor = at.stands !== undefined && rig.height + (at.stands - state.y) / s > knee;
+    if (floor && v.stoop !== 'waist') continue;
     v.to = [(at.x - state.x) / (s * side) + rig.width / 2, (at.y - state.y) / s + rig.height];
     if (v.verb === 'strike') v.reach = swungLength(project, shot, id, t, state.perspective) / s;
     else if (v.tool) v.reach = swungLength(project, shot, id, t, state.perspective, true) / s;
@@ -1674,6 +1751,26 @@ export function resolveActor(
 
 /** Where a `hold` rests on someone: this share of the way from their feet to the top of the head. */
 const HOLD_AT = 0.62;
+/** How far below the joint a hand on someone's shoulder rests, box units: on the cap of it, clear of the chin. */
+const SHOULDER_DROP = 8;
+
+/** The person whose shoulder a `hold` at `to` rests on: someone in the cast with two arms. */
+function shoulderOf(project: Project, shot: Shot, to: Position): Character | undefined {
+  if (typeof to !== 'string' || !shot.cast[to]) return undefined;
+  const c = project.characters[to];
+  const rig = c && rigOf(c);
+  return rig?.parts.armL && rig.parts.armR && rig.farHold ? c : undefined;
+}
+
+/** What an action tells its verb besides when and where (`VerbHow`). */
+function howOf(a: Action): VerbHow {
+  return {
+    ...(a.hand === 'far' ? { far: true } : {}),
+    ...(a.amount !== undefined ? { amount: a.amount } : {}),
+    ...(a.stoop ? { stoop: a.stoop } : {}),
+    ...(a.knees ? { knees: a.knees } : {}),
+  };
+}
 /** How far along the body, from the feet to the top of the head, a blow on someone lands. */
 const STRIKE_AT = 0.72;
 /** Where a blow on an animal lands, in the quadruped box: the middle of its back. */
@@ -1737,10 +1834,22 @@ export function wipeSpot(
   to: Position,
   t: number,
   depth: number,
-  verb: Verb = 'wipe'
+  verb: Verb = 'wipe',
+  from?: { x: number }
 ): { x: number; y: number } {
   if (typeof to === 'string' && shot.cast[to] && project.characters[to]) {
     const o = resolveActor(project, scene, shot, to, t, depth + 1);
+    if (verb === 'hold' && from && shoulderOf(project, shot, to)) {
+      // A person's shoulder, the one nearer the holder, along the body as it is now (sat
+      // up, lying, getting up): on the cap of it, where the arm hangs from.
+      const pose = poseFor(o, t);
+      const rig = rigOf(o.character);
+      const tops = (['armL', 'armR'] as const).map((arm) => {
+        const [x, y] = rig.parts[arm].pivot;
+        return partToScene(o, pose, [x, y + SHOULDER_DROP]);
+      });
+      return tops.reduce((a, b) => (Math.abs(b.x - from.x) < Math.abs(a.x - from.x) ? b : a));
+    }
     if (verb === 'hold') {
       // The shoulder, along the body as it is now: sitting up off the floor, getting to its
       // feet, so a hand that holds someone helps them up.

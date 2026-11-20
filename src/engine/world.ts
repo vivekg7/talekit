@@ -36,6 +36,7 @@ import {
   atPlace,
   attachTime,
   giveParties,
+  inFarHand,
   resolveActor,
   resolveCamera,
   toolReaches,
@@ -536,8 +537,8 @@ function giveRule(project: Project, shot: Shot): Finding[] {
     const t = attachTime(a);
     const g = resolveActor(project, scene, shot, who.giver, t);
     const k = resolveActor(project, scene, shot, who.taker, t);
-    const hg = holdPoint(g, poseFor(g, t));
-    const hk = holdPoint(k, poseFor(k, t));
+    const hg = holdPoint(g, poseFor(g, t), inFarHand(shot, a.actor!, t - 1e-6));
+    const hk = holdPoint(k, poseFor(k, t), a.hand === 'far');
     const gap = Math.hypot(hg.x - hk.x, hg.y - hk.y);
     const small = Math.min(g.character.height * g.scale, k.character.height * k.scale);
     // Turned away, a hand can still get there, behind the back: that is no hand-over.
@@ -757,12 +758,13 @@ function contactRule(project: Project, shot: Shot): Finding[] {
     if (t >= shot.duration) continue;
     const me = resolveActor(project, scene, shot, id, t);
     if (!me.visible || me.character.rig !== 'humanoid') continue;
-    const target = wipeSpot(project, scene, shot, a.to, t, 0, a.do);
+    const target = wipeSpot(project, scene, shot, a.to, t, 0, a.do, me);
     // A blow lands with what it swings; a wipe or a hold with the working end of the tool
     // it carries (a ladle's bowl), else with the hand.
-    const hand = holdPoint(me, poseFor(me, t));
+    const far = a.hand === 'far' && a.do !== 'strike';
+    const hand = holdPoint(me, poseFor(me, t), far);
     const end =
-      a.do === 'strike' || toolReaches(project, shot, id, a.do, a.to, t)
+      a.do === 'strike' || (!far && toolReaches(project, shot, id, a.do, a.to, t))
         ? touchPoint(project, scene, shot, id, t)
         : hand;
     const miss = Math.hypot(end.x - target.x, end.y - target.y);

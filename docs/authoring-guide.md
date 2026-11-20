@@ -188,6 +188,16 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   as a scratch).
 - **Swinging hair is its own part**, hung from the head where tied and
   listed in `springs` ([Springs](#springs)); keep the band on the head.
+- **Arm poses drawn in another position** (`armR: { default, up }`: a
+  hand raised to the chin, an arm up holding something before the face)
+  say where their hand is: `"hands": { "armR": { "up": [176, 158] } }`
+  (the middle of the fist, in the box). While such a variant shows, the
+  engine holds that arm as drawn (no swing, no elbow bend: it moves with
+  the body, walking or bowing too), puts whatever that hand carries at the
+  point, and draws the arm's default again while a verb takes that hand
+  somewhere (`give`, `pickup`, `hold`, `point`, `wave`...). So draw the
+  pose without the prop: attach the prop and it follows the hand. The pose
+  sheet rings the hand on each such variant's cell.
 - The neck is in the torso, reaching ≥ 12 units into the head; the torso
   ends ≥ 12 units below the hips.
 
@@ -917,6 +927,21 @@ Default durations in brackets.
 - `dig` (2.5 s, 2 strokes): bent over, swings its tool into the floor in
   front, clods flying.
 - `hold` (2 s): near hand (or tool `tip`) on `to` and kept there.
+- `bow` (1.6 s): from the waist, back and legs straight, held, up again;
+  the arms hang and a kurta's skirt hangs from the waist. `amount` 0.25 a
+  small courtly bow, 0.5 (default), 1 deep (the back level).
+- `duck` (0.9 s): down fast on bent knees, back hunched, head tucked,
+  forearms up over it, held, up slower (under a swinging stick). `amount`
+  is how low (default 0.6).
+- `kneel` (2.5 s): down on the far knee, the near foot stepping out in
+  front and the near hand on that knee, held, up again; `knees: 2` on
+  both, hands on the thighs. Give the whole stay as `duration` (past the
+  shot's end it stays down).
+- `laugh` (1.5 s): the head thrown back, the shoulders shaking on each
+  "ha"; the mouth opens on them (`laugh` variant, else `open`, between
+  them `smile`) and the eyes go `happy`, where drawn and not forced by a
+  `face`. `amount` 0.3 a chuckle, 0.6 (default), 1 a roar. Add the sound
+  yourself.
 - `aim` (3 s), `shoot` (flight distance ÷ 2400): archery
   ([Archery](#archery-aim-shoot)).
 
@@ -952,11 +977,25 @@ To open a shot already lying or sat, give the `lie` or `sit` at `t: 0` a
 Make the prop a character (usually `simple`) and attach it:
 `{ "t": 0, "actor": "lantern", "attach": "pip" }`. It hangs from the near
 hand (an animal's mouth), follows and faces with the carrier, drawn just in
-front; its own moves are ignored. One thing at a time; never carry a
+front; its own moves are ignored. One thing to a hand; never carry a
 carrier.
 
+- **Either hand**: `"hand": "far"` on the attach (or the `pickup`, or the
+  taker's `give`) puts it in the far hand, drawn behind the holder, so a
+  person carries two things: `{ "actor": "baans-lamba", "attach":
+"birbal", "hand": "far" }` and the short piece in the near hand. A
+  `give` or `putdown` reaches with the hand it is in. Tools, sails and
+  strikes work with the near hand only.
+- **Wherever the arm is**: the grip stays in the hand through every verb
+  and through an arm pose drawn in another position, once that variant
+  says where its hand is (`hands`, see the humanoid rig). Hold a stick up
+  before the face: switch the arm to its drawn `up` pose, the prop follows.
+
 - **`grip`**: the held point in the prop's box (`[100, 22]` for a
-  lantern's handle; default its middle). **`tip`**: the working point that
+  lantern's handle; default its middle). **`grips`**: another grip per
+  look, by the variant name one of its parts shows: `"grips": { "khada":
+[182, 100] }` holds a stick stood on end (`face: { body: khada }`) by its
+  middle, not where the lying one is held. **`tip`**: the working point that
   makes it a tool (hoe blade, ladle bowl, brush; default the box top above
   the grip); `dig`, `strike`, and `hold`/`wipe` with `to` land it. The
   construction sheet marks `hold`, `grip`, `tip`, bowstring, `nock`,
@@ -980,7 +1019,19 @@ carrier.
   for a pickup.
 - **`hold`**: `{ "do": "hold", "to": "ghayal" }` keeps the hand on the
   actor's shoulder (or a spot) for `duration`, following them up off the
-  floor. To walk a hurt man in, two helpers `hold` him (one a step ahead on
+  floor. On a person it is the cap of the shoulder nearer the holder: a
+  hand on the shoulder of someone facing them, or an arm round the back of
+  someone beside them (stand the holder 40–70 px behind, both facing the
+  same way, a few px lower in the frame so the arm draws across the other's
+  back; both can then walk). The holder stands and reaches, leaning at most
+  a little from the waist; only down to someone sitting or lying do they
+  bend lower. Out of reach the arm stops short and `contact.reach` says how
+  close to stand (a hand from in front reaches about 0.45 of the holder's
+  height).
+- **Getting down low** (`pickup`, `putdown`, `hold`, `wipe`): a crouch,
+  knees bent; `"stoop": "waist"` bends over from the hips, legs straight
+  (an old man picking a coin off the floor, a gardener at a bed). A deep
+  bow with nothing to pick up is `bow`. To walk a hurt man in, two helpers `hold` him (one a step ahead on
   the far side, one behind on the near side) and all three walk the same
   distance in the same time.
 - **Tools**: a `hold` or `wipe` `to` a spot by someone carrying a prop with

@@ -182,6 +182,37 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   the existing `to` on a line, not a new field. (Body turns came with 8.1.)
 - **`attach`** is an action field, not a verb, so a drop and a move share one
   action; each rig names a hold point, so the prop follows the arm.
+- **Drawn arm poses say where their hand is** (`Character.hands`), rather than
+  the engine finding the end of the drawing: an arm raised with a fist at the
+  chin has no "end" a measure would agree on, and the cast agent knows the
+  point. A variant listed there is a drawn pose, so the engine holds it as
+  drawn: the elbow cut sits where the hanging arm bends, and bending a raised
+  drawing there tears it. A verb that needs the hand gets the default drawing
+  back for its span, so writing `give` mid-pose is never wrong. Agents had been
+  drawing the prop into the arm and hiding the real one on the same frame.
+- **A grip per look** (`grips`, keyed by variant name) and not per part: a prop
+  usually has one part, and the cast already names its looks (`kandha`,
+  `khada`); a lying stick and the same stick stood on end are held at
+  different points of the box.
+- **`hand: 'far'`** on the attach, not a second attach field or a hand suffix
+  on the carrier id: it reads the same on `attach`, `pickup`, `give` (the
+  taker's hand), `hold` and `wipe`, and the default stays the near hand. A
+  far-hand prop draws behind its holder (the archery bow's `behind`, reused)
+  and is never swung by the near arm's verbs: tools, sails and strikes stay
+  near-hand only, which kept every tool rule as it was.
+- **`bow`, `duck`, `kneel`, `laugh` are verbs with `amount` (or `knees`)**, not
+  poses with angles: the engine owns the motion, the author says how big. They
+  are timed (down, held, up) rather than persistent like `sit`, since each is a
+  beat; a `duration` past the shot's end holds the pose. A bow bends from the
+  waist with the legs straight; what is drawn below the waist (a kurta's
+  skirt) is cut at the hips and hangs (`Rig.waist`), or a deep bow lifts it
+  out behind like a tray. `stoop: 'waist'` gives a pickup the same bend.
+- **A hold on a person rests on their nearer shoulder and only leans** (15° at
+  most) unless they sit or lie lower than the holder's hips: the old target, the
+  neck on the body's middle line, reached by a crouching lean, put the hand on
+  the chin and lunged from a normal distance. Out of reach, `contact.reach`
+  says where to stand, as for a blow. This is the one change to existing
+  behaviour: a hold on someone now lands on the shoulder.
 
 ### 7.5 Depth and camera
 

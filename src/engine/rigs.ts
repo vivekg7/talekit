@@ -80,6 +80,11 @@ export interface Rig {
   /** Where a person's torso ends (lower for a kurta): what `sit` rests on the seat. */
   hem?: number;
   /**
+   * Where the torso is cut when the body bends over from the hips (`Pose.bend.torso`), its
+   * box point: what is drawn below it (a shirt's tail, a kurta's skirt) hangs from here.
+   */
+  waist?: [number, number];
+  /**
    * The turn: `parts` (the face) are drawn front-on, centred on x = `centre`, and the
    * engine slides them `shift` units toward the way the character faces and narrows them to
    * `narrow`, which turns a round head to three-quarters (`Pose.yaw`); a turning character's
@@ -140,6 +145,7 @@ export const HUMANOID: Rig = {
   farHold: { part: 'armL', point: [71, 284] },
   shadow: 130,
   hem: 292,
+  waist: [100, 272],
   // The chin keeps its line against the chest: a person's head sits in front of the body.
   fuse: {},
   // Knees halfway from the hip to the top of the shoe; elbows halfway down the arm.

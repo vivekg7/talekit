@@ -111,7 +111,10 @@ def complete(colors, used):
 
 def character(id, name, rig, height, parts, colors, description="", voice=None, **more):
     """A character dict with its colours completed. `more` takes any other field of the
-    format as it is: hem, shadow, grip, hangs, springs, pivots, bends, chains, sprawl..."""
+    format as it is: hem, shadow, grip, hangs, springs, pivots, bends, chains, sprawl, and
+    hands: where the hand is in an arm variant drawn in another position,
+    hands={"armR": {"up": (176, 158)}}, so what that hand carries goes there and the arm is
+    held as drawn..."""
     c = {
         "id": id,
         "name": name,
@@ -130,7 +133,8 @@ def character(id, name, rig, height, parts, colors, description="", voice=None, 
 def prop(id, name, height, body, colors, description="", grip=None, shadow=True, **more):
     """A thing on the simple rig (200 x 200, base on y=200): a vase, a basket, a stick.
     `body` is one SVG string or a map of variants ({'default': ..., 'broken': ...}) that a
-    shot switches with a `face` action. `grip` is where a hand holds it."""
+    shot switches with a `face` action. `grip` is where a hand holds it; grips={'upright':
+    (182, 100)} holds it elsewhere while it shows a variant of that name."""
     return character(id, name, "simple", height, {"body": body}, colors, description, grip=grip, shadow=shadow, **more)
 
 

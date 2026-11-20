@@ -7,6 +7,7 @@ import {
   bowFlex,
   castsShadow,
   characterBody,
+  holdDrawnArms,
   keepOffFloor,
   onNearArm,
   placeCharacter,
@@ -29,12 +30,15 @@ import { effectsSvg, fireLights, type EffectLayer } from '../engine/effects.js';
 import { strikeAt } from '../engine/weather.js';
 import { cueSheet, shotStarts, type Bus, type Cue } from '../engine/sound.js';
 import {
+  AMOUNT,
   applyVerb,
   basePose,
   EMOTION_FACE,
+  laughFace,
   pickVariant,
   resolveFace,
   type Pose,
+  type VerbHow,
 } from '../engine/motion.js';
 import { rigOf } from '../engine/rigs.js';
 import { escapeXml, n, scopeIds } from '../engine/svg.js';
@@ -84,6 +88,8 @@ interface Cell {
   flex?: number;
   /** A prop turned this far about its grip, degrees clockwise: a sail leaned by the wind. */
   tilt?: number;
+  /** A point marked in the character's box: where a drawn arm pose's hand holds (`hands`). */
+  mark?: [number, number];
 }
 
 /** A bow with its string drawn into its main part, straight from tip to tip, for a sheet. */
@@ -251,13 +257,21 @@ export function characterSheetSvg(character: Character): string {
       verb: Parameters<typeof applyVerb>[2],
       u: number,
       loco: Parameters<typeof basePose>[1] = 'idle',
-      seat = 0
+      seat = 0,
+      how: VerbHow = {},
+      to?: [number, number]
     ) =>
     () => {
       const p = base(loco, 0);
-      applyVerb(rig, p, verb, u, seat);
+      applyVerb(rig, p, verb, u, seat, to, 1, undefined, false, 0, how);
       return p;
     };
+  // Laughing: the head back and the face laughing on a "ha".
+  const laughing = (label: string, amount: number): Cell => {
+    const cell = make(label, withVerb('laugh', 0.375, 'idle', 0, { amount }));
+    laughFace(character.parts, cell.pose.face, {}, 0.375, 1, amount);
+    return cell;
+  };
   // Label an emotion cell with any part that could not give the variant it wanted, so a
   // missing `eyes.angry` is visible on the sheet instead of silently rendering as open eyes.
   const emotionLabel = (emotion: Emotion): string => {
@@ -317,6 +331,12 @@ export function characterSheetSvg(character: Character): string {
             applyVerb(rig, p, 'pickup', 0.5, 0, [222, 250]);
             return p;
           }),
+          // The same off the floor bent from the waist, the legs straight.
+          {
+            ...make('pickup: waist', withVerb('pickup', 0.5, 'idle', 0, { stoop: 'waist' })),
+            zoom: 0.8,
+            shift: 30,
+          },
           make('wipe', withVerb('wipe', 0.4)),
           // Handing something over: the near hand out in front, where the other's meets it.
           make('give', withVerb('give', 0.5)),
@@ -333,6 +353,23 @@ export function characterSheetSvg(character: Character): string {
           { ...make('dig: blow', withVerb('dig', 0.58)), zoom: 0.8, shift: 30 },
           // Drawing a bow, held at full draw, and just loosed.
           ...archeryCells(character).map((c) => ({ ...c, pose: faced(c.pose) })),
+          // A small bow and a deep one, a duck, kneeling on one knee and on both, a laugh
+          // and a chuckle.
+          {
+            ...make('bow', withVerb('bow', 0.5, 'idle', 0, { amount: AMOUNT.bow })),
+            zoom: 0.75,
+            shift: 45,
+          },
+          {
+            ...make('bow: deep', withVerb('bow', 0.5, 'idle', 0, { amount: 1 })),
+            zoom: 0.6,
+            shift: 30,
+          },
+          { ...make('duck', withVerb('duck', 0.5)), zoom: 0.85, shift: 25 },
+          { ...make('kneel', withVerb('kneel', 0.5)), zoom: 0.9, shift: 10 },
+          { ...make('kneel: both', withVerb('kneel', 0.5, 'idle', 0, { knees: 2 })), shift: -15 },
+          laughing('laugh', AMOUNT.laugh!),
+          laughing('laugh: chuckle', 0.3),
           // On a seat as high as a shin, the dashed line, with the floor below it.
           { ...make('sit', withVerb('sit', 1, 'idle', 70)), lift: 70 },
           { ...make('sit: ground', withVerb('sit', 1)), shift: 55 },
@@ -425,6 +462,9 @@ export function characterSheetSvg(character: Character): string {
       if (variant === 'default' || variant === 'back') continue;
       const cell = make(`${name}: ${variant}`, () => base('idle', 0));
       cell.pose.face[name] = variant;
+      // A drawn arm pose, held as drawn, with its hand marked.
+      holdDrawnArms(character, cell.pose, new Set());
+      cell.mark = character.hands?.[name]?.[variant];
       cells.push(cell);
     }
   }
@@ -463,6 +503,8 @@ export function characterSheetSvg(character: Character): string {
     if (cell.under) body = cell.under + body;
     if (cell.extra) body += cell.extra;
     if (cell.nearOver) body += characterBody(strung, cell.pose, undefined, 1, near);
+    if (cell.mark)
+      body += `<circle cx='${cell.mark[0]}' cy='${cell.mark[1]}' r='6' fill='none' stroke='#0a7' stroke-width='2.5'/>`;
     const x = cx + cellW / 2 - (cell.shift ?? 0);
     const scale = (rig.height / character.height) * (cell.zoom ?? 1);
     // Each cell's ids its own: a knee's clip is placed for its pose (svg.ts `scopeIds`).
@@ -985,6 +1027,8 @@ export function constructionSheetSvg(character: Character): string {
   if (character.parts[rig.hold.part] && character.parts.eyes)
     parts += marker(...rig.hold.point, 'hold');
   if (character.grip) parts += marker(...character.grip, 'grip');
+  for (const [look, at] of Object.entries(character.grips ?? {}))
+    parts += marker(...at, `grip: ${escapeXml(look)}`);
   if (character.tip) parts += marker(...character.tip, 'tip');
   if (character.mark) parts += marker(...character.mark, 'mark');
   // A bow's string, from tip to tip, and where the arrow sits on it.

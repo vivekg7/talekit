@@ -366,9 +366,13 @@ def cap(t, text, en=None, style="narration", **more):
 
 def do(t, actor, verb, duration=None, **more):
     """A verb (walk, run, sit, stand, nod, shake, point, tremble, wipe, kick, eat, strike, swim, dig,
-    hold, aim, shoot, ...). `more`: to, which for a wipe names what is dusted (an actor, whose middle
-    the hand goes round on), for a hold whom the hand rests on (their shoulder), for an aim what is
-    aimed at (an actor's `mark`, an anchor, a spot); arrow, the arrow an aim puts on the string."""
+    hold, aim, shoot, bow, duck, kneel, laugh, ...). `more`: to, which for a wipe names what is
+    dusted (an actor, whose middle the hand goes round on), for a hold whom the hand rests on (a
+    person's shoulder, the one nearer: from in front, or an arm round them from beside), for an
+    aim what is aimed at (an actor's `mark`, an anchor, a spot); arrow, the arrow an aim puts on
+    the string; amount (0..1) how big a bow, duck or laugh is (bow 0.25 courtly, 1 deep; laugh
+    0.3 a chuckle, 1 a roar); knees=2 kneels on both knees; hand='far' does a hold or wipe with
+    the far hand; stoop='waist' bends a hold or wipe at something low from the waist."""
     return _act({**_when(t), "actor": actor, "do": verb, **more, **_dur(duration)})
 
 
@@ -405,21 +409,44 @@ def cam(t, duration, zoom, x, y):
 # ---------------------------------------------------------------- stock staging
 
 
-def attach(t, prop, holder):
-    """The holder takes the prop in hand; it moves with them until released."""
-    return {**_when(t), "actor": prop, "attach": holder}
+def _hand(hand):
+    return {} if hand in (None, "near") else {"hand": hand}
 
 
-def pickup(t, prop, holder, duration=None):
+def attach(t, prop, holder, hand=None):
+    """The holder takes the prop in hand; it moves with them until released. hand='far'
+    puts it in the far hand (drawn behind them), leaving the near one free for another."""
+    return {**_when(t), "actor": prop, "attach": holder, **_hand(hand)}
+
+
+def pickup(t, prop, holder, duration=None, hand=None, stoop=None):
     """The holder takes the prop up from where it is: stooping to the floor for it, or
-    reaching out to it on a table or a shelf. The hand closes on it halfway through."""
-    return {**_when(t), "actor": prop, "attach": holder, "do": "pickup", **_dur(duration)}
+    reaching out to it on a table or a shelf. The hand closes on it halfway through.
+    hand='far' takes it in the far hand; stoop='waist' bends over from the waist, legs
+    straight, instead of crouching."""
+    how = {"stoop": stoop} if stoop else {}
+    return {**_when(t), "actor": prop, "attach": holder, "do": "pickup", **_hand(hand), **how, **_dur(duration)}
 
 
-def putdown(t, prop, to=None, duration=None):
+def give(t, prop, taker, duration=None, hand=None):
+    """Whoever holds the prop hands it to `taker`: both reach out and it changes hands where
+    they meet, halfway through. hand='far': the taker takes it in the far hand."""
+    return {**_when(t), "actor": prop, "attach": taker, "do": "give", **_hand(hand), **_dur(duration)}
+
+
+def putdown(t, prop, to=None, duration=None, stoop=None):
     """The holder sets the prop down at `to` (a table top: the hand reaches out to it), or
-    without one on the floor under the hand."""
-    return {**_when(t), "actor": prop, "attach": False, "do": "putdown", **({"to": to} if to else {}), **_dur(duration)}
+    without one on the floor under the hand; stoop='waist' bends over from the waist."""
+    how = {"stoop": stoop} if stoop else {}
+    return {
+        **_when(t),
+        "actor": prop,
+        "attach": False,
+        "do": "putdown",
+        **({"to": to} if to else {}),
+        **how,
+        **_dur(duration),
+    }
 
 
 def release(t, prop, to, duration=0.35):

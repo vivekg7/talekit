@@ -181,6 +181,18 @@ export const CharacterSchema = z.object({
     .describe(
       "Where a carrier holds this prop when it is attached, [x, y] in the character's own box (a lantern's handle, the end of a balloon string). Default: the box centre"
     ),
+  grips: z
+    .record(z.string(), z.tuple([z.number(), z.number()]))
+    .optional()
+    .describe(
+      'A prop held at another point in another look: { kandha: [110, 172] } is the grip while one of its parts shows a variant named kandha (set with a `face` action: a long bamboo slanted on a shoulder is held further up than one carried upright). Any other look is held at `grip`'
+    ),
+  hands: z
+    .record(z.string(), z.record(z.string(), z.tuple([z.number(), z.number()])))
+    .optional()
+    .describe(
+      "Humanoid only: where the hand is in an arm variant drawn in another position, { armR: { baans: [150, 196] } } (part, variant, then [x, y] in the box: the middle of the fist). Such a variant is a drawn pose: while it shows, the engine holds that arm as drawn (no swing, no elbow bend; it moves with the body), puts what that hand carries at this point, and draws the arm's default again while a verb takes that hand somewhere (a give, a pickup, a hold, a point)"
+    ),
   tip: z
     .tuple([z.number(), z.number()])
     .optional()
@@ -841,6 +853,10 @@ export const VerbSchema = z.enum([
   'shoot',
   'fall',
   'climb',
+  'bow',
+  'duck',
+  'kneel',
+  'laugh',
 ]);
 export type Verb = z.infer<typeof VerbSchema>;
 
@@ -891,7 +907,7 @@ export const ActionSchema = z
     actor: IdSchema.optional(),
     do: VerbSchema.optional(),
     to: PositionSchema.optional().describe(
-      "walk/run/move/fly/jump/climb/sit/lie/putdown: where to (anchor, stage shortcut or {x, y}); a sit or lie there walks over first. climb: the top (or foot) of the ladder or trunk, straight above (below) where the climber stands, inside one of the scene's `climb` areas. wipe: what the hand goes round on, an actor in the cast (its middle), an anchor with a `use` (its work point) or a spot. hold: what the hand rests on, an actor in the cast (its shoulder), an anchor with a `use` or a spot. With a tool in the hand (a prop with a `tip`), a wipe or hold puts the tool's tip there instead (a ladle in a bowl, then over the fire), the hand stopping the tool's length short; a hold on someone in the cast is still the hand on their shoulder. eat: the food the hand takes up first, before it goes to the mouth (a share of roti on a plate in the cast: its middle, or a spot); without it the hand comes up to the mouth with whatever it holds, empty if nothing. strike: what the blow lands on, an actor in the cast (its shoulders, an animal's back), an anchor with a `use` (its work point, the top of a washing stone; the striker is walked there and sat down first) or a spot; without it the blow chops the air in front. aim: what the archer aims at, an actor in the cast (its `mark`), an anchor or a spot. shoot: where the arrow goes, if not where the aim was (a miss); on an arrow not on a bow, where it flies to. On a say without do: the id of the actor spoken to, when the engine would guess wrong"
+      "walk/run/move/fly/jump/climb/sit/lie/putdown: where to (anchor, stage shortcut or {x, y}); a sit or lie there walks over first. climb: the top (or foot) of the ladder or trunk, straight above (below) where the climber stands, inside one of the scene's `climb` areas. wipe: what the hand goes round on, an actor in the cast (its middle), an anchor with a `use` (its work point) or a spot. hold: what the hand rests on, an actor in the cast (a person's shoulder, the one nearer the holder: a hand on the shoulder of someone facing them, an arm round the back of someone beside them; reached from where the holder stands, bending only as far as a short lean from the waist, or down to someone sitting or lying), an anchor with a `use` or a spot. With a tool in the hand (a prop with a `tip`), a wipe or hold puts the tool's tip there instead (a ladle in a bowl, then over the fire), the hand stopping the tool's length short; a hold on someone in the cast is still the hand on their shoulder. eat: the food the hand takes up first, before it goes to the mouth (a share of roti on a plate in the cast: its middle, or a spot); without it the hand comes up to the mouth with whatever it holds, empty if nothing. strike: what the blow lands on, an actor in the cast (its shoulders, an animal's back), an anchor with a `use` (its work point, the top of a washing stone; the striker is walked there and sat down first) or a spot; without it the blow chops the air in front. aim: what the archer aims at, an actor in the cast (its `mark`), an anchor or a spot. shoot: where the arrow goes, if not where the aim was (a miss); on an arrow not on a bow, where it flies to. On a say without do: the id of the actor spoken to, when the engine would guess wrong"
     ),
     via: z
       .array(PositionSchema)
@@ -936,11 +952,37 @@ export const ActionSchema = z
       ),
     /** Camera target, tweened over `duration` (default 1s; 0.05 for a cut). */
     camera: CameraSchema.partial().optional(),
+    hand: z
+      .enum(['near', 'far'])
+      .optional()
+      .describe(
+        "Which of a person's hands: on an attach (with or without pickup or give) the one that takes the prop, on a hold or a wipe the one that goes to `to`. near (default) is the arm drawn in front; far, the one behind the body, so a person can carry two things, one in each hand. A prop in the far hand is drawn behind its holder"
+      ),
+    amount: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe(
+        'bow, duck, laugh: how big, 0..1. A bow: 0.25 a small courtly bow, 0.5 (default) from the waist, 1 a deep one, the back level. A duck: how low (default 0.6). A laugh: 0.3 a chuckle, 0.6 (default) a laugh, 1 a roar with the head thrown right back'
+      ),
+    knees: z
+      .union([z.literal(1), z.literal(2)])
+      .optional()
+      .describe(
+        'kneel: down on one knee, the near foot planted in front (1, default), or on both (2)'
+      ),
+    stoop: z
+      .enum(['knees', 'waist'])
+      .optional()
+      .describe(
+        'pickup, putdown, hold, wipe: how a person gets down to something low. knees (default) crouches, the back leaning; waist bends over from the hips with the legs straight (an old man picking a coin off the floor, a gardener at a bed)'
+      ),
     attach: z
       .union([IdSchema, z.literal(false)])
       .optional()
       .describe(
-        "Carry this actor (a prop): the id of the carrier, whose near hand (or a four-legged animal's mouth) holds it at the prop's grip; false lets go, and it falls straight down to the floor its carrier stands on. With do: 'pickup' the carrier takes it from where it is, stooping to the floor for it or reaching out to it on a table or a shelf; with attach false and do: 'putdown' the carrier sets it down (at `to`, a table top reached out to, else on the floor under the hand); with do: 'give' whoever holds it hands it over: both reach out, it changes hands where their hands meet, half way through, and both arms come back (stand them close enough for their hands to meet)"
+        "Carry this actor (a prop): the id of the carrier, whose near hand (`hand: 'far'`: the far one; a four-legged animal's mouth) holds it at the prop's grip (`grips` per look), wherever the arm is, a drawn arm pose too (`hands`); false lets go, and it falls straight down to the floor its carrier stands on. With do: 'pickup' the carrier takes it from where it is, stooping to the floor for it or reaching out to it on a table or a shelf; with attach false and do: 'putdown' the carrier sets it down (at `to`, a table top reached out to, else on the floor under the hand); with do: 'give' whoever holds it hands it over: both reach out, it changes hands where their hands meet, half way through, and both arms come back (stand them close enough for their hands to meet)"
       ),
     weather: WeatherSchema.optional().describe(
       'The weather turns to this over duration (default 2 s): the rain easing off, storm clouds rolling in, night falling with `light`. It replaces the weather in force; {} clears it'

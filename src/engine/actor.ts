@@ -2,6 +2,7 @@ import { linkAngles, type Link } from './chain.js';
 import { clamp01, easeInOut, easeOut, hash01 } from './easing.js';
 import { bodyWidth, footPoint, partOffset, swingOf, toRoot } from './gait.js';
 import {
+  AMOUNT,
   applyKnock,
   applyTake,
   applyVerb,
@@ -9,7 +10,9 @@ import {
   chewing,
   climbTilt,
   emptyPose,
+  laughFace,
   NOCKED_DOWN,
+  pickVariant,
   quadrupedTurn,
   resolveFace,
   SOIL_TIME,
@@ -21,7 +24,7 @@ import { DAYLIGHT, shadePart, silhouette, type Light } from './shade.js';
 import { endBody, endOf, endPhase, endSquash } from './ends.js';
 import { applyColors, n, spanAt, topLevelPieces, verticalExtent } from './svg.js';
 import type { ActorState } from './timeline.js';
-import type { Character, Facing } from './types.js';
+import type { Character, Facing, Verb } from './types.js';
 
 /** Full pose for an actor at this instant, without its springs (they need the whole shot). */
 export function poseFor(actor: ActorState, t: number): Pose {
@@ -38,18 +41,23 @@ export function poseFor(actor: ActorState, t: number): Pose {
   if (sat || climbs) applyVerb(rig, pose, 'sit', actor.sit, seat);
   if (sat && actor.perched) pose.dy -= seat * (1 - easeInOut(actor.sit));
   if (actor.lie > 0) applyVerb(rig, pose, 'lie', actor.lie, seat);
-  // Carrying: the near arm hangs a little forward and swings less, under the weight.
+  // Carrying: the arm that holds hangs a little forward and swings less, under the weight.
   // Climbing, both hands are on the rungs and what the near one holds goes up with it.
   if (actor.holding && rig.name === 'humanoid' && loco !== 'climb') {
-    pose.rot.armR = 0.35 * (pose.rot.armR ?? 0) - 12;
-    pose.bend.armR = -20;
+    const arms = actor.hands
+      ? [...(actor.hands.near ? ['armR'] : []), ...(actor.hands.far ? ['armL'] : [])]
+      : ['armR'];
+    for (const arm of arms) {
+      pose.rot[arm] = 0.35 * (pose.rot[arm] ?? 0) - 12;
+      pose.bend[arm] = -20;
+    }
   }
   const head = rig.name === 'simple' ? 'body' : 'head';
   if (actor.look) pose.rot[head] = (pose.rot[head] ?? 0) + actor.look;
   if (actor.take) applyTake(rig, pose, actor.take.emotion, actor.take.u);
   if (actor.knock) applyKnock(rig, pose, actor.knock.away, actor.knock.u);
   for (const v of actor.verbs)
-    applyVerb(rig, pose, v.verb, v.u, 0, v.to, v.span, v.loose, v.handOver, v.reach);
+    applyVerb(rig, pose, v.verb, v.u, 0, v.to, v.span, v.loose, v.handOver, v.reach, v);
   // A sail in the hand leaning in the wind (an umbrella, a flag) pulls the arm after it.
   if (actor.blown && rig.name === 'humanoid' && loco !== 'climb')
     giveToSail(rig, pose, actor.blown);
@@ -112,6 +120,22 @@ export function poseFor(actor: ActorState, t: number): Pose {
     // A take starts with a blink.
     blink: !!actor.take && actor.take.u > 0.04 && actor.take.u < 0.22,
   });
+  const laugh = actor.verbs.find((v) => v.verb === 'laugh');
+  if (laugh && !actor.talking)
+    laughFace(
+      actor.character.parts,
+      pose.face,
+      actor.face,
+      laugh.u,
+      laugh.span ?? 1,
+      laugh.amount ?? AMOUNT.laugh!
+    );
+  // An arm drawn in a pose of its own is held as drawn, unless a verb takes its hand.
+  const busy = new Set<string>(loco === 'climb' ? ['armL', 'armR'] : []);
+  for (const v of actor.verbs)
+    if (TWO_HANDS.has(v.verb)) ['armL', 'armR'].forEach((arm) => busy.add(arm));
+    else if (HAND_VERBS.has(v.verb)) busy.add(v.far ? 'armL' : 'armR');
+  holdDrawnArms(actor.character, pose, busy);
   beatWings(
     actor.character,
     pose,
@@ -120,6 +144,38 @@ export function poseFor(actor: ActorState, t: number): Pose {
     actor.face
   );
   return pose;
+}
+
+/** Verbs that take a hand somewhere (the near one, or the far one they name), and those that take both. */
+const HAND_VERBS: ReadonlySet<Verb> = new Set<Verb>([
+  'wave',
+  'point',
+  'pickup',
+  'putdown',
+  'give',
+  'wipe',
+  'hold',
+  'strike',
+  'eat',
+]);
+const TWO_HANDS: ReadonlySet<Verb> = new Set<Verb>(['aim', 'swim', 'dig']);
+
+/**
+ * Arms showing a variant drawn in a pose of its own (`Character.hands`): held as drawn,
+ * moving only with the body, since turning or bending a drawing of a raised arm about the
+ * hanging arm's elbow tears it; an arm in `busy` (a verb is taking its hand somewhere) goes
+ * back to its default drawing for the verb to move.
+ */
+export function holdDrawnArms(character: Character, pose: Pose, busy: Set<string>): void {
+  for (const [arm, points] of Object.entries(character.hands ?? {})) {
+    const part = character.parts[arm];
+    if (typeof part !== 'object' || !points[pose.face[arm]]) continue;
+    if (busy.has(arm)) pose.face[arm] = pickVariant(part, arm, []);
+    else {
+      pose.rot[arm] = 0;
+      pose.bend[arm] = 0;
+    }
+  }
 }
 
 /** Canonical units of a climb an animal takes to tip up the slope, and to come level. */
@@ -475,7 +531,7 @@ export function characterBody(
         const id = `tk-chain-${character.id}-${f.name}`;
         return chainedPart(id, link, angles, f.svg, f.under, width, f.shade, draw);
       }
-      const joint = rig.bends[f.name];
+      const joint = rig.bends[f.name] ?? (f.name === 'torso' ? rig.waist : undefined);
       const bend = pose.bend[f.name];
       if (!joint || !bend) return '';
       const id = `tk-bend-${character.id}-${f.name}`;
@@ -846,7 +902,16 @@ function giveToSail(rig: Rig, pose: Pose, deg: number): void {
 export function holdPoint(actor: ActorState, pose: Pose, far = false): { x: number; y: number } {
   const rig = rigOf(actor.character);
   const hold = (far && rig.farHold) || rig.hold;
-  return boxToScene(actor, pose, toRoot(rig, pose, hold.part, hold.point));
+  return boxToScene(actor, pose, toRoot(rig, pose, hold.part, handIn(actor.character, hold, pose)));
+}
+
+/** Where a hand is in its arm as drawn now: an arm pose's own (`Character.hands`), else the rig's. */
+export function handIn(
+  character: Character,
+  hold: { part: string; point: [number, number] },
+  pose: Pose
+): [number, number] {
+  return character.hands?.[hold.part]?.[pose.face[hold.part]] ?? hold.point;
 }
 
 /**

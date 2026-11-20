@@ -1,5 +1,14 @@
 import { clamp01, easeInOut, easeOut, hash01, lerp, TAU } from './easing.js';
-import { parentTurn, plantFeet, raiseFoot, stride, toRoot, type Pt, type Travel } from './gait.js';
+import {
+  footTo,
+  parentTurn,
+  plantFeet,
+  raiseFoot,
+  stride,
+  toRoot,
+  type Pt,
+  type Travel,
+} from './gait.js';
 import { HUMANOID, QUADRUPED, type Rig } from './rigs.js';
 import type { Emotion, Verb } from './types.js';
 
@@ -160,7 +169,26 @@ export const VERB_DURATION: Partial<Record<Verb, number>> = {
   dig: 2.5,
   hold: 2,
   aim: 3,
+  bow: 1.6,
+  duck: 0.9,
+  kneel: 2.5,
+  laugh: 1.5,
 };
+
+/**
+ * What else a verb is told (`Action`): which hand does it, how big it is, how the body gets
+ * down to something low, how many knees, and whether a hold rests on someone's shoulder.
+ */
+export interface VerbHow {
+  far?: boolean;
+  amount?: number;
+  stoop?: 'knees' | 'waist';
+  knees?: 1 | 2;
+  shoulder?: boolean;
+}
+
+/** How big a bow, a duck and a laugh are left to themselves (`Action.amount`). */
+export const AMOUNT: Partial<Record<Verb, number>> = { bow: 0.5, duck: 0.6, laugh: 0.6 };
 
 /**
  * A stoop to the floor (`pickup`, `putdown`): down over the first part, a beat at the
@@ -926,9 +954,39 @@ function eatBow(rig: Rig): number {
 }
 
 /** Quadruped verbs: the near front paw does what the humanoid's near arm does. */
-function quadrupedVerb(rig: Rig, pose: Pose, verb: Verb, u: number, span: number): boolean {
+function quadrupedVerb(
+  rig: Rig,
+  pose: Pose,
+  verb: Verb,
+  u: number,
+  span: number,
+  amount: number
+): boolean {
   const add = (part: string, deg: number) => (pose.rot[part] = (pose.rot[part] ?? 0) + deg);
   switch (verb) {
+    case 'bow':
+    case 'kneel': {
+      // The front goes down over the forelegs, which bend under it (a play bow; a camel
+      // going down onto its knees), the head with it; the hind legs stay up.
+      const ease = Math.min(0.35, 0.5 / Math.max(span, 0.5));
+      const k = smoothHold(u, ease, ease);
+      add('body', (verb === 'kneel' ? 16 : 14 * amount) * k);
+      add('head', 10 * k);
+      plantFeet(rig, pose, QUAD_LEGS);
+      return true;
+    }
+    case 'duck': {
+      // Flattened: the body down on bent legs, the head low and the ears back.
+      const down = Math.min(0.4, DUCK.down / span);
+      const up = Math.min(0.5, DUCK.up / span);
+      const k = u < down ? easeOut(u / down) : u > 1 - up ? 1 - easeInOut((u - (1 - up)) / up) : 1;
+      nudge(pose, 'body', 0, 34 * amount * k);
+      add('head', 14 * amount * k);
+      add('earL', 30 * k);
+      add('earR', 30 * k);
+      plantFeet(rig, pose, QUAD_LEGS);
+      return true;
+    }
     case 'wave': {
       const k = settle(u, 0.18, 0.18);
       pose.rot.legFR = k * (-78 + 16 * Math.sin(u * TAU * 2.5));
@@ -1132,32 +1190,169 @@ const GIVE_AT: Pt = [206, 228];
 /** Where a `wipe` with nothing named goes: in front of the chest (box units). */
 const WIPE_AT: Pt = [206, 214];
 
+/** Where a hand bent down from the waist goes with nowhere named: the floor in front. */
+const FLOOR_AT: Pt = [210, 388];
+
+/** How far a bow of amount 1 bends from the waist, degrees: the back level with the floor. */
+export const BOW_DEEP = 85;
+
+/** A duck: seconds down and up again, and how far down it goes at amount 1 (box units). */
+const DUCK = { down: 0.14, up: 0.32, drop: 95 };
+
+/** A laugh's "ha"s a second, and how far back it throws the head at amount 1 (degrees). */
+const LAUGH_HZ = 4;
+const LAUGH_HEAD = 30;
+
+/** A held pose with no overshoot: eased in over the first `a`, out over the last `b`. */
+function smoothHold(u: number, a: number, b: number): number {
+  if (u < a) return easeInOut(u / a);
+  if (u > 1 - b) return 1 - easeInOut((u - (1 - b)) / b);
+  return 1;
+}
+
+/** Where a kneeling knee's middle is above the floor (box units): half the joint. */
+const KNEE_UP = 9;
+/** How far in front of the hip the near foot is planted, kneeling on the far knee (box units). */
+const KNEEL_STEP = 66;
+/** How far forward of upright the thigh of a knee on the floor leans, degrees. */
+const KNEEL_LEAN = 8;
+/** How far off the floor the sole of a foot behind a knee on the floor is: the toes go under. */
+const TOES_UP = 30;
+
 /**
- * The near hand out to `to` (box units with the body offset, facing right) by `k`, leaning
- * over only as far as needed to bring the shoulder in reach (not at all if `stoop` is false).
- * Out of reach, the hand gets as near as it can.
+ * Down onto the far knee (`knees` 1: the near foot steps out in front, the near hand comes
+ * to rest on that knee) or both (2: hands on the thighs), `k` of the way. The shin of a knee
+ * on the floor lies back along it.
  */
-function reachTo(rig: Rig, pose: Pose, to: Pt, k: number, stoop = true): void {
-  const arm = rig.parts.armR;
-  const elbow = rig.bends.armR;
+function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
+  const hip = rig.parts.legR.pivot[1];
+  const thigh = rig.bends.legR[1] - hip;
+  const shin = rig.height - rig.bends.legR[1];
+  const lean = KNEEL_LEAN / DEG;
+  pose.dy += (rig.height - KNEE_UP - thigh * Math.cos(lean) - hip) * k;
+  const floor = rig.height - pose.dy;
+  // A foot going down onto its knee slides back until the shin lies back along the floor,
+  // rising a little to the heel so the toes, turned down, rest on the floor rather than in it.
+  for (const leg of knees === 2 ? ['legL', 'legR'] : ['legL']) {
+    const [px] = rig.parts[leg].pivot;
+    const back = px + thigh * Math.sin(lean) - Math.sqrt(shin ** 2 - (TOES_UP - KNEE_UP) ** 2);
+    footTo(rig, pose, leg, [lerp(px, back, k), floor - TOES_UP * k]);
+  }
+  if (knees === 2) {
+    for (const arm of ['armL', 'armR']) {
+      pose.rot[arm] = lerp(pose.rot[arm] ?? 0, -14, k);
+      pose.bend[arm] = lerp(pose.bend[arm] ?? 0, -28, k);
+    }
+    return;
+  }
+  // The near foot is lifted on its way forward, not slid along the floor.
+  const [px] = rig.parts.legR.pivot;
+  const lift = 14 * Math.sin(Math.PI * k);
+  footTo(rig, pose, 'legR', [px + KNEEL_STEP * k, rig.height - pose.dy - lift]);
+  const [kx, ky] = toRoot(rig, pose, 'legR', rig.bends.legR);
+  reachTo(rig, pose, [kx + pose.dx + 4, ky + pose.dy - 16], k, 'none');
+}
+
+/**
+ * The face of a `laugh` `u` of the way through: the mouth opening on each "ha" (its `laugh`
+ * variant where it has one, else `open`, between them `smile`), the eyes `happy`, unless the
+ * shot forces those parts. A chuckle (a small amount) opens the mouth only now and then.
+ */
+export function laughFace(
+  parts: Record<string, string | Record<string, string>>,
+  face: Record<string, string>,
+  forced: Record<string, string>,
+  u: number,
+  span: number,
+  amount: number
+): void {
+  const ha = Math.abs(Math.sin(u * span * Math.PI * LAUGH_HZ));
+  const big = amount >= 0.5;
+  const mouth = parts.mouth;
+  if (typeof mouth === 'object' && !forced.mouth) {
+    const open = ha > (big ? 0.3 : 0.8);
+    face.mouth = pickVariant(
+      mouth,
+      'mouth',
+      open ? ['laugh', 'open', 'smile'] : big ? ['laugh', 'smile'] : ['smile', 'closed']
+    );
+  }
+  const eyes = parts.eyes;
+  if (typeof eyes === 'object' && !forced.eyes && eyes.happy !== undefined) face.eyes = 'happy';
+}
+
+/** How a person gets down to what a hand reaches for (`Action.stoop`), a short lean, or not at all. */
+type Stoop = 'knees' | 'waist' | 'lean' | 'none';
+
+/** Furthest a bend from the waist goes to reach (degrees): past level, the hand on the floor. */
+const WAIST_BEND = 100;
+/** Furthest a hold on someone's shoulder leans from the waist to reach it (degrees). */
+const SHORT_LEAN = 15;
+/** How far the hips go back over the heels with the body bent level from them (box units). */
+const HIPS_BACK = 22;
+/** The share of a bend from the waist that what hangs below the waist turns back by. */
+const SKIRT_HANG = 0.85;
+
+/**
+ * Bent over from the hips by `deg`, the legs straight: the hips go back over the heels to
+ * balance what leans out in front, and the head turns `head` of the bend further down
+ * (negative: back up, to see what is in front).
+ */
+function fromWaist(rig: Rig, pose: Pose, deg: number, head: number): void {
+  pose.rot.torso = (pose.rot.torso ?? 0) + deg;
+  // What hangs below the waist (a kurta's skirt) stays hanging, near enough, as cloth does.
+  if (rig.waist) pose.bend.torso = (pose.bend.torso ?? 0) - SKIRT_HANG * deg;
+  pose.rot.head = (pose.rot.head ?? 0) + head * deg;
+  const legs = rig.height - rig.parts.legR.pivot[1];
+  const back = HIPS_BACK * Math.sin(Math.min(Math.abs(deg), 90) / DEG);
+  const b = Math.asin(back / legs);
+  for (const leg of ['legL', 'legR']) pose.rot[leg] = (pose.rot[leg] ?? 0) - b * DEG;
+  pose.dx -= back;
+  pose.dy += legs * (1 - Math.cos(b));
+}
+
+/** Down `l` of the way (0 upright, 1 as far as it goes) the way `stoop` says. */
+function stoopBy(rig: Rig, pose: Pose, l: number, stoop: Stoop): void {
+  if (stoop === 'knees') lean(rig, pose, l);
+  else if (stoop === 'waist') fromWaist(rig, pose, WAIST_BEND * l, -0.3);
+  else if (stoop === 'lean') fromWaist(rig, pose, SHORT_LEAN * l, -0.6);
+}
+
+/**
+ * A hand out to `to` (box units with the body offset, facing right) by `k`, the near one or
+ * with `far` the far one, getting down (`stoop`) only as far as needed to bring the shoulder
+ * in reach. Out of reach, the hand gets as near as it can.
+ */
+function reachTo(
+  rig: Rig,
+  pose: Pose,
+  to: Pt,
+  k: number,
+  stoop: Stoop = 'knees',
+  far = false
+): void {
+  const grip = (far && rig.farHold) || rig.hold;
+  const name = grip.part;
+  const arm = rig.parts[name];
+  const elbow = rig.bends[name];
   if (!arm || !elbow) return;
-  const hand = rig.hold.point;
+  const hand = grip.point;
   const upper = Math.hypot(elbow[0] - arm.pivot[0], elbow[1] - arm.pivot[1]);
   const fore = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]);
   const leaned = (l: number): Pose => {
     const p = { ...pose, rot: { ...pose.rot }, bend: { ...pose.bend }, off: { ...pose.off } };
-    lean(rig, p, l);
+    stoopBy(rig, p, l, stoop);
     return p;
   };
   const gap = (p: Pose): [number, number] => {
-    const [x, y] = toRoot(rig, p, 'armR', arm.pivot);
+    const [x, y] = toRoot(rig, p, name, arm.pivot);
     return [to[0] - x - p.dx, to[1] - y - p.dy];
   };
   // The first lean in reach; out of reach, the one that comes nearest (none, for a shelf
   // above the shoulder).
   let l = 0;
   let best = Infinity;
-  for (let step = 0; step <= (stoop ? 20 : 0); step++) {
+  for (let step = 0; step <= (stoop === 'none' ? 0 : 20); step++) {
     const miss = Math.hypot(...gap(leaned(step / 20))) - 0.96 * (upper + fore);
     if (miss < best) [l, best] = [step / 20, miss];
     if (miss <= 0) break;
@@ -1173,11 +1368,11 @@ function reachTo(rig: Rig, pose: Pose, to: Pt, k: number, stoop = true): void {
   const folded = Math.PI - Math.acos((upper ** 2 + fore ** 2 - d ** 2) / (2 * upper * fore));
   const swing = (up - Math.atan2(elbow[1] - arm.pivot[1], elbow[0] - arm.pivot[0])) * DEG;
   const forearm = (up - folded - Math.atan2(hand[1] - elbow[1], hand[0] - elbow[0])) * DEG;
-  const rot = wrap180(swing - parentTurn(rig, leaned(l), 'armR'));
+  const rot = wrap180(swing - parentTurn(rig, leaned(l), name));
   const bend = wrap180(forearm - swing);
-  lean(rig, pose, l * k);
-  pose.rot.armR = lerp(pose.rot.armR ?? 0, rot, k);
-  pose.bend.armR = lerp(pose.bend.armR ?? 0, bend, k);
+  stoopBy(rig, pose, l * k, stoop);
+  pose.rot[name] = lerp(pose.rot[name] ?? 0, rot, k);
+  pose.bend[name] = lerp(pose.bend[name] ?? 0, bend, k);
 }
 
 /**
@@ -1239,6 +1434,7 @@ const TOOL_NEAR = 0.45;
  * Layer a timed verb over the base pose. `u` is progress 0..1 (for `sit`, how far down);
  * `seat` is how far below the hips the floor is (canonical units, 0 on the ground). An `aim`
  * is `span` seconds, loosed at `loose`, with `handOver` taking the bow from the near hand.
+ * `how` says the rest: the hand that does it, how big it is (see VerbHow).
  */
 export function applyVerb(
   rig: Rig,
@@ -1250,10 +1446,13 @@ export function applyVerb(
   span = 1,
   loose?: number,
   handOver = false,
-  reach = 0
+  reach = 0,
+  how: VerbHow = {}
 ): void {
   const humanoid = rig.name === 'humanoid';
   u = clamp01(u);
+  const far = !!how.far;
+  const amount = how.amount ?? AMOUNT[verb] ?? 1;
   if (verb === 'appear' || verb === 'disappear') {
     // Pop in past full size and settle; on the way out, swell a touch and shrink away.
     const k =
@@ -1266,7 +1465,7 @@ export function applyVerb(
     pose.sy *= k;
     return;
   }
-  if (rig.name === 'quadruped' && quadrupedVerb(rig, pose, verb, u, span)) return;
+  if (rig.name === 'quadruped' && quadrupedVerb(rig, pose, verb, u, span, amount)) return;
   switch (verb) {
     case 'wave': {
       const k = settle(u, 0.18, 0.18);
@@ -1350,13 +1549,16 @@ export function applyVerb(
     case 'putdown': {
       // A stoop to the floor; off a table or a shelf (`to`), the hand goes out to it and the
       // body leans only as far as it must.
+      // Bent from the waist (`stoop`), the hand goes to the floor in front if nothing says where.
       const k = stoopDepth(u);
-      if (humanoid && to) reachTo(rig, pose, to, k);
+      const waist = how.stoop === 'waist';
+      if (humanoid && (to || waist)) reachTo(rig, pose, to ?? FLOOR_AT, k, how.stoop, far);
       else if (humanoid) {
-        pose.rot.armR = lerp(pose.rot.armR ?? 0, -54, k);
-        pose.bend.armR = lerp(pose.bend.armR ?? 0, -6, k);
-        pose.rot.armL = lerp(pose.rot.armL ?? 0, -34, k);
-        pose.bend.armL = lerp(pose.bend.armL ?? 0, -30, k);
+        const [hand, other] = far ? ['armL', 'armR'] : ['armR', 'armL'];
+        pose.rot[hand] = lerp(pose.rot[hand] ?? 0, -54, k);
+        pose.bend[hand] = lerp(pose.bend[hand] ?? 0, -6, k);
+        pose.rot[other] = lerp(pose.rot[other] ?? 0, -34, k);
+        pose.bend[other] = lerp(pose.bend[other] ?? 0, -30, k);
         lean(rig, pose, k);
       } else {
         pose.rot.body = (pose.rot.body ?? 0) + 22 * k;
@@ -1370,7 +1572,7 @@ export function applyVerb(
       // if it is lower than the hand hangs (an animal's mouth). No arm: the other comes to it.
       if (humanoid) {
         const at = to ?? GIVE_AT;
-        reachTo(rig, pose, at, stoopDepth(u), at[1] > rig.hold.point[1]);
+        reachTo(rig, pose, at, stoopDepth(u), at[1] > rig.hold.point[1] ? 'knees' : 'none', far);
       }
       break;
     }
@@ -1384,9 +1586,9 @@ export function applyVerb(
         const at: Pt = [x + 7 * Math.cos(turns), y + 5 * Math.sin(turns)];
         // With a tool in the hand (`reach` long), it is the tool's working end that wipes.
         if (to && reach > 0) {
-          reachTo(rig, pose, toolHand(rig, pose, at, reach), k);
+          reachTo(rig, pose, toolHand(rig, pose, at, reach), k, how.stoop);
           pose.hit = { at, k };
-        } else reachTo(rig, pose, at, k);
+        } else reachTo(rig, pose, at, k, how.stoop, far);
       } else {
         // No arm: the body rubs back and forth against it.
         pose.rot.body = (pose.rot.body ?? 0) + k * (6 + 4 * Math.sin(turns));
@@ -1400,10 +1602,89 @@ export function applyVerb(
       const ease = Math.min(0.3, 0.35 / Math.max(span, 0.35));
       const k = settle(u, ease, ease);
       if (humanoid && to && reach > 0) {
-        reachTo(rig, pose, toolHand(rig, pose, to, reach), k);
+        reachTo(rig, pose, toolHand(rig, pose, to, reach), k, how.stoop);
         pose.hit = { at: to, k };
-      } else if (humanoid) reachTo(rig, pose, to ?? WIPE_AT, k);
-      else pose.dx += 4 * k;
+      } else if (humanoid) {
+        // On someone's shoulder the holder stands and reaches, leaning a little from the
+        // waist at most; only down to someone sitting or lying does it bend lower.
+        const at = to ?? WIPE_AT;
+        const low = at[1] > rig.parts.legR.pivot[1];
+        const stoop = how.shoulder && !low ? 'lean' : (how.stoop ?? 'knees');
+        reachTo(rig, pose, at, k, stoop, far);
+      } else pose.dx += 4 * k;
+      break;
+    }
+    case 'bow': {
+      // From the waist with the back straight, held, and up again; the arms hang from the
+      // shoulders and the eyes go down. Other rigs dip forward.
+      const ease = Math.min(0.35, 0.5 / Math.max(span, 0.5));
+      const k = smoothHold(u, ease, ease);
+      if (humanoid) {
+        const deg = BOW_DEEP * amount * k;
+        fromWaist(rig, pose, deg, 0.15);
+        for (const arm of ['armL', 'armR']) {
+          pose.rot[arm] = (pose.rot[arm] ?? 0) * (1 - k) - 0.92 * deg;
+          pose.bend[arm] = (pose.bend[arm] ?? 0) * (1 - k) - 8 * k;
+        }
+      } else pose.rot.body = (pose.rot.body ?? 0) + 24 * amount * k;
+      break;
+    }
+    case 'duck': {
+      // Down fast, the knees giving, back hunched and the head tucked, the forearms up over
+      // it; held, and up again more slowly.
+      const down = Math.min(0.4, DUCK.down / span);
+      const up = Math.min(0.5, DUCK.up / span);
+      const k = u < down ? easeOut(u / down) : u > 1 - up ? 1 - easeInOut((u - (1 - up)) / up) : 1;
+      if (humanoid) {
+        pose.dy += DUCK.drop * amount * k;
+        pose.rot.torso = (pose.rot.torso ?? 0) + 30 * amount * k;
+        pose.rot.head = (pose.rot.head ?? 0) + 18 * amount * k;
+        pose.rot.armR = lerp(pose.rot.armR ?? 0, -150, k * amount);
+        pose.bend.armR = lerp(pose.bend.armR ?? 0, -70, k * amount);
+        pose.rot.armL = lerp(pose.rot.armL ?? 0, -140, k * amount);
+        pose.bend.armL = lerp(pose.bend.armL ?? 0, -80, k * amount);
+        plantFeet(rig, pose, ['legL', 'legR']);
+      } else {
+        pose.sy *= 1 - 0.3 * amount * k;
+        pose.sx *= 1 + 0.1 * amount * k;
+      }
+      break;
+    }
+    case 'kneel': {
+      // Down onto one knee (the far one, the near foot planted in front, the near hand on
+      // that knee) or both, held, and up again.
+      const ease = Math.min(0.3, 0.5 / Math.max(span, 0.5));
+      const k = smoothHold(u, ease, ease);
+      if (humanoid) kneel(rig, pose, k, how.knees ?? 1);
+      else {
+        pose.sy *= 1 - 0.18 * k;
+        pose.sx *= 1 + 0.06 * k;
+      }
+      break;
+    }
+    case 'laugh': {
+      // The head thrown back and the shoulders shaking with each "ha"; a chuckle (a small
+      // amount) barely tips the head. The face laughs too (laughFace).
+      const ease = Math.min(0.3, 0.3 / Math.max(span, 0.3));
+      const k = smoothHold(u, ease, ease * 1.5);
+      const ha = Math.abs(Math.sin(u * span * Math.PI * LAUGH_HZ));
+      if (humanoid) {
+        pose.rot.head = (pose.rot.head ?? 0) - (LAUGH_HEAD * amount + 4 * amount * ha) * k;
+        pose.rot.torso = (pose.rot.torso ?? 0) - 8 * amount * k;
+        nudge(pose, 'torso', 0, -4 * amount * ha * k);
+        // The arms hang as the body leans back, the hands a little forward.
+        for (const arm of ['armL', 'armR']) {
+          pose.rot[arm] = (pose.rot[arm] ?? 0) + 8 * amount * k;
+          pose.bend[arm] = (pose.bend[arm] ?? 0) - 15 * amount * k;
+        }
+      } else {
+        // On four legs the head bobs; a simple body hops a little.
+        const quad = rig.name === 'quadruped';
+        const head = quad ? 'head' : 'body';
+        pose.rot[head] = (pose.rot[head] ?? 0) - (10 * amount + 4 * ha) * k;
+        if (quad) nudge(pose, 'head', 0, -4 * amount * ha * k);
+        else pose.dy -= 4 * amount * ha * k;
+      }
       break;
     }
     case 'aim':
