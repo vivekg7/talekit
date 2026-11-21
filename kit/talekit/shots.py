@@ -46,13 +46,16 @@ __all__ = [
     "attach",
     "cam",
     "cap",
+    "caught",
     "do",
     "feel",
     "keep",
+    "let_go",
     "option",
     "pickup",
     "project_dir",
     "pt",
+    "pull_free",
     "putdown",
     "release",
     "row",
@@ -366,12 +369,14 @@ def cap(t, text, en=None, style="narration", **more):
 
 def do(t, actor, verb, duration=None, **more):
     """A verb (walk, run, sit, stand, nod, shake, point, tremble, wipe, kick, eat, strike, swim, dig,
-    hold, aim, shoot, bow, duck, kneel, laugh, ...). `more`: to, which for a wipe names what is
-    dusted (an actor, whose middle the hand goes round on), for a hold whom the hand rests on (a
-    person's shoulder, the one nearer: from in front, or an arm round them from beside), for an
-    aim what is aimed at (an actor's `mark`, an anchor, a spot); arrow, the arrow an aim puts on
-    the string; amount (0..1) how big a bow, duck or laugh is (bow 0.25 courtly, 1 deep; laugh
-    0.3 a chuckle, 1 a roar); knees=2 kneels on both knees; hand='far' does a hold or wipe with
+    hold, pull, aim, shoot, bow, duck, kneel, laugh, ...). `more`: to, which for a wipe names what
+    is dusted (an actor, whose middle the hand goes round on), for a hold whom the hand rests on (a
+    person's shoulder, the one nearer: from in front, or an arm round them from beside), for a
+    pull what both hands haul on (a person by the waist from behind, the next in a chain; a prop
+    by its grip), for an aim what is aimed at (an actor's `mark`, an anchor, a spot); arrow, the
+    arrow an aim puts on the string; amount (0..1) how big a bow, duck, laugh or pull is (bow 0.25
+    courtly, 1 deep; laugh 0.3 a chuckle, 1 a roar; pull 0.3 a tug, 1 all it has); count, a
+    pull's jerks (default 3); knees=2 kneels on both knees; hand='far' does a hold or wipe with
     the far hand; stoop='waist' bends a hold or wipe at something low from the waist."""
     return _act({**_when(t), "actor": actor, "do": verb, **more, **_dur(duration)})
 
@@ -432,6 +437,27 @@ def give(t, prop, taker, duration=None, hand=None):
     """Whoever holds the prop hands it to `taker`: both reach out and it changes hands where
     they meet, halfway through. hand='far': the taker takes it in the far hand."""
     return {**_when(t), "actor": prop, "attach": taker, "do": "give", **_hand(hand), **_dur(duration)}
+
+
+def pull_free(t, prop, puller, duration=None, count=None, amount=None):
+    """The puller hauls on the prop with both hands at its grip, jerking `count` times (default
+    3) over `duration` (default 3 s), and it comes free into the near hand on the last jerk, the
+    puller staggering a step back (sat, rocking back). Stand them about a fifth of the puller's
+    height from the grip, facing it. amount (0..1): the effort."""
+    how = {k: v for k, v in (("count", count), ("amount", amount)) if v is not None}
+    return {**_when(t), "actor": prop, "attach": puller, "do": "pull", **how, **_dur(duration)}
+
+
+def caught(t, actor, part, at):
+    """From t the tip of the actor's `part` (a chain part such as a tail) is caught at `at`: an
+    actor (its `mark`, the log's seam), an anchor or pt(). The part bends to keep its tip there
+    while the body moves, and stops swinging; let_go() frees it."""
+    return {**_when(t), "actor": actor, "catch": part, "to": at}
+
+
+def let_go(t, actor):
+    """Whatever of the actor's is caught (caught()) is let go of and swings back on its spring."""
+    return {**_when(t), "actor": actor, "catch": False}
 
 
 def putdown(t, prop, to=None, duration=None, stoop=None):

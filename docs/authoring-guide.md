@@ -151,7 +151,7 @@ to `height` px, puts its bottom-centre on the anchor and mirrors it for
  y 400 ─┴─ FEET LINE (anchor point is (100,400))
 ```
 
-Draw order (back → front): `armL`, `legL`, `legR`, `torso` (required),
+Draw order (back → front): `armL`, `legL`, `legR`, `skirt`, `torso` (required),
 extras, `head`, `face`, `eyes`, `mouth`, `armR` (near arm: waves, points).
 A `hangs` part draws next to its parent; one hung behind the head (a
 plait) goes behind the torso while walking toward the viewer.
@@ -160,10 +160,16 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
 `farmer` (pagdi, dhoti), `grandpa` (bald, glasses, waistcoat), `grandma`
 (sari), `pirate` (eye patch, peg leg). Recolour the nearest before drawing.
 
+- **`nearArm`** (default `armR`): the arm drawn in front of the body. A
+  body drawn three-quarters facing right (not front-on) has its right
+  shoulder, on the left of the picture, nearer the viewer: give it
+  `"nearArm": "armL"` and the right-hand arm goes behind the body (under a
+  pallu). `armR` still points, waves and holds, reaching out from behind
+  the chest; seen from behind the order is the default's.
 - **`hem`**: the torso ends about y=292; a kurta, coat or dress drawn lower
   gives its hem y (grandpa: 324) so sitting rests it on the floor or over
-  a seat edge (the check flags > 5 out). A skirt drawn on the legs bends
-  with the knees; a peg leg below the knee works like a shin. `eyes` draws
+  a seat edge (the check flags > 5 out). A long skirt goes in `skirt`
+  (below); a peg leg below the knee works like a shin. `eyes` draws
   over `face`, so an eye patch goes in every `eyes` variant.
 - **Face front-on; the engine turns it.** `face` (nose, cheeks, freckles,
   glasses: all but eyes and mouth), `eyes`, `mouth`: looking straight out,
@@ -179,6 +185,27 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   hide and `back` variants draw; without one the head shows a blank face
   (fine only for a bald character). Walking out of the screen the face
   turns to the viewer and limbs foreshorten.
+- **A long skirt, sari or lehenga is its own part, `skirt`**, drawn once
+  from the waist (under the torso's hem, over both hip pivots) to the
+  ankles. The legs bend it point by point, as a 2D rig skins cloth to
+  bones: above the hips it goes with the body; below, its front edge
+  follows the leg ahead and its back edge the one behind, so a stride pulls
+  it taut between the knees and the hem stays one line; below the knee it
+  hangs, turning about a third as far as the shin. The legs under it are
+  shins and feet, starting part way down the thigh (one drawn up to the
+  hip shows behind the cloth in a stoop); the check wants the skirt over
+  both hips instead. Draw it in absolute path commands: a relative path
+  only moves whole.
+- **Postures for a long skirt or sari**, which a bent leg folds badly:
+  give `legR` variants `sit` (on a seat: thighs level, shins down, feet
+  on the floor) and `floor` (sat cross-legged on the ground), each the
+  whole lower body hanging from the hips as in `default`, and `legL` (and
+  `skirt`) the same names drawn `""`. As the person sits, the drawing fades in for
+  the bent legs, neither turned nor bent, and the body comes down until
+  its lowest point is on the floor. On a seat the hips stay on it, so
+  `sit` shows only on a seat about as high as it is drawn on (up to half
+  as high again, the feet dangling); on a lower one (a ledge, a step)
+  the person sits cross-legged on it in `floor`. Not from behind.
 - **Legs bend at y=330, arms at y=226**: the lower half turns under a
   round joint as wide as the stroke. Draw each limb as one straight stroke
   from its pivot ([Construction](#construction)), hand or shoe at the end,
@@ -349,7 +376,8 @@ rigid. A rig part turns about its pivot; an unknown, unhung part sways a
 few units in place. Only weather `wind` drives springs from a shot
 (downwind, gusting; a part held out along the wind is not turned). The
 construction sheet marks springs `~`; the pose sheet shows them at ±28°,
-where a shallow-rooted tail comes off the rump.
+where a shallow-rooted tail comes off the rump, and the first one caught at
+a ringed point ([Caught](#caught-catch)), which stops its swinging.
 
 `hangs` places a part the rig lacks: `from` (its parent part) and `at`
 (the point it turns about); drawn just behind the parent (`"front": true`:
@@ -383,8 +411,9 @@ list the joints, root first. A tail on the floor curls along it. What hangs
 from a chain part (eyes, mouth, a prop in the mouth) follows its last link.
 Quadruped tail default: 4; `1` is stiff. A two-link head bows from both
 joints: put the upper joint behind the eye. A hung tail can chain too. A
-tail looping back on itself needs its joints listed along the curl, or
-stays stiff.
+tail looping back on itself (down behind the legs and up the back) needs
+its joints listed along the curl, or stays stiff; each stretch of it then
+goes with the link it lies nearest, so stretches side by side bend apart.
 
 ```json
 "pivots": { "tail": [90, 157], "head": [180, 144] },
@@ -595,14 +624,18 @@ renders until each is fixed or waived.
   next place moving back. `continuity.line`: across a `next` cut to another
   place, two seen on both sides swap sides (180° rule).
 - `speech.mismatch`: no voiced take says the line ([Sound](#sound)).
-- `contact.reach`: a `strike`, `wipe` or `hold` at `to` cannot land (hand,
-  swung prop or tool `tip` too far, or a long stick too close); says where
-  to stand. `give.reach`: a `give`'s two too far apart or facing away.
+- `contact.reach`: a `strike`, `wipe`, `hold` or `pull` at `to` (or on a
+  prop pulled free) cannot land (hand, swung prop or tool `tip` too far, or
+  a long stick too close); says where to stand. `give.reach`: a `give`'s
+  two too far apart or facing away. `contact.catch`: a part caught at a
+  point (`catch`) cannot reach it, or must fold up on itself to.
 - `sight.face`: a speaker's face more than half behind `foreground`,
   `near` art, a `depth` solid or a stage fire's flames during its line
   (art under ~70% opacity, such as water, does not count; a peek round a
   pillar is fine).
-  `sight.hidden`: a `hidden` actor shows.
+  `sight.hidden`: a `hidden` actor shows. `sight.caught`: a caught part
+  (`catch`) more than 60% out of sight, behind its owner's body or
+  whoever is in front.
 
 Waive only what the film means, in the shot's `allow` (or the scene's, for
 all its shots), keyed by code or `code:actor`, with a reason:
@@ -859,7 +892,11 @@ Paint shadows of painted things falling the same way.
   peek, `set: { hidden: false }` while up, `true` once down. Bubbles do
   not avoid hidden faces.
 - **Draw order is by feet**: lower on screen is in front. To pass behind
-  someone, use a smaller `y`.
+  someone, use a smaller `y`. Up on a spot with `ground` (an anchor's or a
+  point's: astride a log, on a branch, a dais) it counts by that `ground`,
+  and sat on a seat with `floor` by the floor under it, so someone sat on a
+  log is in front of it and the one on a branch behind a walker nearer
+  than the tree.
 - Positions (`at`, `to`, `set.at`): an anchor name or a point
   `{ "x": 640, "y": 610, "scale": 0.8 }` (no `scale`: 1, or the
   perspective's; `ground` for a raised spot). A `to` with `scale` tweens
@@ -944,6 +981,9 @@ Default durations in brackets.
   yourself.
 - `aim` (3 s), `shoot` (flight distance ÷ 2400): archery
   ([Archery](#archery-aim-shoot)).
+- `pull` (3 s, 3 jerks): both hands haul on `to`, leaning back, a jerk on
+  each beat; on a prop with `attach`, it comes free on the last
+  ([Pulling](#pulling-pull)).
 
 `duration` overrides any default. Left out, a walk lasts its distance ÷
 220 px/s (`run` ÷ 420): about 6 s across a 1280 px frame, 7–8 s from off
@@ -1025,7 +1065,8 @@ carrier.
   same way, a few px lower in the frame so the arm draws across the other's
   back; both can then walk). The holder stands and reaches, leaning at most
   a little from the waist; only down to someone sitting or lying do they
-  bend lower. Out of reach the arm stops short and `contact.reach` says how
+  bend lower. A seated holder leans forward from the hips, staying on the
+  seat, for something below or beyond the lap. Out of reach the arm stops short and `contact.reach` says how
   close to stand (a hand from in front reaches about 0.45 of the holder's
   height).
 - **Getting down low** (`pickup`, `putdown`, `hold`, `wipe`): a crouch,
@@ -1089,6 +1130,45 @@ over (warned; in the same place, `continuity.cut`).
 `attach` with `appear` is magic; for a real prop, lay it on the floor and
 pick it up.
 
+### Pulling (`pull`)
+
+Both hands grip `to` and haul back: the hips go back and down over the
+bent far leg, the near foot braced out in front, the back leant from the
+hips (lower down, a squat), with a sharp yank on each of `count` jerks
+(default 3) spread over `duration`, then letting go. Sat, only the back
+moves: leant back, or for a grip below or beyond the lap leant forward
+from the hips as far as gets both hands on, hauling back straight-armed
+on each jerk. `amount` is the effort: 0.3 a tug, 0.6 (default) a haul, 1
+everything.
+
+```json
+{ "t": 2, "actor": "bandar2", "do": "pull", "to": "bandar", "count": 4, "duration": 4 },
+{ "t": 2, "actor": "khoonta", "attach": "bandar", "do": "pull", "count": 3, "duration": 3.5 }
+```
+
+- **`to`**: a person in the cast is held by the waist, from behind (the
+  next in a chain: B pulls the stuck A, C pulls B, all facing the same
+  way, each a step behind the one in front); anything else in the cast by
+  its `grip` (a rope's end, a wedge's head); an anchor's `use` point or a
+  spot. The engine turns the puller to it first. Whatever is pulled gives
+  toward the puller on each jerk: a person leans to them, feet planted (a
+  caught tail stays caught, [Caught](#caught-catch)), a prop budges a few
+  pixels. Nothing is dragged along: who moves is yours.
+- **Pulled free**: on the prop, `attach` names the puller, as for a
+  `pickup`. It comes loose at the top of the last jerk, straight into the
+  near hand (the far hand lets go), and the puller staggers a step back
+  (an eighth of its height; sat, it rocks back on the seat). It is then
+  carried as after any attach: `putdown` or `attach: false` it later.
+- **Where to stand**: facing it, about a fifth of the puller's height from
+  the grip (a 220 px child 45 px from a wedge, a step behind the one in
+  front in a chain); the hands only reach so far, and the world check says
+  how close to stand (`contact.reach`). Sat on what holds it (astride a
+  log, pulling a wedge out of its end), the grip can be well below the
+  seat and in front: the back bends down to it, up to about level.
+- Four legs tug with the teeth: braced back, rump down, the head low; a
+  prop pulled free goes into the mouth.
+- Add the sounds yourself (a creak on the jerks, a pop as it comes free).
+
 ### Archery (`aim`, `shoot`)
 
 The bow is an attached prop; the arrow is never attached: `aim` names it
@@ -1148,6 +1228,41 @@ it too; the check warns). In the cast:
 `"chintu": { "at": { "x": 250, "y": 905 }, "on": "lion" }`. The rider keeps
 its spot as the mount gets up, walks or turns (keeping its own facing).
 Never paint a character into a scene instead.
+
+### Caught (`catch`)
+
+A part's tip held at a point from `t`: a tail shut in a split log, a plait
+caught on a thorn.
+
+```json
+{ "t": 4.2, "actor": "bandar", "catch": "tail", "to": "log" },
+{ "t": 11, "actor": "bandar", "catch": false }
+```
+
+- **`to`**: an actor in the cast (its `mark`: put the log's at its seam;
+  followed if it moves), an anchor or a spot. Give the `catch` its own
+  action (no `do` or `say` in it).
+- The part bends along its links (`chains`; a part without links turns
+  whole) to keep its tip there whatever the body does (a struggle, a
+  `pull` by the troop, a jerk of its own), stiffest at the root; the
+  shape is a swing shared down the tail plus a curl toward the tip. Its
+  springs stop swinging it while caught. A tail drawn looping back on
+  itself bends with its joints listed along the curl ([Pivots and
+  chains](#pivots-and-chains)).
+- Catch it where the tip already is or nearly (it snaps there over 0.15
+  s). Too far for it to reach, it is pulled straight toward the point,
+  its tip short (`contact.catch`): keep the owner within reach. Too near
+  its root (under 70% of the part's length away), it folds up on itself
+  into a knot that reads as another leg (`contact.catch` again): catch it
+  about 70 to 95% of its length from where it joins the body.
+- A caught part is there to be seen: put the point on the side the part
+  hangs, clear of the body (a tail behind a seated monkey, on the seam
+  behind him, not straight under him where his legs hang). More than 60%
+  of it out of sight, behind its owner or someone in front, is
+  `sight.caught`. Turned round while caught, it is caught on the other
+  side (a fresh `catch` at the cut).
+- **`"catch": false`** lets go of whatever that actor has caught: it
+  swings back on its spring and settles in about 1.5 s.
 
 ### Dialogue
 

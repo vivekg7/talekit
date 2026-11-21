@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { composeFrame, layerTransform } from '../src/engine/compose.js';
 import { resolveFrame } from '../src/engine/timeline.js';
-import { SceneSchema, ShotSchema, type Project } from '../src/engine/types.js';
+import { CharacterSchema, SceneSchema, ShotSchema, type Project } from '../src/engine/types.js';
 import { LIBRARY } from '../src/library/index.js';
 import { validateScene, validateShot } from '../src/project/validate.js';
 
@@ -130,6 +130,56 @@ describe('cross-fade', () => {
         .map((m) => m.message)
         .join('\n')
     ).toMatch(/nothing to dissolve from/);
+  });
+});
+
+describe('the cast back to front: by the floor under each', () => {
+  const LOG = CharacterSchema.parse({
+    id: 'log',
+    name: 'Log',
+    rig: 'simple',
+    height: 80,
+    parts: { body: `<rect x='0' y='100' width='200' height='100' fill='peru'/>` },
+  });
+  const order = (cast: Record<string, unknown>, actions: unknown[] = []) => {
+    const p = project([{ id: 's', scene: 'park', duration: 4, cast, actions }], {
+      kid: LIBRARY.characters.kid,
+      grownup: LIBRARY.characters.grownup,
+      log: LOG,
+    });
+    return resolveFrame(p, p.shots[0], 1).actors.map((a) => a.id);
+  };
+  const seat = { x: 600, y: 560, ground: 640 };
+
+  it('someone sat up on a log is in front of it, by the ground under the seat', () => {
+    const sat = [{ t: 0, actor: 'kid', do: 'sit', duration: 0.05 }];
+    expect(order({ log: { at: { x: 600, y: 630 } }, kid: { at: seat } }, sat)).toEqual([
+      'log',
+      'kid',
+    ]);
+    // Without `ground` the seat's own y is how far back it is, as before.
+    expect(
+      order({ log: { at: { x: 600, y: 630 } }, kid: { at: { x: 600, y: 560 } } }, sat)
+    ).toEqual(['kid', 'log']);
+  });
+
+  it('someone up on a branch is still behind a walker nearer than the tree', () => {
+    const branch = { x: 300, y: 380, ground: 600 };
+    expect(
+      order({ kid: { at: branch }, grownup: { at: { x: 320, y: 650 } } }, [
+        { t: 0, actor: 'kid', do: 'sit', duration: 0.05 },
+      ])
+    ).toEqual(['kid', 'grownup']);
+    expect(order({ kid: { at: branch }, grownup: { at: { x: 320, y: 590 } } })).toEqual([
+      'grownup',
+      'kid',
+    ]);
+  });
+
+  it('a ground above the feet raises nothing', () => {
+    expect(
+      order({ log: { at: { x: 600, y: 630, ground: 560 } }, kid: { at: { x: 600, y: 600 } } })
+    ).toEqual(['kid', 'log']);
   });
 });
 

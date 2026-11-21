@@ -102,7 +102,27 @@ export interface Pose {
    * the near hand, which carries it, to the far one, which holds it to shoot, 0..1.
    */
   bow?: { deg: number; turn: number; draw: number; twang?: number; raise: number; hand: number };
+  /**
+   * A person settling into a posture a part may be drawn in (`POSTURES`), `w` how far in
+   * (0..1). `depth` is how far above the seat the hips are when sat, `seat` the height of the
+   * seat over its floor, and `drop` how far down the posture puts the body (`dy`) once in.
+   */
+  posture?: { name: Posture; w: number; depth: number; seat: number; drop: number };
+  /**
+   * Parts drawn in their posture variant (`posture`) instead of bent, by `f` (0..1): part way,
+   * the bent part fades out as the drawn one fades in.
+   */
+  posed?: { parts: string[]; variant: Posture; f: number };
 }
+
+/**
+ * Variants a person's parts may be drawn in for a posture: `sit` sat on a seat, the feet on
+ * the floor; `floor` sat on the ground. A long skirt or sari folds too much for a bent leg
+ * to show; drawn, it looks right.
+ */
+export const POSTURES = ['sit', 'floor'] as const;
+export type Posture = (typeof POSTURES)[number];
+export const isPosture = (k: string): boolean => (POSTURES as readonly string[]).includes(k);
 
 export type Locomotion = 'idle' | 'walk' | 'run' | 'move' | 'fly' | 'climb';
 
@@ -173,6 +193,7 @@ export const VERB_DURATION: Partial<Record<Verb, number>> = {
   duck: 0.9,
   kneel: 2.5,
   laugh: 1.5,
+  pull: 3,
 };
 
 /**
@@ -185,10 +206,62 @@ export interface VerbHow {
   stoop?: 'knees' | 'waist';
   knees?: 1 | 2;
   shoulder?: boolean;
+  /** A pull's jerks (`Action.count`). */
+  count?: number;
+  /** A pull that frees what it hauls on: it comes loose on the last jerk (`pullFree`). */
+  free?: boolean;
 }
 
-/** How big a bow, a duck and a laugh are left to themselves (`Action.amount`). */
-export const AMOUNT: Partial<Record<Verb, number>> = { bow: 0.5, duck: 0.6, laugh: 0.6 };
+/** How big a bow, a duck, a laugh and a pull are left to themselves (`Action.amount`). */
+export const AMOUNT: Partial<Record<Verb, number>> = { bow: 0.5, duck: 0.6, laugh: 0.6, pull: 0.6 };
+
+/** A pull's jerks when it does not say (`Action.count`). */
+export const PULL_COUNT = 3;
+/**
+ * A pull, seconds: getting a grip and setting the feet, letting go and straightening, and
+ * the stagger back once what it hauls on comes free. `peak` is the share of each jerk at
+ * which the haul is hardest: a sharp yank, then a slower give as the thing holds.
+ */
+const PULL = { in: 0.45, out: 0.4, stagger: 0.7, peak: 0.3 };
+
+function pullShares(span: number, count: number, free: boolean) {
+  const a = Math.min(0.3, PULL.in / span);
+  const b = Math.min(free ? 0.45 : 0.3, (free ? PULL.stagger : PULL.out) / span);
+  const beat = (1 - a - b) / count;
+  return { a, b, beat, free: a + beat * (count - 1 + PULL.peak) };
+}
+
+/** The share of a pull, `span` seconds of `count` jerks, at which what it frees comes loose: the top of the last jerk. */
+export function pullFree(span: number, count = PULL_COUNT): number {
+  return pullShares(span, count, true).free;
+}
+
+/**
+ * A pull `u` of the way through: `k` how far into the hauling stance (0..1), `haul` how hard
+ * this jerk is pulling now (0..1), and once a freed thing has come loose, `stagger` how far
+ * through the stagger back (0..1).
+ */
+export function pullBeats(
+  u: number,
+  span: number,
+  count = PULL_COUNT,
+  free = false
+): { k: number; haul: number; stagger: number } {
+  const s = pullShares(span, count, free);
+  if (free && u >= s.free) {
+    const st = clamp01((u - s.free) / (1 - s.free));
+    return { k: 1 - easeInOut(st), haul: 0, stagger: st };
+  }
+  const k = u < s.a ? easeInOut(u / s.a) : u > 1 - s.b ? 1 - easeInOut((u - (1 - s.b)) / s.b) : 1;
+  const into = (u - s.a) / s.beat;
+  let haul = 0;
+  if (into >= 0 && into < count) {
+    const p = into - Math.floor(into);
+    haul =
+      p < PULL.peak ? easeOut(p / PULL.peak) : 1 - easeInOut((p - PULL.peak) / (1 - PULL.peak));
+  }
+  return { k, haul, stagger: 0 };
+}
 
 /**
  * A stoop to the floor (`pickup`, `putdown`): down over the first part, a beat at the
@@ -637,7 +710,7 @@ export const NOCKED_DOWN = -25;
  */
 export const ANCHOR: Pt = [94, 141];
 /** The far hand, at the end of the far arm hanging straight: the bow hand (`Rig.farHold`). */
-const FAR_HAND: Pt = HUMANOID.farHold!.point;
+const farHand = (rig: Rig): Pt => (rig.farHold ?? HUMANOID.farHold!).point;
 /**
  * How far the near shoulder comes back and up as the string is drawn (box units): the
  * shoulder blade pulled in behind the draw, so the folded arm's elbow goes back past the
@@ -769,7 +842,7 @@ function aimPose(
   const arm = rig.parts.armL;
   const reach =
     Math.hypot(rig.bends.armL[0] - arm.pivot[0], rig.bends.armL[1] - arm.pivot[1]) +
-    Math.hypot(FAR_HAND[0] - rig.bends.armL[0], FAR_HAND[1] - rig.bends.armL[1]);
+    Math.hypot(farHand(rig)[0] - rig.bends.armL[0], farHand(rig)[1] - rig.bends.armL[1]);
   const torso0 = pose.rot.torso ?? 0;
   const head0 = pose.rot.head ?? 0;
   const yaw0 = pose.yaw;
@@ -805,7 +878,7 @@ function aimPose(
   const s = -b + Math.sqrt(Math.max(0, b * b - c));
   const bowHand: Pt = [anchor[0] + s * u[0], anchor[1] + s * u[1]];
   const farFrom = { rot: pose.rot.armL, bend: pose.bend.armL };
-  armTo(rig, pose, 'armL', FAR_HAND, bowHand, false, k);
+  armTo(rig, pose, 'armL', farHand(rig), bowHand, false, k);
   // The drawing hand: on the string by the bow, pulled back to the anchor; let go, thrown
   // back a little past it and open. The near shoulder comes back for the draw.
   nudge(pose, 'armR', DRAW_SHOULDER[0] * k, DRAW_SHOULDER[1] * k);
@@ -824,9 +897,9 @@ function aimPose(
     const ghost: Pose = { ...pose, rot: { ...pose.rot }, bend: { ...pose.bend } };
     ghost.rot.armL = farFrom.rot ?? 0;
     ghost.bend.armL = farFrom.bend ?? 0;
-    armTo(rig, ghost, 'armL', FAR_HAND, bowHand, false, aimBeats(HAND_OVER.meet, span).raise);
-    const meet = toRoot(rig, ghost, 'armL', FAR_HAND);
-    const far = toRoot(rig, pose, 'armL', FAR_HAND);
+    armTo(rig, ghost, 'armL', farHand(rig), bowHand, false, aimBeats(HAND_OVER.meet, span).raise);
+    const meet = toRoot(rig, ghost, 'armL', farHand(rig));
+    const far = toRoot(rig, pose, 'armL', farHand(rig));
     const there = easeInOut(clamp01((e - HAND_OVER.pass) / HAND_OVER.passing));
     const grip: Pt = [lerp(meet[0], far[0], there), lerp(meet[1], far[1], there)];
     onString = easeInOut(clamp01((e - HAND_OVER.leave) / HAND_OVER.toString));
@@ -960,10 +1033,24 @@ function quadrupedVerb(
   verb: Verb,
   u: number,
   span: number,
-  amount: number
+  amount: number,
+  how: VerbHow
 ): boolean {
   const add = (part: string, deg: number) => (pose.rot[part] = (pose.rot[part] ?? 0) + deg);
   switch (verb) {
+    case 'pull': {
+      // A tug with the teeth: braced back on all four legs, the rump down and the head low
+      // at the rope, yanked back on each jerk.
+      const { k, haul, stagger } = pullBeats(u, span, how.count, how.free);
+      const effort = amount * (0.6 + 0.4 * haul);
+      pose.dx -= 14 * effort * k + 10 * Math.sin(Math.PI * stagger);
+      pose.dy += 8 * amount * k;
+      add('body', -6 * effort * k);
+      add('head', 14 * k - 8 * haul * k);
+      add('tail', -12 * k);
+      plantFeet(rig, pose, QUAD_LEGS);
+      return true;
+    }
     case 'bow':
     case 'kneel': {
       // The front goes down over the forelegs, which bend under it (a play bow; a camel
@@ -1282,7 +1369,20 @@ export function laughFace(
 }
 
 /** How a person gets down to what a hand reaches for (`Action.stoop`), a short lean, or not at all. */
-type Stoop = 'knees' | 'waist' | 'lean' | 'none';
+type Stoop = 'knees' | 'waist' | 'lean' | 'seat' | 'none';
+
+/** Furthest someone sat leans forward from the hips to reach (degrees). */
+const SEAT_BEND = 75;
+
+/**
+ * Sat, leant forward from the hips by `deg` (back, negative): the hips stay on the seat and
+ * the legs as they are; the head keeps half an eye on what is in front.
+ */
+function fromSeat(rig: Rig, pose: Pose, deg: number): void {
+  pose.rot.torso = (pose.rot.torso ?? 0) + deg;
+  if (rig.waist) pose.bend.torso = (pose.bend.torso ?? 0) - SKIRT_HANG * deg;
+  pose.rot.head = (pose.rot.head ?? 0) - 0.5 * deg;
+}
 
 /** Furthest a bend from the waist goes to reach (degrees): past level, the hand on the floor. */
 const WAIST_BEND = 100;
@@ -1316,6 +1416,21 @@ function stoopBy(rig: Rig, pose: Pose, l: number, stoop: Stoop): void {
   if (stoop === 'knees') lean(rig, pose, l);
   else if (stoop === 'waist') fromWaist(rig, pose, WAIST_BEND * l, -0.3);
   else if (stoop === 'lean') fromWaist(rig, pose, SHORT_LEAN * l, -0.6);
+  else if (stoop === 'seat') fromSeat(rig, pose, SEAT_BEND * l);
+}
+
+/** How far `to` is beyond the reach of the near (or far) hand as posed, box units with the offset. */
+function armMiss(rig: Rig, pose: Pose, to: Pt, far = false): number {
+  const grip = (far && rig.farHold) || rig.hold;
+  const arm = rig.parts[grip.part];
+  const elbow = rig.bends[grip.part];
+  if (!arm || !elbow) return 0;
+  const hand = grip.point;
+  const reach =
+    Math.hypot(elbow[0] - arm.pivot[0], elbow[1] - arm.pivot[1]) +
+    Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]);
+  const [x, y] = toRoot(rig, pose, grip.part, arm.pivot);
+  return Math.hypot(to[0] - x - pose.dx, to[1] - y - pose.dy) - 0.96 * reach;
 }
 
 /**
@@ -1430,6 +1545,80 @@ function toolHand(rig: Rig, pose: Pose, to: Pt, reach: number): Pt {
 /** How far out from the shoulder, as a share of the arm, a hand stays that puts a tool on something near. */
 const TOOL_NEAR = 0.45;
 
+/** Where a pull with nothing named hauls: in front, at the waist (box units). */
+const PULL_AT: Pt = [214, 262];
+/**
+ * A pull at full effort (box units, degrees): the hips back and down, the back leant from
+ * them, the near foot braced out in front; and the further throw back once it comes free.
+ */
+const PULL_POSE = { back: 34, drop: 24, lean: 36, brace: 34, fling: 16, crouch: 130 };
+/** Sat and leant forward to reach it, how much further forward it gives between jerks (degrees). */
+const PULL_SLACK = 20;
+
+/**
+ * Hauling on `to` with both hands, `k` of the way into the stance, `haul` the jerk: stood,
+ * the hips go back and down over the bent far leg, the near foot braced in front and the
+ * back leant from the hips, squatting lower (and leaning less) for something low. Sat,
+ * only the back moves: leant back from the hips, or for something below or beyond the lap
+ * leant forward to it, as far as keeps both hands on, hauling back straight-armed on each
+ * jerk. Once it has come free (`stagger`),
+ * thrown back a little further and up again, the near foot stepping back under the body,
+ * the near hand coming in with what it now holds and the far one letting go.
+ */
+function pullPose(
+  rig: Rig,
+  pose: Pose,
+  to: Pt,
+  k: number,
+  haul: number,
+  stagger: number,
+  amount: number
+): void {
+  const seated = (pose.posture?.w ?? 0) > 0.5;
+  const effort = amount * (0.6 + 0.4 * haul);
+  const fling = Math.sin(Math.PI * stagger);
+  // Below the hips, the hands get down to it by a squat.
+  const low = seated ? 0 : clamp01((to[1] - rig.parts.legR.pivot[1] + 30) / PULL_POSE.crouch);
+  const lean = PULL_POSE.lean * effort * k * (1 - 0.5 * low) + PULL_POSE.fling * fling;
+  if (seated) {
+    // Leant back as far as the hands stay on it: forward from the hips, for something low
+    // in front, giving a little between jerks.
+    const want = -0.8 * PULL_POSE.lean * effort;
+    let most = SEAT_BEND;
+    for (let deg = want; deg <= SEAT_BEND; deg += 2) {
+      const p = { ...pose, rot: { ...pose.rot }, bend: { ...pose.bend } };
+      fromSeat(rig, p, deg);
+      if (armMiss(rig, p, to) <= 0) {
+        most = deg;
+        break;
+      }
+    }
+    const deg = most > want ? most + PULL_SLACK * (1 - haul) : want;
+    fromSeat(rig, pose, deg * k - 0.8 * PULL_POSE.fling * fling);
+  } else {
+    pose.dx -= PULL_POSE.back * effort * k + 0.5 * PULL_POSE.fling * fling;
+    pose.dy += (PULL_POSE.drop * amount + PULL_POSE.crouch * low) * k;
+    // The near foot braced out in front, stepping back under the body once it comes free.
+    const near =
+      rig.parts.legR.pivot[0] + PULL_POSE.brace * amount * (stagger ? 1 - easeInOut(stagger) : k);
+    const lift = 16 * Math.sin(Math.PI * stagger);
+    footTo(rig, pose, 'legR', [near - pose.dx, rig.height - pose.dy - lift]);
+    plantFeet(rig, pose, ['legL']);
+    pose.rot.torso = (pose.rot.torso ?? 0) - lean;
+    // The head stays on the work.
+    pose.rot.head = (pose.rot.head ?? 0) + 0.6 * lean;
+  }
+  if (!stagger) {
+    reachTo(rig, pose, to, k, 'none');
+    reachTo(rig, pose, [to[0] - 6, to[1] - 14], k, 'none', true);
+    return;
+  }
+  // Freed: the near hand comes in and up with it, the far one let go of it at once.
+  const e = easeInOut(stagger);
+  reachTo(rig, pose, [to[0] - 40 * e, to[1] - 30 * e], 1 - e, 'none');
+  reachTo(rig, pose, [to[0] - 6, to[1] - 14], 1 - easeOut(clamp01(stagger * 3)), 'none', true);
+}
+
 /**
  * Layer a timed verb over the base pose. `u` is progress 0..1 (for `sit`, how far down);
  * `seat` is how far below the hips the floor is (canonical units, 0 on the ground). An `aim`
@@ -1465,7 +1654,7 @@ export function applyVerb(
     pose.sy *= k;
     return;
   }
-  if (rig.name === 'quadruped' && quadrupedVerb(rig, pose, verb, u, span, amount)) return;
+  if (rig.name === 'quadruped' && quadrupedVerb(rig, pose, verb, u, span, amount, how)) return;
   switch (verb) {
     case 'wave': {
       const k = settle(u, 0.18, 0.18);
@@ -1609,7 +1798,9 @@ export function applyVerb(
         // waist at most; only down to someone sitting or lying does it bend lower.
         const at = to ?? WIPE_AT;
         const low = at[1] > rig.parts.legR.pivot[1];
-        const stoop = how.shoulder && !low ? 'lean' : (how.stoop ?? 'knees');
+        // Sat, it leans forward from the hips, never crouching off the seat.
+        const seated = (pose.posture?.w ?? 0) > 0.5;
+        const stoop = seated ? 'seat' : how.shoulder && !low ? 'lean' : (how.stoop ?? 'knees');
         reachTo(rig, pose, at, k, stoop, far);
       } else pose.dx += 4 * k;
       break;
@@ -1685,6 +1876,14 @@ export function applyVerb(
         if (quad) nudge(pose, 'head', 0, -4 * amount * ha * k);
         else pose.dy -= 4 * amount * ha * k;
       }
+      break;
+    }
+    case 'pull': {
+      // Both hands on `to` (else in front at the waist), hauling back on each jerk; freed,
+      // a stagger back with what came loose in the near hand.
+      const { k, haul, stagger } = pullBeats(u, span, how.count, how.free);
+      if (humanoid) pullPose(rig, pose, to ?? PULL_AT, k, haul, stagger, amount);
+      else pose.dx -= 8 * amount * (0.6 + 0.4 * haul) * k + 8 * Math.sin(Math.PI * stagger);
       break;
     }
     case 'aim':
@@ -1839,6 +2038,7 @@ export function applyVerb(
         // Standing, the feet are on the floor `seat` below the anchor; sat, the hips are on it.
         pose.dy += fall * k + seat * (1 - k);
         pose.rot.torso = 0;
+        pose.posture = { name: seat > 0 ? 'sit' : 'floor', w: k, depth, seat, drop: fall };
       }
       break;
     case 'lie': {
@@ -1846,6 +2046,8 @@ export function applyVerb(
       // pillow, legs out. `u` is how far back (0 sitting, 1 lying).
       const l = easeInOut(u);
       if (humanoid) {
+        // Lying back, the legs come out of the posture they were drawn sitting in.
+        if (pose.posture) pose.posture.w *= 1 - l;
         pose.dy -= (BACK_DEPTH - seatDepth(rig, seat)) * l;
         pose.rot.torso = (pose.rot.torso ?? 0) - 90 * l;
         pose.rot.head = (pose.rot.head ?? 0) + 20 * l;
@@ -1928,8 +2130,8 @@ export function pickVariant(
 ): string {
   for (const w of wanted) if (variants[w] !== undefined) return w;
   if (variants.default !== undefined) return 'default';
-  // The back is only for when the character is seen from behind.
-  const first = Object.keys(variants).find((k) => k !== 'back');
+  // The back is only for when the character is seen from behind, a posture for that posture.
+  const first = Object.keys(variants).find((k) => k !== 'back' && !isPosture(k));
   return first ?? part;
 }
 

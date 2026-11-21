@@ -6,16 +6,19 @@ import {
   beatWings,
   bowFlex,
   castsShadow,
+  catchPart,
   characterBody,
   holdDrawnArms,
   keepOffFloor,
   onNearArm,
+  partTip,
   placeCharacter,
   poseFor,
   renderActor,
   renderArchery,
   SHADOW_DEFS,
   shadowSvg,
+  takePosture,
 } from '../engine/actor.js';
 import { endBody, type End } from '../engine/ends.js';
 import { DAYLIGHT } from '../engine/shade.js';
@@ -34,8 +37,10 @@ import {
   applyVerb,
   basePose,
   EMOTION_FACE,
+  isPosture,
   laughFace,
   pickVariant,
+  pullBeats,
   resolveFace,
   type Pose,
   type VerbHow,
@@ -243,6 +248,7 @@ export function characterSheetSvg(character: Character): string {
     keepOffFloor(rig, pose, 'tail');
     pose.face = sheetFace(character, emotion, talking, pose.back);
     beatWings(character, pose, false, 0);
+    takePosture(character, rig, pose);
     return { label, pose };
   };
   const base = (loco: Parameters<typeof basePose>[1], t: number) => basePose(rig, loco, t, 0);
@@ -286,6 +292,35 @@ export function characterSheetSvg(character: Character): string {
   };
   const emotionCell = (emotion: Emotion) =>
     make(emotionLabel(emotion), () => base('idle', 0), emotion);
+  // A pull at the top of a jerk (its second, of the default three over three seconds), on
+  // `to`, sat first when `seat` is given.
+  const PULL_SPAN = 3;
+  let jerk = 0;
+  for (let u = 0, most = -1; u <= 1; u += 0.005) {
+    const { haul } = pullBeats(u, PULL_SPAN);
+    if (u > 0.4 && u < 0.6 && haul > most) [jerk, most] = [u, haul];
+  }
+  const pulling = (to: [number, number], seat?: number) => () => {
+    const p = base('idle', 0);
+    if (seat !== undefined) applyVerb(rig, p, 'sit', 1, seat);
+    applyVerb(rig, p, 'pull', jerk, 0, to, PULL_SPAN, undefined, false, 0, { amount: 0.8 });
+    return p;
+  };
+  // A spring part caught at a point (`catch`) off to the side of and below where it hangs,
+  // bent to keep its tip there while the body hauls: the point ringed.
+  const caught = springParts(character).find((part) => rig.parts[part] && partTip(character, part));
+  const caughtCell = (): Cell | undefined => {
+    if (!caught) return undefined;
+    const cell = make(`${caught}: caught`, pulling([226, 262]));
+    const p = cell.pose;
+    const [tx, ty] = partTip(character, caught)!;
+    const [px, py] = rig.parts[caught].pivot;
+    const len = Math.hypot(tx - px, ty - py);
+    // Back and down from where it hangs, most of its length away, on or over the floor.
+    const to: [number, number] = [px - 0.65 * len, Math.min(rig.height - 6 - p.dy, py + 0.6 * len)];
+    catchPart(rig, p, caught, [tx, ty], to);
+    return { ...cell, mark: [to[0] + p.dx, to[1] + p.dy], shift: -20 };
+  };
   const quad = rig.name === 'quadruped';
   // The follow-through parts that turn about a pivot of the rig's.
   const thrown = springParts(character).filter((part) => rig.parts[part]);
@@ -338,6 +373,10 @@ export function characterSheetSvg(character: Character): string {
             shift: 30,
           },
           make('wipe', withVerb('wipe', 0.4)),
+          // Hauling on something at the waist in front, both hands on it; and sat, on
+          // something low in front (a wedge in the log it sits astride).
+          { ...make('pull', pulling([236, 262])), shift: -25 },
+          { ...make('pull: sat', pulling([224, 318], 0)), shift: 40 },
           // Handing something over: the near hand out in front, where the other's meets it.
           make('give', withVerb('give', 0.5)),
           // Up a ladder, from behind: one hand reaching for the next rung, the other foot up.
@@ -375,7 +414,7 @@ export function characterSheetSvg(character: Character): string {
           { ...make('sit: ground', withVerb('sit', 1)), shift: 55 },
         ]
       : quad
-        ? [make('sit', withVerb('sit', 1))]
+        ? [make('sit', withVerb('sit', 1)), make('pull', pulling([0, 0]))]
         : [
             make('bounce', withVerb('bounce', 0.25)),
             ...(character.bowstring ? bowCells(character, () => base('idle', 0)) : []),
@@ -428,6 +467,7 @@ export function characterSheetSvg(character: Character): string {
           })
         )
       : []),
+    ...(caught ? [caughtCell()!] : []),
     // A sail carried in a gale, leaned about its grip as far as the wind ever leans it. In
     // the hand it is turned to face downwind, so it only ever leans toward its drawn right.
     ...(character.sail
@@ -458,8 +498,9 @@ export function characterSheetSvg(character: Character): string {
   for (const [name, part] of Object.entries(character.parts)) {
     if (typeof part === 'string' || name === 'eyes' || name === 'mouth') continue;
     for (const variant of Object.keys(part)) {
-      // `default` is the idle cell; `back` is on the from-behind cell.
-      if (variant === 'default' || variant === 'back') continue;
+      // `default` is the idle cell; `back` is on the from-behind cell; a posture on the
+      // sit cells.
+      if (variant === 'default' || variant === 'back' || isPosture(variant)) continue;
       const cell = make(`${name}: ${variant}`, () => base('idle', 0));
       cell.pose.face[name] = variant;
       // A drawn arm pose, held as drawn, with its hand marked.

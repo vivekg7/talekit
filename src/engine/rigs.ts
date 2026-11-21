@@ -117,6 +117,8 @@ export const HUMANOID: Rig = {
     armL: { parent: 'torso', pivot: [76, 170], z: 0 }, // far arm, drawn behind the torso
     legL: { pivot: [86, 272], z: 1 },
     legR: { pivot: [114, 272], z: 2 },
+    // A long skirt or sari over both legs, bent by them (skirt.ts): under the torso's hem.
+    skirt: { pivot: [100, 272], z: 2.5 },
     torso: { pivot: [100, 272], z: 3 },
     head: { parent: 'torso', pivot: [100, 152], z: 5 },
     // Nose, cheeks, freckles, glasses: what is drawn on the face and turns with it.
@@ -311,6 +313,17 @@ function jointed(rig: Rig, character: RigSource): Rig {
   if (!pivots.length && !knees.length && !centred && !sprawl && !Object.keys(links).length)
     return rig;
   const own: Rig = { ...rig, parts, bends, links };
+  // A hand hangs at the end of its arm: an arm hung from a shoulder of the character's own
+  // holds things that much further over.
+  const hand = (hold: Rig['hold'] | undefined) => {
+    if (!hold?.part.startsWith('arm')) return hold;
+    const [dx, dy] = [0, 1].map((i) => parts[hold.part].pivot[i] - rig.parts[hold.part].pivot[i]);
+    return dx || dy
+      ? { part: hold.part, point: [hold.point[0] + dx, hold.point[1] + dy] as [number, number] }
+      : hold;
+  };
+  own.hold = hand(rig.hold)!;
+  own.farHold = hand(rig.farHold);
   if (sprawl) {
     // The hind knee comes forward as a person's does; the elbow goes back.
     own.sprawl = true;

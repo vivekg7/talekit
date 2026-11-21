@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorHeadTop, characterBody, poseFor, sideOf } from '../src/engine/actor.js';
+import { actorHeadTop, characterBody, poseFor, sideOf, takePosture } from '../src/engine/actor.js';
 import { bubblePop } from '../src/engine/bubble.js';
 import { composeFrame } from '../src/engine/compose.js';
 import { footPoint, toRoot } from '../src/engine/gait.js';
@@ -758,5 +758,73 @@ describe('wings', () => {
     expect(Math.max(...angles)).toBeGreaterThan(30);
     expect(Math.min(...angles)).toBeLessThan(-30);
     expect(poseFor(actorAt(p, 'goose', 0.5), 0.5).rot.wing ?? 0).toBe(0);
+  });
+});
+
+describe('postures', () => {
+  const lap = "<rect x='70' y='260' width='110' height='100' fill='#123456'/>";
+  const chair = "<rect x='80' y='260' width='60' height='120' fill='#654321'/>";
+  const skirted = () => {
+    const kid = LIBRARY.characters.kid;
+    return CharacterSchema.parse({
+      ...kid,
+      id: 'skirted',
+      parts: {
+        ...kid.parts,
+        legR: { default: kid.parts.legR, floor: lap, sit: chair },
+        legL: { default: kid.parts.legL, floor: '', sit: '' },
+      },
+    });
+  };
+  const doing = (action: Record<string, unknown>): Project => {
+    const p = project([{ t: 0.5, actor: 'kid', ...action }]);
+    p.characters.kid = skirted();
+    return p;
+  };
+
+  it('swaps the drawn lap in as the body settles onto the floor, its foot on the floor', () => {
+    const p = doing({ do: 'sit' });
+    const sat = poseFor(actorAt(p, 'kid', 6), 6);
+    expect(sat.posed).toEqual({ parts: ['legL', 'legR'], variant: 'floor', f: 1 });
+    expect(sat.dy).toBeCloseTo(400 - 360, 0);
+    const svg = characterBody(p.characters.kid, sat);
+    expect(svg).toContain('#123456');
+    expect(svg.match(/part-legR/g)).toHaveLength(1);
+    // On the way down the bent legs are still drawn.
+    expect(poseFor(actorAt(p, 'kid', 0.6), 0.6).posed).toBeUndefined();
+  });
+
+  it('sits on a seat about as high as the drawing, cross-legged on a low one', () => {
+    const kid = skirted();
+    const rig = rigOf(kid);
+    const on = (seat: number) => {
+      const p = basePose(rig, 'idle', 0, 0);
+      applyVerb(rig, p, 'sit', 1, seat);
+      takePosture(kid, rig, p);
+      return p;
+    };
+    // Drawn with the feet 380 down the box: a seat 380 - 272 - 12 = 96 high.
+    expect(on(100).posed?.variant).toBe('sit');
+    // On a ledge the lap's lowest point is on it; on a high stool the legs stay bent.
+    const ledge = on(40);
+    expect(ledge.posed?.variant).toBe('floor');
+    expect(ledge.dy).toBeCloseTo(400 - 360, 0);
+    expect(on(200).posed).toBeUndefined();
+  });
+
+  it('never picks a posture as a fallback variant', () => {
+    const kid = skirted();
+    const face = resolveFace(
+      { legR: { floor: lap, sit: chair, back: chair } },
+      {
+        emotion: 'neutral',
+        overrides: {},
+        talking: false,
+        t: 0,
+        phase: 0,
+      }
+    );
+    expect(face.legR).toBe('legR');
+    expect(kid.parts.legR).toHaveProperty('floor');
   });
 });

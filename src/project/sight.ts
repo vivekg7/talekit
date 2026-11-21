@@ -26,6 +26,8 @@ const HIDES = 0.7 * 255;
 /** Of a hidden actor, this share of what is drawn of it, and this many frame pixels, shows. */
 const HIDDEN_SHOWS = 0.03;
 const HIDDEN_PX = 60;
+/** Of a caught part (`catch`), more than this share out of sight is not seen. */
+const CAUGHT_COVERED = 0.6;
 /** Frames looked at through a line, as shares of its length. */
 const LINE_SAMPLES = [0.2, 0.5, 0.8];
 /** Seconds between the frames looked at while someone is hidden. */
@@ -181,7 +183,63 @@ function hiddenRule(project: Project, shot: Shot): Finding[] {
   return out;
 }
 
+/**
+ * A part caught at a point (`catch`) is caught to be seen: shut in a log, it must show
+ * between its owner and the seam, not hang behind the owner's own legs or under someone in
+ * front.
+ */
+function caughtRule(project: Project, shot: Shot): Finding[] {
+  if (!shot.actions.some((a) => typeof a.catch === 'string')) return [];
+  const scene = project.scenes[shot.scene];
+  const { width: W, height: H } = project.meta;
+  const allow = [shot.allow, scene.allow];
+  const zoom = MASK_PX / Math.max(W, H);
+  const runs = new Map<string, { t0: number; t1: number; share: number; at: XY }[]>();
+  for (let i = 0; i * HIDDEN_STEP < shot.duration; i++) {
+    const t = r2(i * HIDDEN_STEP);
+    const frame = resolveFrame(project, shot, t);
+    for (const a of frame.actors) {
+      if (!a.visible || a.opacity <= 0.05 || waived(allow, 'sight.caught', a.id)) continue;
+      for (const c of a.caught ?? []) {
+        const me = alpha(maskDocument(project, frame, { only: a.id, part: c.part }, zoom));
+        let all = 0;
+        for (const v of me.a) if (v > 127) all++;
+        if (!all) continue; // off the frame
+        const cover = alpha(maskDocument(project, frame, { over: a.id, part: c.part }, zoom));
+        let shows = 0;
+        for (let k = 0; k < me.a.length; k++) if (me.a[k] > 127 && cover.a[k] < HIDES) shows++;
+        const share = 1 - shows / all;
+        if (share <= CAUGHT_COVERED) continue;
+        const key = `${a.id}\u0000${c.part}`;
+        const list = runs.get(key) ?? [];
+        const last = list[list.length - 1];
+        if (last && t - last.t1 <= HIDDEN_STEP + 1e-6) {
+          last.t1 = t;
+          last.share = Math.max(last.share, share);
+        } else list.push({ t0: t, t1: t, share, at: { x: r(c.x), y: r(c.y) } });
+        runs.set(key, list);
+      }
+    }
+  }
+  const out: Finding[] = [];
+  for (const [key, list] of runs) {
+    const [id, part] = key.split('\u0000');
+    for (const run of list)
+      out.push({
+        code: 'sight.caught',
+        shot: shot.id,
+        t: [run.t0, run.t1],
+        actors: [id],
+        at: run.at,
+        message:
+          `'${id}''s ${part}, caught at (${run.at.x}, ${run.at.y}), is up to ${r(run.share * 100)}% out of sight, behind '${id}''s own body or what is in front of it: ` +
+          `catch it at a point clear of the body (a tail behind its owner, not under the legs), far enough off that the ${part} runs out to it rather than folding up.`,
+      });
+  }
+  return out;
+}
+
 /** Every sight finding in a shot, waivers applied. */
 export function sightFindings(project: Project, shot: Shot): Finding[] {
-  return [...faceRule(project, shot), ...hiddenRule(project, shot)];
+  return [...faceRule(project, shot), ...hiddenRule(project, shot), ...caughtRule(project, shot)];
 }

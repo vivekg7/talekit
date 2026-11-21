@@ -492,7 +492,7 @@ function lineProblems(shot: Shot, project: Project): Problem[] {
 }
 
 /** Verbs whose `to` may name a cast member to work on or aim at, not only a place. */
-const AT_ACTOR: ReadonlySet<Verb> = new Set(['wipe', 'hold', 'strike', 'aim', 'shoot']);
+const AT_ACTOR: ReadonlySet<Verb> = new Set(['wipe', 'hold', 'strike', 'aim', 'shoot', 'pull']);
 /** Verbs that read `to` at all. */
 const TAKES_TO: ReadonlySet<Verb> = new Set<Verb>([
   ...AT_ACTOR,
@@ -576,7 +576,7 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
     else if (
       a.to &&
       !listener &&
-      !(a.do && AT_ACTOR.has(a.do) && typeof a.to === 'string' && shot.cast[a.to])
+      !((a.catch || (a.do && AT_ACTOR.has(a.do))) && typeof a.to === 'string' && shot.cast[a.to])
     ) {
       const err = positionOk(a.to);
       if (err) error(w, err);
@@ -611,8 +611,10 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
     }
     if (a.hand && a.attach === undefined && a.do !== 'hold' && a.do !== 'wipe')
       warn(w, `'hand' is only read on an attach, a hold or a wipe`);
-    if (a.amount !== undefined && !(a.do && ['bow', 'duck', 'laugh'].includes(a.do)))
-      warn(w, `'amount' is only read on a bow, a duck or a laugh`);
+    if (a.amount !== undefined && !(a.do && ['bow', 'duck', 'laugh', 'pull'].includes(a.do)))
+      warn(w, `'amount' is only read on a bow, a duck, a laugh or a pull`);
+    if (a.count !== undefined && a.do !== 'pull') warn(w, `'count' is only read on a pull`);
+    out.push(...catchProblems(shot, project, a, w));
     if (a.knees !== undefined && a.do !== 'kneel') warn(w, `'knees' is only read on a kneel`);
     if (a.stoop && !(a.do && ['pickup', 'putdown', 'hold', 'wipe'].includes(a.do)))
       warn(w, `'stoop' is only read on a pickup, putdown, hold or wipe`);
@@ -637,7 +639,8 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
       a.do !== 'disappear' &&
       a.do !== 'pickup' &&
       a.do !== 'putdown' &&
-      a.do !== 'give'
+      a.do !== 'give' &&
+      a.do !== 'pull'
     )
       warn(w, `'${a.do}' in the same action as attach is ignored while it is carried`);
     if (a.set?.at) {
@@ -685,6 +688,41 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
     warn(where, 'empty shot: no cast and no actions');
   if (!shot.sketch && shot.sketchParams)
     warn(where, 'sketchParams without a sketch: nothing reads them');
+  return out;
+}
+
+/**
+ * A catch names a part the actor has, with a pivot to bend it about (a rig part or a hung
+ * one), at a point; a catch false lets go of something caught.
+ */
+function catchProblems(shot: Shot, project: Project, a: Action, w: string): Problem[] {
+  const out: Problem[] = [];
+  const c = a.actor && shot.cast[a.actor] ? project.characters[a.actor] : undefined;
+  if (a.catch === undefined || !c) return out;
+  if (a.catch === false) {
+    const held = shot.actions.some(
+      (b) => b.actor === a.actor && typeof b.catch === 'string' && b.t <= a.t
+    );
+    if (!held)
+      out.push({
+        level: 'warning',
+        where: w,
+        message: `catch false: nothing of '${a.actor}''s is caught by then`,
+      });
+    return out;
+  }
+  if (!c.parts[a.catch])
+    out.push({
+      level: 'error',
+      where: w,
+      message: `catch: '${a.actor}' has no part '${a.catch}' (parts: ${Object.keys(c.parts).join(', ')})`,
+    });
+  else if (!rigOf(c).parts[a.catch])
+    out.push({
+      level: 'error',
+      where: w,
+      message: `catch: '${a.catch}' is not a part of the ${c.rig} rig, so it has no pivot to bend about; hang it from its parent (\`hangs\`)`,
+    });
   return out;
 }
 

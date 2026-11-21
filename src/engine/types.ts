@@ -223,7 +223,7 @@ export const CharacterSchema = z.object({
     .tuple([z.number(), z.number()])
     .optional()
     .describe(
-      "Where an arrow aimed at this character hits it, [x, y] in the box: a bird's eye, the centre of a target's face. Default: the middle of the box. The arrow stays stuck there and goes wherever this character goes"
+      "Where an arrow aimed at this character hits it, [x, y] in the box: a bird's eye, the centre of a target's face; and where a part `catch`ed at this character is held (the seam of a split log). Default: the middle of the box. The arrow stays stuck there and goes wherever this character goes"
     ),
   shadow: z
     .boolean()
@@ -266,6 +266,12 @@ export const CharacterSchema = z.object({
     .optional()
     .describe(
       'Humanoid only: y of the bottom of the torso in the box (default 292, a little under the hips at 272), which sit rests on the seat or the floor. Set it for a kurta or a long coat drawn lower (a grandpa in a knee-length kurta: 324); the construction check measures it'
+    ),
+  nearArm: z
+    .enum(['armL', 'armR'])
+    .optional()
+    .describe(
+      "Humanoid only: the arm drawn in front of the body (default armR, on the right of the picture). A body drawn three-quarters facing right has its right shoulder, on the left of the picture, nearer the viewer: set armL, and the right-hand arm goes behind the body. armR still points, waves and holds, reaching out from behind the chest; seen from behind the order is the default's"
     ),
   habitat: z
     .array(HabitatSchema)
@@ -857,6 +863,7 @@ export const VerbSchema = z.enum([
   'duck',
   'kneel',
   'laugh',
+  'pull',
 ]);
 export type Verb = z.infer<typeof VerbSchema>;
 
@@ -907,7 +914,7 @@ export const ActionSchema = z
     actor: IdSchema.optional(),
     do: VerbSchema.optional(),
     to: PositionSchema.optional().describe(
-      "walk/run/move/fly/jump/climb/sit/lie/putdown: where to (anchor, stage shortcut or {x, y}); a sit or lie there walks over first. climb: the top (or foot) of the ladder or trunk, straight above (below) where the climber stands, inside one of the scene's `climb` areas. wipe: what the hand goes round on, an actor in the cast (its middle), an anchor with a `use` (its work point) or a spot. hold: what the hand rests on, an actor in the cast (a person's shoulder, the one nearer the holder: a hand on the shoulder of someone facing them, an arm round the back of someone beside them; reached from where the holder stands, bending only as far as a short lean from the waist, or down to someone sitting or lying), an anchor with a `use` or a spot. With a tool in the hand (a prop with a `tip`), a wipe or hold puts the tool's tip there instead (a ladle in a bowl, then over the fire), the hand stopping the tool's length short; a hold on someone in the cast is still the hand on their shoulder. eat: the food the hand takes up first, before it goes to the mouth (a share of roti on a plate in the cast: its middle, or a spot); without it the hand comes up to the mouth with whatever it holds, empty if nothing. strike: what the blow lands on, an actor in the cast (its shoulders, an animal's back), an anchor with a `use` (its work point, the top of a washing stone; the striker is walked there and sat down first) or a spot; without it the blow chops the air in front. aim: what the archer aims at, an actor in the cast (its `mark`), an anchor or a spot. shoot: where the arrow goes, if not where the aim was (a miss); on an arrow not on a bow, where it flies to. On a say without do: the id of the actor spoken to, when the engine would guess wrong"
+      "walk/run/move/fly/jump/climb/sit/lie/putdown: where to (anchor, stage shortcut or {x, y}); a sit or lie there walks over first. climb: the top (or foot) of the ladder or trunk, straight above (below) where the climber stands, inside one of the scene's `climb` areas. wipe: what the hand goes round on, an actor in the cast (its middle), an anchor with a `use` (its work point) or a spot. hold: what the hand rests on, an actor in the cast (a person's shoulder, the one nearer the holder: a hand on the shoulder of someone facing them, an arm round the back of someone beside them; reached from where the holder stands, bending only as far as a short lean from the waist, or down to someone sitting or lying; a seated holder leans forward from the hips), an anchor with a `use` or a spot. With a tool in the hand (a prop with a `tip`), a wipe or hold puts the tool's tip there instead (a ladle in a bowl, then over the fire), the hand stopping the tool's length short; a hold on someone in the cast is still the hand on their shoulder. eat: the food the hand takes up first, before it goes to the mouth (a share of roti on a plate in the cast: its middle, or a spot); without it the hand comes up to the mouth with whatever it holds, empty if nothing. strike: what the blow lands on, an actor in the cast (its shoulders, an animal's back), an anchor with a `use` (its work point, the top of a washing stone; the striker is walked there and sat down first) or a spot; without it the blow chops the air in front. pull: what both hands haul on, an actor in the cast (a person by the waist, from behind: the next in a chain of pullers; anything else by its `grip`), an anchor with a `use` or a spot; a seated puller leans forward from the hips to something below or beyond the lap. aim: what the archer aims at, an actor in the cast (its `mark`), an anchor or a spot. shoot: where the arrow goes, if not where the aim was (a miss); on an arrow not on a bow, where it flies to. catch: where the part's tip is caught, an actor in the cast (its `mark`, followed as it moves), an anchor or a spot. On a say without do: the id of the actor spoken to, when the engine would guess wrong"
     ),
     via: z
       .array(PositionSchema)
@@ -964,7 +971,16 @@ export const ActionSchema = z
       .max(1)
       .optional()
       .describe(
-        'bow, duck, laugh: how big, 0..1. A bow: 0.25 a small courtly bow, 0.5 (default) from the waist, 1 a deep one, the back level. A duck: how low (default 0.6). A laugh: 0.3 a chuckle, 0.6 (default) a laugh, 1 a roar with the head thrown right back'
+        'bow, duck, laugh, pull: how big, 0..1. A bow: 0.25 a small courtly bow, 0.5 (default) from the waist, 1 a deep one, the back level. A duck: how low (default 0.6). A laugh: 0.3 a chuckle, 0.6 (default) a laugh, 1 a roar with the head thrown right back. A pull: how hard, 0.3 a tug, 0.6 (default) a haul, 1 everything it has, leant right back'
+      ),
+    count: z
+      .number()
+      .int()
+      .min(1)
+      .max(12)
+      .optional()
+      .describe(
+        'pull: how many jerks, spread over its duration (default 3). Pulled free (attach), it comes loose on the last'
       ),
     knees: z
       .union([z.literal(1), z.literal(2)])
@@ -982,7 +998,13 @@ export const ActionSchema = z
       .union([IdSchema, z.literal(false)])
       .optional()
       .describe(
-        "Carry this actor (a prop): the id of the carrier, whose near hand (`hand: 'far'`: the far one; a four-legged animal's mouth) holds it at the prop's grip (`grips` per look), wherever the arm is, a drawn arm pose too (`hands`); false lets go, and it falls straight down to the floor its carrier stands on. With do: 'pickup' the carrier takes it from where it is, stooping to the floor for it or reaching out to it on a table or a shelf; with attach false and do: 'putdown' the carrier sets it down (at `to`, a table top reached out to, else on the floor under the hand); with do: 'give' whoever holds it hands it over: both reach out, it changes hands where their hands meet, half way through, and both arms come back (stand them close enough for their hands to meet)"
+        "Carry this actor (a prop): the id of the carrier, whose near hand (`hand: 'far'`: the far one; a four-legged animal's mouth) holds it at the prop's grip (`grips` per look), wherever the arm is, a drawn arm pose too (`hands`); false lets go, and it falls straight down to the floor its carrier stands on. With do: 'pickup' the carrier takes it from where it is, stooping to the floor for it or reaching out to it on a table or a shelf; with attach false and do: 'putdown' the carrier sets it down (at `to`, a table top reached out to, else on the floor under the hand); with do: 'give' whoever holds it hands it over: both reach out, it changes hands where their hands meet, half way through, and both arms come back (stand them close enough for their hands to meet); with do: 'pull' the carrier hauls on it with both hands, jerking (`count`), and it comes free into the near hand on the last jerk, the carrier staggering back a step (sat, rocking back)"
+      ),
+    catch: z
+      .union([z.string().min(1), z.literal(false)])
+      .optional()
+      .describe(
+        "Catch the tip of one of the actor's parts at `to` from t (a tail shut in a split log, a plait caught on a branch): the part bends along its links (`chains`; a stiff part turns) to keep its tip there while the body moves, stiffer at the root, and its springs stop swinging it. Too far for it to reach, it is pulled straight toward the point (the world check warns, contact.catch). false lets go of whatever is caught: it swings back on its spring"
       ),
     weather: WeatherSchema.optional().describe(
       'The weather turns to this over duration (default 2 s): the rain easing off, storm clouds rolling in, night falling with `light`. It replaces the weather in force; {} clears it'
@@ -1052,8 +1074,9 @@ export const ActionSchema = z
       a.lightning ||
       a.weather ||
       a.sound ||
-      a.attach !== undefined,
-    'an action needs at least one of: do, say, emotion, face, caption, camera, set, attach, lightning, weather, sound'
+      a.attach !== undefined ||
+      a.catch !== undefined,
+    'an action needs at least one of: do, say, emotion, face, caption, camera, set, attach, catch, lightning, weather, sound'
   )
   .refine((a) => a.t !== undefined || a.after !== undefined, 't (or after) is required')
   .refine(
@@ -1069,8 +1092,21 @@ export const ActionSchema = z
     'on needs a walk, run, move, fly or jump with a `to`, or set.at: how the actor gets up there'
   )
   .refine(
-    (a) => !(a.do || a.say || a.emotion || a.face || a.set || a.attach !== undefined) || a.actor,
-    'actor is required for do/say/emotion/face/set/attach'
+    (a) =>
+      !(
+        a.do ||
+        a.say ||
+        a.emotion ||
+        a.face ||
+        a.set ||
+        a.attach !== undefined ||
+        a.catch !== undefined
+      ) || a.actor,
+    'actor is required for do/say/emotion/face/set/attach/catch'
+  )
+  .refine(
+    (a) => typeof a.catch !== 'string' || (a.to !== undefined && !a.do && !a.say),
+    'catch needs `to` (where the tip is caught) and no do or say in the same action (they read `to` too)'
   )
   // An action placed `after` a line has its t worked out when the shot is loaded
   // (timeActions); until then it is 0, so everything that reads a shot sees a time.

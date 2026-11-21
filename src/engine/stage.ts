@@ -50,6 +50,7 @@ export const BUSY: ReadonlySet<Verb> = new Set([
   'putdown',
   'give',
   'hold',
+  'pull',
   'spin',
 ]);
 
@@ -69,7 +70,7 @@ const GIVE_LEAD = 0.3;
 /** Seconds before a blow, a wipe or a hold at something that its doer turns to face it. */
 const WORK_LEAD = 0.3;
 /** The verbs that put a hand (or what it holds) on their `to`. */
-export const CONTACT: ReadonlySet<Verb> = new Set(['strike', 'wipe', 'hold']);
+export const CONTACT: ReadonlySet<Verb> = new Set(['strike', 'wipe', 'hold', 'pull']);
 /** Closer than this across the stage, which side the other is on does not read. */
 const SIDE_MIN = 8;
 /** Seconds after a startling sound that those who hear it jump: this much, plus up to SPREAD. */

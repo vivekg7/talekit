@@ -1,5 +1,6 @@
 import { Resvg } from '@resvg/resvg-js';
 import { jointRadius } from '../engine/actor.js';
+import { isPosture } from '../engine/motion.js';
 import { rigOf, type Rig } from '../engine/rigs.js';
 import { applyColors, topLevelPieces } from '../engine/svg.js';
 import type { Character } from '../engine/types.js';
@@ -311,6 +312,17 @@ export function lintCharacter(c: Character): Construction {
     const parent = parts.get(into);
     if (!m || !parent) continue;
     const [px, py] = rig.parts[limb].pivot;
+    // Under a skirt (skirt.ts) the cloth hides the hip and bends with the leg, so the leg
+    // need only reach up under it; a leg that reached the hip would show as the body leans.
+    const skirt = rig.parts.skirt && parts.get('skirt');
+    if (skirt && rig.feet.includes(limb)) {
+      if (!covers(skirt, px, py, 4))
+        warn(
+          `the skirt does not cover '${limb}''s hip (${px},${py}): draw it down from the waist over both hips`,
+          bounds(skirt)
+        );
+      continue;
+    }
     if (pivot && !covers(m, px, py, 4))
       warn(
         `'${limb}' does not start at its pivot (${px},${py}); the engine rotates it around that point, so draw it hanging from there`,
@@ -453,7 +465,8 @@ export function lintCharacter(c: Character): Construction {
     const [kx, ky] = joint;
     const variants = typeof part === 'string' ? { '': part } : part;
     for (const [variant, raw] of Object.entries(variants)) {
-      if (!raw.trim()) continue;
+      // A posture is drawn as it is, never bent.
+      if (!raw.trim() || isPosture(variant)) continue;
       const svg = applyColors(raw, c.colors);
       const run = runAt(draw(raw), kx, ky);
       if (!run) continue;

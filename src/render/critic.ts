@@ -36,6 +36,7 @@ const AT_WORK: ReadonlySet<Verb> = new Set([
   'dig',
   'eat',
   'hold',
+  'pull',
   'give',
   'pickup',
   'putdown',

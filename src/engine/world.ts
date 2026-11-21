@@ -30,11 +30,12 @@ import {
   shotBefore,
   sideOf,
 } from './stage.js';
-import { holdPoint, poseFor } from './actor.js';
+import { catchSpan, holdPoint, poseFor, tipPoint } from './actor.js';
 import {
   actionDuration,
   atPlace,
   attachTime,
+  pulledFree,
   giveParties,
   inFarHand,
   resolveActor,
@@ -86,10 +87,14 @@ export const CODES: Record<string, string> = {
     'across a cut to a closer or other view of the same moment, two swap sides (the 180° rule)',
   'contact.reach':
     'a blow, a wipe or a hold at something stands too far off (or too close) to land on it',
+  'contact.catch':
+    'a part caught at a point (`catch`) cannot reach it (pulled straight toward it, its tip short), or must fold up on itself to (the point too near its root)',
   'give.reach': 'the two in a give stand too far apart, or face away, for their hands to meet',
   'speech.mismatch': 'no voiced take of a line, heard by speech recognition, says it',
   'sight.face': "a speaker's face is behind the scenery drawn in front of the actors",
   'sight.hidden': 'an actor meant to be out of sight (`hidden`) shows',
+  'sight.caught':
+    "a part caught at a point (`catch`) is out of sight, behind its owner's body or what is in front of it",
 };
 
 /** Moving at least this far, scene pixels, over a shot's first seconds is going somewhere. */
@@ -751,20 +756,24 @@ function contactRule(project: Project, shot: Shot): Finding[] {
   const allow = [shot.allow, scene.allow];
   const out: Finding[] = [];
   for (const a of shot.actions) {
-    const id = a.actor;
-    if (!id || !a.do || !CONTACT.has(a.do) || !a.to || !shot.cast[id]) continue;
+    // A prop pulled free is hauled on by its carrier, at its grip, until it comes loose.
+    const free = pulledFree(a);
+    const id = free ? a.attach || undefined : a.actor;
+    const to = free ? a.actor : a.to;
+    if (!id || !to || !a.do || !CONTACT.has(a.do) || !shot.cast[id]) continue;
     if (!project.characters[id] || waived(allow, 'contact.reach', id)) continue;
-    const t = a.t + actionDuration(a) * (a.do === 'strike' ? STRIKE_HIT : 0.5);
+    const mid = a.t + actionDuration(a) * (a.do === 'strike' ? STRIKE_HIT : 0.5);
+    const t = free ? Math.min(mid, attachTime(a) - 0.05) : mid;
     if (t >= shot.duration) continue;
     const me = resolveActor(project, scene, shot, id, t);
     if (!me.visible || me.character.rig !== 'humanoid') continue;
-    const target = wipeSpot(project, scene, shot, a.to, t, 0, a.do, me);
+    const target = wipeSpot(project, scene, shot, to, t, 0, a.do, me);
     // A blow lands with what it swings; a wipe or a hold with the working end of the tool
     // it carries (a ladle's bowl), else with the hand.
     const far = a.hand === 'far' && a.do !== 'strike';
     const hand = holdPoint(me, poseFor(me, t), far);
     const end =
-      a.do === 'strike' || (!far && toolReaches(project, shot, id, a.do, a.to, t))
+      a.do === 'strike' || (!far && !free && toolReaches(project, shot, id, a.do, to, t))
         ? touchPoint(project, scene, shot, id, t)
         : hand;
     const miss = Math.hypot(end.x - target.x, end.y - target.y);
@@ -776,9 +785,9 @@ function contactRule(project: Project, shot: Shot): Finding[] {
       end === hand
         ? Math.abs(hand.x - me.x) < Math.abs(target.x - me.x)
         : dist(hand, target) > dist(hand, end);
-    const what = typeof a.to === 'string' ? `'${a.to}'` : `(${r(target.x)}, ${r(target.y)})`;
+    const what = typeof to === 'string' ? `'${to}'` : `(${r(target.x)}, ${r(target.y)})`;
     const gap = r(Math.abs(target.x - me.x));
-    const place = typeof a.to === 'string' ? scene.anchors[a.to] : undefined;
+    const place = typeof to === 'string' ? scene.anchors[to] : undefined;
     const lands = `it lands ${r(miss)} px ${short ? 'short of it' : 'past it'}`;
     let message = `'${id}' ${a.do}s at ${what} from ${gap} px away, but ${lands}. Stand '${id}' ${short ? 'closer' : 'further back'}, about ${r(Math.max(0, short ? gap - miss : gap + miss))} px from it (walk it over first).`;
     if (place?.use) {
@@ -786,7 +795,7 @@ function contactRule(project: Project, shot: Shot): Finding[] {
       const how = place.use.pose === 'sit' ? 'sit' : 'walk';
       message = there
         ? `'${id}' ${a.do}s at ${what} from where it is used, but ${lands}: its \`use.at\` is out of reach of whoever uses it. Put \`at\` where the ${a.do === 'strike' ? 'blow' : 'hand'} lands, about [${r(end.x)}, ${r(end.y)}], or move the anchor ${short ? 'nearer to' : 'further from'} it.`
-        : `'${id}' ${a.do}s at ${what} from ${r(Math.hypot(me.x - place.x, me.y - place.y))} px away: it had no time to go there first, or was busy. Give it a \`${how}\` to '${a.to}' that ends before the ${a.do}.`;
+        : `'${id}' ${a.do}s at ${what} from ${r(Math.hypot(me.x - place.x, me.y - place.y))} px away: it had no time to go there first, or was busy. Give it a \`${how}\` to '${to}' that ends before the ${a.do}.`;
     }
     out.push({
       code: 'contact.reach',
@@ -915,7 +924,82 @@ export function shotFindings(project: Project, shot: Shot): Finding[] {
     ...cutRule(project, shot),
     ...axisRule(project, shot),
     ...contactRule(project, shot),
+    ...catchRule(project, shot),
   ];
+}
+
+/** Seconds between the looks at whether a caught part's tip is where it is caught. */
+const CATCH_STEP = 0.25;
+/**
+ * Caught nearer its root than this share of its length, a part folds up on itself to reach
+ * the point: a tail doubled into a knot that reads as another leg, not a tail running out.
+ */
+const CATCH_FOLD = 0.7;
+
+/**
+ * A part caught at a point (`catch`) has its tip there for as long as it is caught: the
+ * engine bends it to keep it there, but only as far as it reaches, so its owner moving off
+ * (or a point too far from where the part hangs) leaves it straining short, and a point too
+ * near the root leaves it folded up.
+ */
+function catchRule(project: Project, shot: Shot): Finding[] {
+  const scene = project.scenes[shot.scene];
+  const allow = [shot.allow, scene.allow];
+  const out: Finding[] = [];
+  shot.actions.forEach((a) => {
+    const id = a.actor;
+    if (!id || typeof a.catch !== 'string' || !shot.cast[id] || !project.characters[id]) return;
+    if (waived(allow, 'contact.catch', id)) return;
+    const part = a.catch;
+    // Until it is let go of, or caught somewhere else.
+    const end = shot.actions.find(
+      (b) => b.actor === id && b.t > a.t && (b.catch === false || b.catch === part)
+    );
+    const until = Math.min(shot.duration, end?.t ?? shot.duration);
+    let short: { t0: number; t1: number; miss: number; at: XY } | undefined;
+    let fold: { t0: number; t1: number; span: number; at: XY } | undefined;
+    for (let t = a.t + CATCH_STEP; t < until; t += CATCH_STEP) {
+      const me = resolveActor(project, scene, shot, id, t);
+      const caught = me.caught?.find((c) => c.part === part);
+      if (!caught) continue;
+      const pose = poseFor(me, t);
+      const at = { x: caught.x, y: caught.y };
+      // Only once it has been taken all the way there.
+      const span = caught.w >= 1 ? catchSpan(me, pose, part) : undefined;
+      if (span !== undefined && span < CATCH_FOLD) {
+        fold ??= { t0: t, t1: t, span, at };
+        fold.t1 = t;
+        fold.span = Math.min(fold.span, span);
+      }
+      const tip = tipPoint(me, pose, part);
+      if (!tip) continue;
+      const miss = dist(tip, caught);
+      if (miss <= CONTACT_MISS * me.character.height * me.scale) continue;
+      short ??= { t0: t, t1: t, miss, at };
+      short.t1 = t;
+      short.miss = Math.max(short.miss, miss);
+    }
+    const where = (at: XY) => (typeof a.to === 'string' ? `'${a.to}'` : `(${r(at.x)}, ${r(at.y)})`);
+    if (short)
+      out.push({
+        code: 'contact.catch',
+        shot: shot.id,
+        t: [r1(short.t0), r1(short.t1)],
+        actors: [id],
+        at: short.at,
+        message: `'${id}''s ${part} is caught at ${where(short.at)}, but ${spanOf(short)} its tip falls up to ${r(short.miss)} px short: the ${part} is pulled straight toward it. Keep '${id}' nearer (cast it, or let its moves end, within reach of the ${part}), or catch it at a point the ${part} reaches.`,
+      });
+    if (fold)
+      out.push({
+        code: 'contact.catch',
+        shot: shot.id,
+        t: [r1(fold.t0), r1(fold.t1)],
+        actors: [id],
+        at: fold.at,
+        message: `'${id}''s ${part} is caught at ${where(fold.at)}, but ${spanOf(fold)} that is only ${r(fold.span * 100)}% of the ${part}'s length from its root: the ${part} folds up on itself to reach it, a knot rather than a ${part} running out to the point. Catch it further off, about ${r(CATCH_FOLD * 100)}% to 95% of its length from where it joins the body, on the side it hangs.`,
+      });
+  });
+  return out;
 }
 
 /** When a run of samples was, for a message: `at 1.2s`, or `from 1.2s to 3s`. */

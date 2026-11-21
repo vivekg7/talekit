@@ -1,4 +1,5 @@
 import {
+  drawnOver,
   poseFor,
   onNearArm,
   renderActor,
@@ -34,7 +35,7 @@ import { clamp01, easeInOut } from './easing.js';
 import { cullOffFrame, IDENTITY, type Affine } from './cull.js';
 import { escapeXml, liftGroups, n, scopeIds } from './svg.js';
 import { defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
-import { resolveFrame, turnBy, type FrameState } from './timeline.js';
+import { floorY, resolveFrame, turnBy, type FrameState } from './timeline.js';
 import type { Project, Scene, Shot, View, Weather } from './types.js';
 import {
   effectsSvg,
@@ -326,12 +327,10 @@ function rootOf(byId: Map<string, ActorState>, a: ActorState): ActorState {
 
 /**
  * How far back an actor is, for the order it goes in among what stands on the stage (fires,
- * solids drawn by depth): the feet of its root (as timeline.ts sorts), or the floor under
- * the seat it sits on, so someone sat on a log is in front of it.
+ * solids drawn by depth): its root's floor, as timeline.ts sorts the cast (`floorY`).
  */
 function floorOf(byId: Map<string, ActorState>, a: ActorState): number {
-  const r = rootOf(byId, a);
-  return r.y + (r.sit > 0 && !r.perched ? r.seat : 0);
+  return floorY(rootOf(byId, a));
 }
 
 const STAGES = new WeakMap<Scene, { stage: string; solids: { y: number; svg: string }[] }>();
@@ -442,12 +441,13 @@ const svgDocument = (w: number, h: number, body: string) =>
  * that actor as well. With `over` or `front`, also what stands on the stage in front of
  * that actor: the fires (effects.ts `standsAmong`), whose flames are drawn over it, and the
  * solids drawn by depth. Drawn `zoom` times the frame's size, of the part of it in `crop`
- * (frame pixels) if given.
+ * (frame pixels) if given. `part` narrows `only` to that one part of the actor, and adds to
+ * `over` the actor's own parts drawn over that part (a tail behind its owner's legs).
  */
 export function maskDocument(
   project: Project,
   frame: FrameState,
-  which: { only: string } | { over?: string; front?: string },
+  which: { only: string; part?: string } | { over?: string; front?: string; part?: string },
   zoom = 1,
   crop?: { x: number; y: number; w: number; h: number }
 ): string {
@@ -457,24 +457,30 @@ export function maskDocument(
   const weather = weatherAt(scene, frame.shot, frame.t);
   const sway = (layer: string | undefined) =>
     swayLayer(layer, scene.sway, frame.t, weather.wind ?? 0);
-  const drawn = (actor: ActorState) => {
+  const drawn = (actor: ActorState, parts?: (pose: Pose) => (name: string) => boolean) => {
     const pose = poseFor(actor, frame.t);
     applySprings(project, frame.shot, actor, pose, frame.t);
+    if (parts) return renderActor(actor, frame.t, pose, DAYLIGHT, parts(pose));
     return renderActor(actor, frame.t, pose) + renderArchery(actor);
   };
+  const part = which.part;
   let world = '';
   let near = '';
   if ('only' in which) {
     const actor = frame.actors.find((a) => a.id === which.only);
-    if (actor) world = drawn(actor);
+    if (actor) world = drawn(actor, part ? () => (name) => name === part : undefined);
   } else {
     // In draw order already (timeline.ts sorts them by their feet).
     const i = which.over ? frame.actors.findIndex((a) => a.id === which.over) : -1;
     if (i >= 0)
-      world = frame.actors
-        .slice(i + 1)
-        .map(drawn)
-        .join('');
+      world =
+        (part
+          ? drawn(frame.actors[i], (pose) => drawnOver(frame.actors[i].character, pose, part))
+          : '') +
+        frame.actors
+          .slice(i + 1)
+          .map((a) => drawn(a))
+          .join('');
     const front = which.over ?? which.front;
     const me = front ? frame.actors.find((a) => a.id === front) : undefined;
     if (me) {

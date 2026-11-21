@@ -87,6 +87,28 @@ describe('construction linter', () => {
     ).not.toMatch(/stick out/);
   });
 
+  it('leaves a leg drawn in a posture unbent, however wide it is at the knee', () => {
+    const lap = `<rect x='40' y='300' width='150' height='60' fill='#c84'/>`;
+    const placed = CharacterSchema.parse({
+      id: 'x',
+      name: 'X',
+      rig: 'humanoid',
+      parts: {
+        torso: `<rect x='70' y='150' width='60' height='130' fill='#48c'/>`,
+        head: `<circle cx='100' cy='110' r='50' fill='#fc9'/>`,
+        legR: {
+          default: `<rect x='104' y='270' width='20' height='128' fill='#c84'/>`,
+          floor: lap,
+        },
+        legL: { default: `<rect x='76' y='270' width='20' height='128' fill='#c84'/>`, floor: '' },
+      },
+    });
+    const messages = lintCharacter(placed)
+      .problems.map((p) => p.message)
+      .join('\n');
+    expect(messages).not.toMatch(/variant 'floor'/);
+  });
+
   it('asks for a nose or cheeks drawn in the head to move into the turning face', () => {
     const c = blob(
       {

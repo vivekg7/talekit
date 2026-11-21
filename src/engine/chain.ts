@@ -23,6 +23,13 @@ export interface Link {
   shares: number[];
   /** The far end of the part. */
   tip: Pt;
+  /**
+   * A part drawn looping back on itself (a tail down behind the legs and up the back): the
+   * cuts square to it at its joints cross other stretches of it, so each point belongs to
+   * the link whose stretch it is nearest instead. `root` is the pivot; `regions`, per link,
+   * an SVG path of the part of the box that is nearest that link, to clip it by.
+   */
+  loop?: { root: Pt; regions: string[] };
 }
 
 /** The most links a part may be cut into. */
@@ -146,8 +153,72 @@ export function linkFor(svg: string, pivot: Pt, spec: number | Pt[]): Link | und
     if (!across.length) return 6;
     return Math.max(3, (Math.max(...across) - Math.min(...across)) / 2);
   });
-  return { joints, dirs, radii, shares: sharesFor(joints.length + 1), tip };
+  const link: Link = { joints, dirs, radii, shares: sharesFor(joints.length + 1), tip };
+  // Cut square at its joints, a point is past each joint up to its link's and no further.
+  // A loop's cuts cross other stretches of it, putting points past a later joint but short
+  // of an earlier one, away from any joint (close to one, it is only where a thick part's
+  // cut falls, as on a short hooked tail).
+  const loops = pts.some((p) => {
+    const past = joints.map((_, i) => pastJoint(link, i, p));
+    if (past.every((v, i) => i === 0 || v <= past[i - 1])) return false;
+    return joints.every(([jx, jy], i) => Math.hypot(p[0] - jx, p[1] - jy) > LOOP_CLEAR * radii[i]);
+  });
+  if (loops) link.loop = { root: pivot, regions: loopRegions(along, pts) };
+  return link;
 }
+
+/** Distance from p to the segment a-b. */
+function toSegment([px, py]: Pt, [ax, ay]: Pt, [bx, by]: Pt): number {
+  const [dx, dy] = [bx - ax, by - ay];
+  const len2 = dx * dx + dy * dy;
+  const u = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  return Math.hypot(px - ax - u * dx, py - ay - u * dy);
+}
+
+/** The link whose stretch (pivot, joints, tip, in order) a point is nearest; the first on a tie. */
+function nearestLink(along: Pt[], p: Pt): number {
+  let best = 0;
+  let d = Infinity;
+  for (let k = 0; k + 1 < along.length; k++) {
+    const e = toSegment(p, along[k], along[k + 1]);
+    if (e < d - 1e-9) [best, d] = [k, e];
+  }
+  return best;
+}
+
+/** How many joint radii from every joint a point out of order must be to make a part a loop. */
+const LOOP_CLEAR = 1.5;
+
+/** Grid step and margin (box units) of a loop's link regions. */
+const REGION_STEP = 1.5;
+const REGION_MARGIN = 16;
+
+/**
+ * Each link's region of a looping part: the cells of a fine grid over the drawing that are
+ * nearest its stretch, as runs along each row, one SVG path per link.
+ */
+function loopRegions(along: Pt[], pts: Pt[]): string[] {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const [x0, x1] = [Math.min(...xs) - REGION_MARGIN, Math.max(...xs) + REGION_MARGIN];
+  const [y0, y1] = [Math.min(...ys) - REGION_MARGIN, Math.max(...ys) + REGION_MARGIN];
+  const d = along.slice(1).map(() => '');
+  const step = REGION_STEP;
+  for (let y = y0; y < y1; y += step) {
+    let run = -1;
+    let from = x0;
+    for (let x = x0; x <= x1 + step; x += step) {
+      const k = x > x1 ? -1 : nearestLink(along, [x + step / 2, y + step / 2]);
+      if (k === run) continue;
+      if (run >= 0)
+        d[run] += `M${round(from)} ${round(y)}H${round(x)}V${round(y + step)}H${round(from)}Z`;
+      [run, from] = [k, x];
+    }
+  }
+  return d;
+}
+
+const round = (v: number) => Math.round(v * 100) / 100;
 
 /**
  * Each link's turn, root first: its share of the part's turn (`Pose.rot`), plus its own
@@ -178,7 +249,8 @@ function pastJoint(link: Link, i: number, [x, y]: Pt): boolean {
  * them for a point on something hung from the part), not the root's.
  */
 export function curlPoint(link: Link, angles: number[], p: Pt, hung: boolean): Pt {
-  const past = link.joints.map((_, i) => hung || pastJoint(link, i, p));
+  const k = link.loop && !hung ? nearestLink([link.loop.root, ...link.joints, link.tip], p) : 0;
+  const past = link.joints.map((_, i) => (hung ? true : link.loop ? i < k : pastJoint(link, i, p)));
   let out = p;
   for (let i = link.joints.length - 1; i >= 0; i--)
     if (past[i] && angles[i + 1]) out = rotate(out, angles[i + 1], link.joints[i]);

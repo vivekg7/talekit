@@ -274,6 +274,8 @@ export function applySprings(
     return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f];
   };
   for (const s of sim.springs) {
+    // Caught at a point, it is held there, not swung (actor.ts `catchPart`).
+    if (actor.caught?.some((c) => c.part === s.part)) continue;
     const [x, y] = valueAt(s, 0);
     const link = s.turns ? rig.links?.[s.part] : undefined;
     if (link) {

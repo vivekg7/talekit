@@ -1,6 +1,6 @@
-import { linkAngles, type Link } from './chain.js';
+import { linkAngles, linkFor, type Link } from './chain.js';
 import { clamp01, easeInOut, easeOut, hash01 } from './easing.js';
-import { bodyWidth, footPoint, partOffset, swingOf, toRoot } from './gait.js';
+import { bodyWidth, footPoint, partOffset, plantFeet, swingOf, toRoot, type Pt } from './gait.js';
 import {
   AMOUNT,
   applyKnock,
@@ -16,13 +16,16 @@ import {
   quadrupedTurn,
   resolveFace,
   SOIL_TIME,
+  wrap180,
   type Pose,
+  type Posture,
 } from './motion.js';
 import { rigPart, rigOf, type Rig } from './rigs.js';
 import { DEFAULT_LINE_COLOR, limbWidth, OUTLINE_PX, outlineFor } from './outline.js';
 import { DAYLIGHT, shadePart, silhouette, type Light } from './shade.js';
 import { endBody, endOf, endPhase, endSquash } from './ends.js';
 import { applyColors, n, spanAt, topLevelPieces, verticalExtent } from './svg.js';
+import { drapeSkirt } from './skirt.js';
 import type { ActorState } from './timeline.js';
 import type { Character, Facing, Verb } from './types.js';
 
@@ -56,6 +59,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
   if (actor.look) pose.rot[head] = (pose.rot[head] ?? 0) + actor.look;
   if (actor.take) applyTake(rig, pose, actor.take.emotion, actor.take.u);
   if (actor.knock) applyKnock(rig, pose, actor.knock.away, actor.knock.u);
+  if (actor.tug) tugged(rig, pose, actor, actor.tug);
   for (const v of actor.verbs)
     applyVerb(rig, pose, v.verb, v.u, 0, v.to, v.span, v.loose, v.handOver, v.reach, v);
   // A sail in the hand leaning in the wind (an umbrella, a flag) pulls the arm after it.
@@ -106,7 +110,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
     pose.dy += (rig.height / 2) * (1 - Math.cos(a));
   }
   // A tail does not go through the floor: lying or sitting, it curls up and lies along it.
-  keepOffFloor(rig, pose, 'tail');
+  if (!actor.caught?.some((c) => c.part === 'tail')) keepOffFloor(rig, pose, 'tail');
   // Eating, the mouth chews open and shut as it flaps in talk; a line said meanwhile wins.
   const chew = actor.talking ? undefined : chewing(actor.verbs);
   pose.face = resolveFace(actor.character.parts, {
@@ -143,7 +147,264 @@ export function poseFor(actor: ActorState, t: number): Pose {
     (actor.locoT * WINGBEAT.hz + actor.phase) % 1,
     actor.face
   );
+  takePosture(actor.character, rig, pose, actor.face);
+  // Last, once the body is where it will be drawn: what was let go of swinging back, and
+  // the parts caught at a point bent to keep their tips there.
+  for (const f of actor.freed ?? []) swingBack(rig, pose, f);
+  for (const c of actor.caught ?? []) {
+    const tip = partTip(actor.character, c.part);
+    if (tip) catchPart(rig, pose, c.part, tip, sceneToBox(actor, pose, c), c.w);
+  }
   return pose;
+}
+
+/** How far a tug leans a person toward who pulls (degrees) and moves anything (box units), at its hardest. */
+const TUG = { lean: 10, shift: 8 };
+
+/**
+ * Pulled on by someone (`ActorState.tug`): a person leans toward the puller, the feet kept
+ * where they stand (sat, from the hips only); anything else gives a little toward them.
+ */
+function tugged(rig: Rig, pose: Pose, actor: ActorState, tug: { k: number; x: number; y: number }) {
+  const ox = tug.x * sideOf(actor);
+  if (rig.name === 'humanoid') {
+    pose.rot.torso = (pose.rot.torso ?? 0) + ox * TUG.lean * tug.k;
+    if (actor.sit > 0) return;
+    pose.dx += ox * TUG.shift * tug.k;
+    plantFeet(rig, pose, ['legL', 'legR']);
+    return;
+  }
+  pose.dx += ox * TUG.shift * tug.k;
+  pose.dy += tug.y * TUG.shift * tug.k;
+  if (rig.name === 'quadruped') plantFeet(rig, pose, rig.feet);
+}
+
+/** The far end of a part, in its own coordinates: its last link's, or the furthest point drawn from its pivot. */
+const TIPS = new WeakMap<Character, Map<string, Pt | undefined>>();
+export function partTip(character: Character, part: string): Pt | undefined {
+  const rig = rigOf(character);
+  const link = rig.links?.[part];
+  if (link) return link.tip;
+  let known = TIPS.get(character);
+  if (!known) TIPS.set(character, (known = new Map()));
+  if (!known.has(part)) {
+    const drawn = character.parts[part];
+    const svg = typeof drawn === 'string' ? drawn : drawn ? (Object.values(drawn)[0] ?? '') : '';
+    known.set(part, svg ? linkFor(svg, rigPart(rig, part).pivot, 2)?.tip : undefined);
+  }
+  return known.get(part);
+}
+
+/** Where a part's tip (`partTip`) is in the scene, as posed. */
+export function tipPoint(
+  actor: ActorState,
+  pose: Pose,
+  part: string
+): { x: number; y: number } | undefined {
+  const tip = partTip(actor.character, part);
+  return tip && boxToScene(actor, pose, toRoot(rigOf(actor.character), pose, part, tip));
+}
+
+const RAD = Math.PI / 180;
+
+/** How far a caught part's whole swing and its curl may go, and each link past them, degrees. */
+const CATCH_LIMIT = { swing: 170, curl: 150, link: 80 };
+/** Steps of each solve, and how near its tip counts as there (box units). */
+const CATCH_STEPS = 24;
+const CATCH_NEAR = 0.5;
+
+/**
+ * Bend a part so that its tip (`tip`, in its own coordinates) is at `to` (in the frame
+ * toRoot gives, before the body offset), `w` of the way. First as a tail moves: a swing
+ * shared out along the links as a spring's is (`Link.shares`) and a curl that grows from
+ * none at the root to the most at the tip, solved together (damped least squares), so the
+ * shape stays a smooth curve and the root, stiffest, bends least. Whatever is still missing
+ * (the drawing's own curl in the way, or out of reach) is taken up link by link from the tip
+ * back (cyclic coordinate descent), each kept near the curve; out of reach, the part ends up
+ * pointing straight at `to`. A part with no links turns whole. What the pose had turned it
+ * by (a wag, keeping it off the floor) gives way to the catch. Returns the turn this adds to
+ * each link, root first, from how the pose had it.
+ */
+export function catchPart(rig: Rig, pose: Pose, part: string, tip: Pt, to: Pt, w = 1): number[] {
+  const link = rig.links?.[part];
+  const joints: Pt[] = [rigPart(rig, part).pivot, ...(link?.joints ?? [])];
+  const end = link?.tip ?? tip;
+  const n = joints.length;
+  // Solved as each link's whole turn (`add`), from straight as drawn.
+  const was = link ? linkAngles(link, pose, part) : [pose.rot[part] ?? 0];
+  let add: number[] = new Array(n).fill(0);
+  const put = (k = 1) => {
+    const turns = add.map((d, i) => was[i] + (d - was[i]) * k);
+    if (link) {
+      pose.rot[part] = 0;
+      (pose.curl ??= {})[part] = turns;
+    } else pose.rot[part] = turns[0];
+  };
+  const gap = (): Pt => {
+    const [ex, ey] = toRoot(rig, pose, part, end);
+    return [ex - to[0], ey - to[1]];
+  };
+  const miss = () => Math.hypot(...gap());
+  // The curve: add[i] = share[i]·swing + (i / (n-1))·curl.
+  const shares = link?.shares ?? [1];
+  const curve = ([swing, curl]: number[]) =>
+    shares.map((sh, i) => sh * swing + (n > 1 ? (curl * i) / (n - 1) : 0));
+  const at = (x: number[]): Pt => {
+    add = curve(x);
+    put();
+    return gap();
+  };
+  let x = [0, 0];
+  const unknowns = n > 1 ? 2 : 1;
+  const clampX = ([swing, curl]: number[]) => [
+    Math.max(-CATCH_LIMIT.swing, Math.min(CATCH_LIMIT.swing, swing)),
+    Math.max(-CATCH_LIMIT.curl, Math.min(CATCH_LIMIT.curl, curl)),
+  ];
+  let f = at(x);
+  let damp = 1e-3;
+  for (let step = 0; step < CATCH_STEPS && Math.hypot(...f) > CATCH_NEAR; step++) {
+    // The tip's motion per degree of each, and a damped Gauss-Newton step, taken only if
+    // it brings the tip nearer (else damped harder and tried again).
+    const J = [0, 1].slice(0, unknowns).map((j) => {
+      const y = [...x];
+      y[j] += 0.5;
+      const g = at(y);
+      return [(g[0] - f[0]) / 0.5, (g[1] - f[1]) / 0.5];
+    });
+    const [a, b] = J[0];
+    const [c, d] = J[1] ?? [0, 0];
+    const g1 = a * f[0] + b * f[1];
+    const g2 = c * f[0] + d * f[1];
+    const scale = a * a + b * b + c * c + d * d + 1e-9;
+    let moved = false;
+    for (let tries = 0; tries < 6 && !moved; tries++, damp *= 10) {
+      const lambda = damp * scale;
+      const h11 = a * a + b * b + lambda;
+      const h12 = a * c + b * d;
+      const h22 = c * c + d * d + lambda;
+      const det = h11 * h22 - h12 * h12;
+      const dx = unknowns === 1 ? -g1 / h11 : -(h22 * g1 - h12 * g2) / det;
+      const dy = unknowns === 1 ? 0 : -(h11 * g2 - h12 * g1) / det;
+      const len = Math.hypot(dx, dy);
+      const k = len > 30 ? 30 / len : 1;
+      const y = clampX([x[0] + dx * k, x[1] + dy * k]);
+      const g = at(y);
+      if (Math.hypot(...g) < Math.hypot(...f)) {
+        [x, f, moved] = [y, g, true];
+        damp = Math.max(1e-6, damp / 100);
+      }
+    }
+    if (!moved) break;
+  }
+  at(x);
+  const smooth = [...add];
+  for (let step = 0; step < CATCH_STEPS && miss() > CATCH_NEAR; step++)
+    for (let i = n - 1; i >= 0; i--) {
+      const [jx, jy] = toRoot(rig, pose, part, joints[i]);
+      const [ex, ey] = toRoot(rig, pose, part, end);
+      const turn = wrap180(
+        (Math.atan2(to[1] - jy, to[0] - jx) - Math.atan2(ey - jy, ex - jx)) / RAD
+      );
+      const lim = i === 0 ? CATCH_LIMIT.swing : CATCH_LIMIT.link;
+      add[i] = Math.max(smooth[i] - lim, Math.min(smooth[i] + lim, add[i] + turn * 0.5));
+      put();
+    }
+  const k = Math.min(1, w);
+  if (k < 1) put(k);
+  return add.map((d, i) => (d - was[i]) * k);
+}
+
+/** The turn per link (`catchPart`) the catch on `part` gives `actor` at t, with nothing else caught bent. */
+export function catchTurns(actor: ActorState, t: number, part: string): number[] | undefined {
+  const c = actor.caught?.find((x) => x.part === part);
+  const tip = partTip(actor.character, part);
+  if (!c || !tip) return undefined;
+  const pose = poseFor({ ...actor, caught: actor.caught!.filter((x) => x !== c) }, t);
+  return catchPart(rigOf(actor.character), pose, part, tip, sceneToBox(actor, pose, c), c.w);
+}
+
+/**
+ * How far the point a part is caught at (`catch`) lies from the part's root, as a share of
+ * the part's length along its links: well under 1, the part has to fold up on itself to
+ * reach it.
+ */
+export function catchSpan(actor: ActorState, pose: Pose, part: string): number | undefined {
+  const c = actor.caught?.find((x) => x.part === part);
+  const rig = rigOf(actor.character);
+  const link = rig.links?.[part];
+  if (!c || !link) return undefined;
+  const pts = [rigPart(rig, part).pivot, ...link.joints, link.tip];
+  let length = 0;
+  for (let i = 1; i < pts.length; i++)
+    length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  const [rx, ry] = toRoot(rig, pose, part, pts[0]);
+  const [tx, ty] = sceneToBox(actor, pose, c);
+  return length > 0 ? Math.hypot(tx - rx, ty - ry) / length : undefined;
+}
+
+/** A let-go part's swing, as a spring's (springs.ts): how often, and how soon it dies away. */
+const SWING = { hz: 2.2, damping: 0.24 };
+/** Seconds after being let go that a part has swung back to rest. */
+export const SWING_TIME = 1.6;
+
+/** The bend a catch gave a part, swinging out about its rest after it is let go. */
+function swingBack(rig: Rig, pose: Pose, f: { part: string; age: number; turns: number[] }) {
+  const w = 2 * Math.PI * SWING.hz;
+  const k =
+    Math.exp(-SWING.damping * w * f.age) * Math.cos(w * Math.sqrt(1 - SWING.damping ** 2) * f.age);
+  if (rig.links?.[f.part]) {
+    const curl = (pose.curl ??= {})[f.part] ?? [];
+    pose.curl[f.part] = f.turns.map((d, i) => (curl[i] ?? 0) + d * k);
+  } else pose.rot[f.part] = (pose.rot[f.part] ?? 0) + (f.turns[0] ?? 0) * k;
+}
+
+/** How far into a posture the body has settled before parts drawn in it start to show. */
+const POSTURE_FROM = 0.6;
+
+/**
+ * Parts with a variant for the posture the body is settling into (`Pose.posture`) take over
+ * from the bent limbs as it gets there: drawn as they are, unturned and unbent, the body
+ * brought to the height they imply. Sat on the ground, their lowest point is on the floor.
+ * On a seat the hips stay on it, so `sit` shows only on a seat about as high as it is drawn
+ * on (a little higher, the feet dangle); on a lower one (a ledge, a step) the person sits
+ * cross-legged on it in `floor`, its lowest point on the seat. Not from behind, and not
+ * where a `face` action names the part.
+ */
+export function takePosture(
+  character: Character,
+  rig: Rig,
+  pose: Pose,
+  overrides: Record<string, string> = {}
+): void {
+  const p = pose.posture;
+  if (!p || pose.back || !rig.parts.legR) return;
+  const drawn = (variant: Posture) => {
+    const names: string[] = [];
+    let bottom = -Infinity;
+    for (const [name, part] of Object.entries(character.parts)) {
+      if (typeof part === 'string' || part[variant] === undefined || overrides[name]) continue;
+      names.push(name);
+      for (const piece of topLevelPieces(part[variant])) {
+        const e = verticalExtent(piece);
+        if (e) bottom = Math.max(bottom, e[1]);
+      }
+    }
+    return names.length && Number.isFinite(bottom) ? { names, bottom } : undefined;
+  };
+  let variant: Posture = p.name;
+  let got = drawn(variant);
+  if (p.name === 'sit') {
+    // The seat height the drawing sits on, or with none the knee's height off the floor.
+    const fits = got ? got.bottom - rig.parts.legR.pivot[1] - p.depth : undefined;
+    const low = fits ?? rig.height - (rig.bends.legR?.[1] ?? rig.height);
+    if (p.seat < 0.9 * low) [variant, got] = ['floor', drawn('floor')];
+    else if (fits === undefined || p.seat > 1.5 * fits) return;
+  }
+  if (!got) return;
+  const f = easeInOut(clamp01((p.w - POSTURE_FROM) / (1 - POSTURE_FROM)));
+  if (!f) return;
+  if (variant === 'floor') pose.dy += (rig.height - got.bottom - p.drop) * f;
+  pose.posed = { parts: got.names, variant, f };
 }
 
 /** Verbs that take a hand somewhere (the near one, or the far one they name), and those that take both. */
@@ -158,7 +419,7 @@ const HAND_VERBS: ReadonlySet<Verb> = new Set<Verb>([
   'strike',
   'eat',
 ]);
-const TWO_HANDS: ReadonlySet<Verb> = new Set<Verb>(['aim', 'swim', 'dig']);
+const TWO_HANDS: ReadonlySet<Verb> = new Set<Verb>(['aim', 'swim', 'dig', 'pull']);
 
 /**
  * Arms showing a variant drawn in a pose of its own (`Character.hands`): held as drawn,
@@ -394,6 +655,18 @@ function chainedPart(
     );
   };
   const links = link.joints.length + 1;
+  // A looping part: each link clipped to the stretch of the box nearest it, and round its
+  // joints (chain.ts `Link.loop`), not by the cuts square to it.
+  const region = (key: string, k: number, pad: number) => {
+    const disc = (i: number) => {
+      const [jx, jy] = link.joints[i];
+      return `<circle cx='${n(jx)}' cy='${n(jy)}' r='${n(link.radii[i] + 1.5 + pad)}'/>`;
+    };
+    return (
+      `<clipPath id='${id}-${key}'><path d='${link.loop!.regions[k]}'/>` +
+      `${k > 0 ? disc(k - 1) : ''}${k < links - 1 ? disc(k) : ''}</clipPath>`
+    );
+  };
   const piece = (kind: 'l' | 'f', inner: string, pad: number) => {
     let defs = '';
     let out = '';
@@ -407,11 +680,14 @@ function chainedPart(
               angles.slice(1, k + 1).reduce((s, a) => s + a, 0)
             )
           : inner;
-      if (k < links - 1) {
+      if (link.loop) {
+        defs += region(`${kind}${k}r`, k, pad);
+        g = `<g clip-path='url(#${id}-${kind}${k}r)'>${g}</g>`;
+      } else if (k < links - 1) {
         defs += clip(`${kind}${k}b`, k, false, pad);
         g = `<g clip-path='url(#${id}-${kind}${k}b)'>${g}</g>`;
       }
-      if (k > 0) {
+      if (k > 0 && !link.loop) {
         defs += clip(`${kind}${k}a`, k - 1, true, pad);
         g = `<g clip-path='url(#${id}-${kind}${k}a)'>${g}</g>`;
       }
@@ -445,9 +721,24 @@ function hungBehind(rig: Rig, name: string): boolean {
  * Where a part is drawn, back to front. Facing the viewer, a part hung behind the head goes
  * just behind the torso: a plait down the back is hidden by the body, not laid over it.
  */
-function zOf(rig: Rig, pose: Pose, name: string): number {
+function zOf(rig: Rig, pose: Pose, name: string, nearArm = 'armR'): number {
   if (pose.toward && hungBehind(rig, name)) return rig.parts.torso.z - 0.05;
+  // A body drawn three-quarters (`Character.nearArm`) has its near shoulder on the left:
+  // the arms trade places in depth, until it is seen from behind.
+  if (nearArm === 'armL' && !pose.back && (name === 'armL' || name === 'armR'))
+    return rigPart(rig, name === 'armL' ? 'armR' : 'armL').z;
   return rigPart(rig, name).z;
+}
+
+/** The parts of `character` drawn over `part` in this pose (characterBody's order). */
+export function drawnOver(
+  character: Character,
+  pose: Pose,
+  part: string
+): (name: string) => boolean {
+  const rig = rigOf(character);
+  const z = zOf(rig, pose, part, character.nearArm);
+  return (name) => name !== part && zOf(rig, pose, name, character.nearArm) > z;
 }
 
 /**
@@ -467,8 +758,26 @@ export function characterBody(
   const fuse = (name: string) => (pose.loose?.includes(name) ? undefined : rig.fuse[name]);
   // Part way round to the viewer, a plait is drawn behind the body and, fading, where it was.
   const fading = (name: string) => pose.toward! < 1 && hungBehind(rig, name);
-  const names = [
-    ...Object.keys(character.parts).map((name) => ({ name, z: zOf(rig, pose, name), fade: 0 })),
+  // A part going into a posture it is drawn in (`Pose.posed`): the bent one fades out over
+  // the second half of the change as the drawn one, on top of it, fades in over the first.
+  const posed = pose.posed;
+  const settled = (name: string) => (posed?.parts.includes(name) ? posed.f : 0);
+  const names: { name: string; z: number; fade: number; posed?: boolean }[] = [
+    ...Object.keys(character.parts)
+      .filter((name) => settled(name) < 1)
+      .map((name) => ({
+        name,
+        z: zOf(rig, pose, name, character.nearArm),
+        fade: 1 - Math.min(1, 2 * (1 - settled(name))),
+      })),
+    ...(posed
+      ? posed.parts.map((name) => ({
+          name,
+          z: zOf(rig, pose, name, character.nearArm) + 0.01,
+          fade: 1 - Math.min(1, 2 * posed.f),
+          posed: true,
+        }))
+      : []),
     ...(pose.toward
       ? Object.keys(character.parts)
           .filter(fading)
@@ -486,22 +795,33 @@ export function characterBody(
     shade: (frag: string, extra?: number) => string;
     /** A copy fading out where it was (see `Pose.toward`): how far gone. */
     fade: number;
+    /** How far it is bent at its knee or elbow: none, drawn in a posture. */
+    bend?: number;
   }[] = [];
-  for (const { name, fade } of names) {
+  for (const { name, fade, posed: inPosture } of names) {
     if (only && !only(name)) continue;
     const part = character.parts[name];
-    const svg = typeof part === 'string' ? part : part[pose.face[name] ?? Object.keys(part)[0]];
+    const variant = inPosture ? posed!.variant : (pose.face[name] ?? Object.keys(part)[0]);
+    const svg = typeof part === 'string' ? part : part[variant];
     if (!svg) continue;
-    const coloured = applyColors(svg, character.colors);
+    // A skirt is bent by the legs point by point, so it has no transform of its own.
+    const draped = name === 'skirt' && rig.parts.skirt && !inPosture;
+    const coloured = draped
+      ? drapeSkirt(applyColors(svg, character.colors), rig, pose)
+      : applyColors(svg, character.colors);
     // The face is detail on top of the head: a lighter line, or it looks stamped on.
     const under = character.outline
       ? outlineFor(coloured, line, FACE_PARTS.has(name) ? width / 2 : width)
       : '';
     // Seen from behind there is no face.
     if (pose.back && rig.turn?.parts.includes(name)) continue;
-    const tf = [transformChain(rig, pose, name), turnPart(rig, pose, name)]
-      .filter(Boolean)
-      .join(' ');
+    // Drawn in its posture, a part is neither turned nor bent.
+    const as = inPosture
+      ? { ...pose, rot: { ...pose.rot, [name]: 0 }, bend: { ...pose.bend, [name]: 0 } }
+      : pose;
+    const tf = draped
+      ? ''
+      : [transformChain(rig, as, name), turnPart(rig, as, name)].filter(Boolean).join(' ');
     // A part fused into its parent (a quadruped's head into its body) shades with it.
     const into = fuse(name);
     const parent = into && character.parts[into];
@@ -509,12 +829,12 @@ export function characterBody(
       typeof parent === 'string' && rigPart(rig, name).parent === into
         ? `<g transform='${unLink(rig, pose, name)}'>${silhouette(applyColors(parent, character.colors), line)}</g>`
         : '';
-    const rot = turnOf(rig, pose, name);
+    const rot = turnOf(rig, as, name);
     const shade = (frag: string, extra = 0) =>
       light && character.shade && !FACE_PARTS.has(name)
         ? shadePart(frag, rot + extra, side, light, rig, line, joined, name in rig.bends)
         : '';
-    drawn.push({ name, tf, svg: coloured, under, shade, fade });
+    drawn.push({ name, tf, svg: coloured, under, shade, fade, bend: as.bend[name] });
   }
   const group = (name: string, tf: string, inner: string, fade = 0) =>
     `<g class='part-${name}'${tf ? ` transform='${tf}'` : ''}${fade ? ` opacity='${n(1 - fade)}'` : ''}>${inner}</g>`;
@@ -532,7 +852,7 @@ export function characterBody(
         return chainedPart(id, link, angles, f.svg, f.under, width, f.shade, draw);
       }
       const joint = rig.bends[f.name] ?? (f.name === 'torso' ? rig.waist : undefined);
-      const bend = pose.bend[f.name];
+      const bend = f.bend;
       if (!joint || !bend) return '';
       const id = `tk-bend-${character.id}-${f.name}`;
       return bentLimb(id, joint, bend, f.svg, f.under, width, f.shade, draw);

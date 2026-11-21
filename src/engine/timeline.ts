@@ -3,23 +3,28 @@ import { clamp01, easeInOut, easeOut, hash01, lerp, ramp } from './easing.js';
 import {
   actorHeadTop,
   bowFlex,
+  catchTurns,
   holdPoint,
   partToScene,
   poseFor,
   sceneToPart,
   sideOf,
+  SWING_TIME,
 } from './actor.js';
 import type { Pt, Travel } from './gait.js';
 import {
   AIM,
   nockDelay,
   digHits,
+  pullBeats,
+  pullFree,
   JUMP,
   SOIL_TIME,
   SPEED,
   STRIKE_HIT,
   STOOP,
   VERB_DURATION,
+  AMOUNT,
   wrap180,
   type Locomotion,
   type Pose,
@@ -54,6 +59,8 @@ interface Point {
   x: number;
   y: number;
   scale: number;
+  /** A raised spot's `ground`: the y its surface meets the floor in front, how far back it is. */
+  ground?: number;
   /** A spot on another actor (`on`), given as that actor stood at time `at`. */
   rides?: { base: string; at: number };
 }
@@ -179,6 +186,8 @@ export interface ActorState {
   lie: number;
   /** The anchor's perspective scale under the actor (already folded into `scale`). */
   perspective: number;
+  /** Stood or sat on a raised spot that gives its `ground` (a log, a branch): that y. */
+  ground?: number;
   /** Standing on this actor (`on`): drawn just in front of it. */
   on?: string;
   /** Carried by this actor (`attach`), and whether this actor is carrying something. */
@@ -197,6 +206,21 @@ export interface ActorState {
    * over KNOCK_TIME; `away` is the way it goes in its own frame (-1 backward, 1 forward).
    */
   knock?: { u: number; away: 1 | -1 };
+  /**
+   * Hauled on by a `pull` (the next in a chain of pullers, a wedge in a log): pulled toward
+   * the puller, `k` how hard now (0..1), (x, y) the way, a unit vector in the scene.
+   */
+  tug?: { k: number; x: number; y: number };
+  /**
+   * Parts whose tip is caught at a point (`Action.catch`): where, in the scene, and `w` how
+   * far it has been taken there (0..1), quickly, as it is caught.
+   */
+  caught?: { part: string; x: number; y: number; w: number }[];
+  /**
+   * Parts just let go of (`catch: false`): seconds since, and the turn per link the catch
+   * had given them then, which swings out about their rest (actor.ts `swingBack`).
+   */
+  freed?: { part: string; age: number; turns: number[] }[];
   emotion: Emotion;
   face: Record<string, string>;
   verbs: ActiveVerb[];
@@ -239,9 +263,20 @@ export function resolvePosition(project: Project, scene: Scene, pos: Position): 
   const [left, right] = stageSides(project.meta);
   // Unscaled, a spot is as big as the scene's perspective makes it there (depth.ts).
   if (typeof pos !== 'string')
-    return { x: pos.x, y: pos.y, scale: pos.scale ?? perspectiveAt(scene, depthOf(pos)) ?? 1 };
+    return {
+      x: pos.x,
+      y: pos.y,
+      scale: pos.scale ?? perspectiveAt(scene, depthOf(pos)) ?? 1,
+      ...(pos.ground !== undefined ? { ground: pos.ground } : {}),
+    };
   const a = scene.anchors[pos];
-  if (a) return { x: a.x, y: a.y, scale: anchorScale(scene, a) };
+  if (a)
+    return {
+      x: a.x,
+      y: a.y,
+      scale: anchorScale(scene, a),
+      ...(a.ground !== undefined ? { ground: a.ground } : {}),
+    };
   const s = perspectiveAt(scene, ground) ?? 1;
   switch (pos) {
     case 'left':
@@ -569,12 +604,19 @@ function ridePoint(
 /** A prop taken from the floor or set down on it: the carrier stoops to do it. */
 const isStoop = (a: Action): boolean => a.do === 'pickup' || a.do === 'putdown';
 
+/** A prop pulled free (`pull` with `attach`): its carrier hauls on it until it comes loose. */
+export const pulledFree = (a: Action): boolean => a.do === 'pull' && !!a.attach && !!a.actor;
+
 /**
  * When an `attach` takes effect: at once, or for a pickup or putdown when the stooping
- * hand reaches the floor, for a give when the two hands meet.
+ * hand reaches the floor, for a give when the two hands meet, for a pull on the last jerk.
  */
 export const attachTime = (a: Action): number =>
-  isStoop(a) || a.do === 'give' ? a.t + STOOP.grab * actionDuration(a) : a.t;
+  pulledFree(a)
+    ? a.t + pullFree(actionDuration(a), a.count) * actionDuration(a)
+    : isStoop(a) || a.do === 'give'
+      ? a.t + STOOP.grab * actionDuration(a)
+      : a.t;
 
 /** A prop handed from one hand to another: who gives it and who takes it. */
 export function giveParties(shot: Shot, a: Action): { giver: string; taker: string } | undefined {
@@ -644,6 +686,10 @@ function meetingPoint(project: Project, scene: Scene, shot: Shot, a: Action): XY
 const LIFT_TIME = 0.35;
 /** Seconds a prop let go at the bottom of a putdown takes to settle where it goes. */
 const SETTLE_TIME = 0.25;
+/** How far back, of its height, someone staggers when what it pulls on comes free. */
+const STAGGER = 0.12;
+/** Seconds a part being caught takes to be taken to the point it is caught at. */
+const CATCH_TIME = 0.15;
 /**
  * Scene pixels from where it stands to the foot of a seat (or a bed) beyond which it walks
  * there first; nearer, it shifts across as it sits.
@@ -1077,7 +1123,10 @@ export function resolveActor(
   shot = staged(project, scene, shot);
   const character = project.characters[id];
   const cast = shot.cast[id];
-  const actions = shot.actions.filter((a) => a.actor === id).sort((a, b) => a.t - b.t);
+  // With the props it pulls free, for the stagger back as each comes loose.
+  const actions = shot.actions
+    .filter((a) => a.actor === id || (pulledFree(a) && a.attach === id))
+    .sort((a, b) => a.t - b.t);
 
   let point = resolvePosition(project, scene, cast.at);
   if (cast.on) point = { ...point, rides: { base: cast.on, at: 0 } };
@@ -1131,7 +1180,7 @@ export function resolveActor(
     }
     // Off a cot, as off a chair: the legs come down to the floor as it sits up and rises.
     seat = lift;
-    const floor = { ...point, y: point.y + lift };
+    const floor = { ...point, y: point.y + lift, ground: undefined };
     rise = { at, seat: point, hop: hops ? hop(point, floor, at) : undefined };
     point = floor;
     return rise.hop?.t1 ?? at;
@@ -1157,6 +1206,9 @@ export function resolveActor(
   let takeEmotion: Emotion | undefined;
   /** An arrow left on the string of a bow lowered without a shot. */
   let nocked: string | undefined;
+  /** Parts caught at a point (`catch`), where and since when; and those let go, when. */
+  const caught = new Map<string, { to: Position; at: number }>();
+  const freed: { part: string; at: number }[] = [];
   let move: Move | undefined;
   /** A prop just let go of, falling. */
   let drop: Move | undefined;
@@ -1241,6 +1293,19 @@ export function resolveActor(
     if (perch && (a.set?.at || (a.do && (isMoveVerb(a.do) || SETTLE_VERBS.has(a.do))))) {
       perch.undo();
       perch = undefined;
+    }
+    if (a.actor !== id) {
+      // Something it pulls on comes free: stood, it staggers back a step (sat, the pose
+      // rocks it back on the seat).
+      const free = attachTime(a);
+      if (!sitting && lieAmount(free) === 0 && depth < MAX_DEPTH) {
+        const back =
+          (facing === 'left' ? 1 : -1) * STAGGER * character.height * scale * point.scale;
+        const end = a.t + actionDuration(a);
+        const to = { ...point, x: point.x + back };
+        move = { verb: 'move', from: point, to, t0: free, t1: end, rest: locoStart };
+      }
+      continue;
     }
 
     // Let go before `set`, so a `set.at` in the same action puts the prop down there.
@@ -1346,7 +1411,15 @@ export function resolveActor(
 
     // A pickup or putdown is the carrier's stoop, a give the two hands', not something the
     // prop does.
-    if (a.do && !isStoop(a) && a.do !== 'give') {
+    if (a.catch !== undefined) {
+      // Let go of: each caught part swings back from how the catch had bent it.
+      if (a.catch === false) {
+        for (const part of caught.keys()) freed.push({ part, at: a.t });
+        caught.clear();
+      } else if (a.to !== undefined) caught.set(a.catch, { to: a.to, at: a.t });
+    }
+
+    if (a.do && !isStoop(a) && a.do !== 'give' && !pulledFree(a)) {
       const verb = a.do;
       if (verb === 'fall') {
         // Off a shelf, a branch, a wall: straight down to the ground under it. A carried
@@ -1403,7 +1476,7 @@ export function resolveActor(
           const ground = sitting ? { ...point, y: point.y + seat } : point;
           // How far the floor is below it: a cot is lain on from the floor in front of it.
           const high = verb === 'sit' ? seatHeight(scene, ground, to) : furnitureHeight(scene, to);
-          const foot = { ...to, y: to.y + high };
+          const foot = { ...to, y: to.y + high, ground: undefined };
           // Already standing on the seat (cast there): sits where it is, not down to the
           // floor under a high seat and back up.
           const there = Math.hypot(to.x - point.x, to.y - point.y) < 1;
@@ -1498,7 +1571,11 @@ export function resolveActor(
           verbs.push(v);
           const to = a.to;
           if (
-            (verb === 'wipe' || verb === 'hold' || verb === 'strike' || verb === 'eat') &&
+            (verb === 'wipe' ||
+              verb === 'hold' ||
+              verb === 'strike' ||
+              verb === 'eat' ||
+              verb === 'pull') &&
             to &&
             depth < MAX_DEPTH
           ) {
@@ -1545,6 +1622,22 @@ export function resolveActor(
           const k = (p.scale / p.perspective) * at.scale;
           return { ...gripAt(p.character, at, k, p.facing, p.face), stands: at.y };
         },
+      });
+  }
+
+  // Pulling a prop free: both hands on its grip, as it is just before it comes loose.
+  for (const a of shot.actions) {
+    if (!pulledFree(a) || a.attach !== id || a.t > t) continue;
+    const d = actionDuration(a);
+    if (t >= a.t + d) continue;
+    const v: ActiveVerb = { verb: 'pull', u: (t - a.t) / d, span: d, ...howOf(a), free: true };
+    verbs.push(v);
+    const prop = a.actor!;
+    const at = Math.min(t, attachTime(a) - 1e-6);
+    if (depth < MAX_DEPTH)
+      aims.push({
+        v,
+        spot: () => wipeSpot(project, scene, shot, prop, at, depth, 'pull', me),
       });
   }
 
@@ -1647,7 +1740,7 @@ export function resolveActor(
     !verbs.some((v) => v.verb === 'jump')
   ) {
     const y = snapDown(groundOf(scene), point);
-    if (y !== undefined) point = { ...point, y };
+    if (y !== undefined) point = { ...point, y, ground: undefined };
   }
   const near = carrying(project, shot, id, t, undefined, 'near') !== undefined;
   const farHeld = carrying(project, shot, id, t, undefined, 'far') !== undefined;
@@ -1689,6 +1782,7 @@ export function resolveActor(
     falling: !heldBy && !!move?.fall && t >= move.t0 && t < move.t1,
     lie: lieAmount(t),
     perspective: point.scale,
+    ...(point.ground !== undefined && !heldBy ? { ground: point.ground } : {}),
     on: heldBy ? undefined : on,
     heldBy,
     tilt,
@@ -1733,6 +1827,28 @@ export function resolveActor(
     if (v.verb === 'strike') v.reach = swungLength(project, shot, id, t, state.perspective) / s;
     else if (v.tool) v.reach = swungLength(project, shot, id, t, state.perspective, true) / s;
   }
+  if (!heldBy) {
+    const tug = tugOn(project, scene, shot, state, t, depth);
+    if (tug) state.tug = tug;
+  }
+  // The parts caught at a point, and those let go of still swinging back. Worked out for
+  // the drawing, not for actors resolved only to find where they are.
+  if (caught.size && depth < MAX_DEPTH)
+    state.caught = [...caught].map(([part, c]) => ({
+      part,
+      ...aimSpot(project, scene, shot, c.to, t, depth),
+      w: easeOut(clamp01((t - c.at) / CATCH_TIME)),
+    }));
+  const swinging = freed.filter((f) => t - f.at < SWING_TIME);
+  if (swinging.length && depth < MAX_DEPTH) {
+    const out: NonNullable<ActorState['freed']> = [];
+    for (const f of swinging) {
+      const was = resolveActor(project, scene, shot, id, f.at - 1e-4, depth + 1);
+      const turns = catchTurns(was, f.at - 1e-4, f.part);
+      if (turns) out.push({ part: f.part, age: t - f.at, turns });
+    }
+    if (out.length) state.freed = out;
+  }
   // Looks are worked out for the actors on screen, not for the ones resolved to find them.
   if (depth === 0 && !heldBy) state.look = lookPitch(project, scene, shot, state, t, depth);
   if (character.bowstring) {
@@ -1747,6 +1863,47 @@ export function resolveActor(
     else if (arrow) Object.assign(state, arrow, { turn: undefined, travel: undefined, view: 0 });
   }
   return state;
+}
+
+/**
+ * How hard and which way `who` is pulled at t (`ActorState.tug`): the hardest jerk of a
+ * `pull` at it now, toward the middle of whoever pulls; a prop pulled free, until it comes
+ * loose.
+ */
+function tugOn(
+  project: Project,
+  scene: Scene,
+  shot: Shot,
+  who: ActorState,
+  t: number,
+  depth: number
+): ActorState['tug'] {
+  if (depth >= MAX_DEPTH) return undefined;
+  let best: { k: number; by: string } | undefined;
+  for (const a of shot.actions) {
+    if (a.do !== 'pull' || a.t > t) continue;
+    const free = pulledFree(a);
+    const by = free
+      ? a.actor === who.id
+        ? a.attach
+        : undefined
+      : a.to === who.id
+        ? a.actor
+        : undefined;
+    if (!by || by === who.id || !shot.cast[by] || !project.characters[by]) continue;
+    const d = actionDuration(a);
+    if (t >= (free ? attachTime(a) : a.t + d)) continue;
+    const { k, haul } = pullBeats((t - a.t) / d, d, a.count, free);
+    const pull = k * haul * (a.amount ?? AMOUNT.pull!);
+    if (pull > (best?.k ?? 0)) best = { k: pull, by };
+  }
+  if (!best) return undefined;
+  const p = resolveActor(project, scene, shot, best.by, t, depth + 1);
+  const mid = (o: ActorState) => o.y - 0.5 * o.character.height * o.scale;
+  const dx = p.x - who.x;
+  const dy = mid(p) - mid(who);
+  const len = Math.hypot(dx, dy) || 1;
+  return { k: best.k, x: dx / len, y: dy / len };
 }
 
 /** Where a `hold` rests on someone: this share of the way from their feet to the top of the head. */
@@ -1769,6 +1926,7 @@ function howOf(a: Action): VerbHow {
     ...(a.amount !== undefined ? { amount: a.amount } : {}),
     ...(a.stoop ? { stoop: a.stoop } : {}),
     ...(a.knees ? { knees: a.knees } : {}),
+    ...(a.count ? { count: a.count } : {}),
   };
 }
 /** How far along the body, from the feet to the top of the head, a blow on someone lands. */
@@ -1822,6 +1980,27 @@ function struckAt(o: ActorState, t: number): { x: number; y: number } {
   return { x: o.x, y: o.y - 0.6 * o.character.height * o.scale };
 }
 
+/** Where a pull on someone holds, up from the hips on the torso (box units): the waist. */
+const WAIST_UP = 16;
+/** How far round toward the puller a hand on someone's waist goes, of their height. */
+const WAIST_ROUND = 0.03;
+
+/**
+ * Where a `pull` at `o` holds: a person by the waist, on the side toward the puller (the
+ * next in a chain hauling the one in front from behind); anything else by its grip, as it
+ * is posed (a wedge giving in the log as it is jerked).
+ */
+function pulledAt(o: ActorState, t: number, from?: { x: number }): XY {
+  const rig = rigOf(o.character);
+  const pose = poseFor(o, t);
+  if (rig.name === 'humanoid') {
+    const at = partToScene(o, pose, [rig.width / 2, rig.parts.legR.pivot[1] - WAIST_UP]);
+    const round = from ? Math.sign(from.x - at.x) * WAIST_ROUND * o.character.height * o.scale : 0;
+    return { x: at.x + round, y: at.y };
+  }
+  return partToScene(o, pose, gripOf(o.character, o.face));
+}
+
 /**
  * What a `wipe` wipes, a `hold` rests on, a `strike` lands on or an `eat` takes food from, in
  * the scene: an actor named in `to` (its middle as it is posed; for a hold its shoulder, for a
@@ -1857,6 +2036,7 @@ export function wipeSpot(
       return { x: o.x + (head.x - o.x) * HOLD_AT, y: o.y + (head.y - o.y) * HOLD_AT };
     }
     if (verb === 'strike') return struckAt(o, t);
+    if (verb === 'pull') return pulledAt(o, t, from);
     // The middle of the body as it is now: a lying person's belly, not the air above it.
     const rig = rigOf(o.character);
     return partToScene(o, poseFor(o, t), [rig.width / 2, rig.height / 2]);
@@ -2131,6 +2311,16 @@ export function narrationOnTop(project: Project, shot: Shot, a: Action): boolean
   return top;
 }
 
+/**
+ * How far back an actor stands, for the order things are drawn in: the floor under it. Up
+ * on a raised spot that gives its `ground` (a log, a branch, a dais), that; sat on a seat,
+ * the floor under the seat, so someone sat on a log is in front of it; else its feet.
+ */
+export function floorY(a: Pick<ActorState, 'y' | 'ground' | 'sit' | 'seat' | 'perched'>): number {
+  // A `ground` above the feet raises nothing: the spot is on the floor.
+  return Math.max(a.ground ?? -Infinity, a.y + (a.sit > 0 && !a.perched ? a.seat : 0));
+}
+
 /** The full state of a shot at time `t` (seconds from the start of the shot). */
 export function resolveFrame(project: Project, shot: Shot, t: number): FrameState {
   const scene = project.scenes[shot.scene];
@@ -2154,7 +2344,7 @@ export function resolveFrame(project: Project, shot: Shot, t: number): FrameStat
     }
     const under = a.on && actors.find((o) => o.id === a.on);
     if (under && hops < MAX_DEPTH) return depthY(under, hops + 1) + 0.005;
-    return a.y;
+    return floorY(a);
   };
   actors.sort((a, b) => depthY(a) - depthY(b));
 

@@ -213,6 +213,33 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   the chin and lunged from a normal distance. Out of reach, `contact.reach`
   says where to stand, as for a blow. This is the one change to existing
   behaviour: a hold on someone now lands on the shoulder.
+- **`pull` is one verb with `count` and `amount`**, its jerks and effort; the
+  engine owns the stance. Pulling something free reuses `attach` the way
+  `pickup` does (on the prop, naming the puller), so the prop changes hands
+  at the top of the last jerk through the carrying code everyone already
+  goes through (`holderAt`, continuity, the far hand), rather than a new
+  "frees" field on the puller. A pull at a person holds the waist, which is
+  all a chain of pullers needs; the pulled only lean toward the puller
+  (`tug`), never get dragged, since who moves is the story's.
+- **`catch` is an action field like `attach`**, not a verb: it lasts until
+  `catch: false`, has no duration of its own, and sits beside verbs the body
+  goes on doing. It names one part and a `to` (an actor's `mark` follows the
+  actor). The solve bends the part as a tail moves (a swing shared by the
+  chain's `shares` plus a curl growing toward the tip, least squares) and
+  only then link by link, so a caught tail stays a curve instead of
+  kinking. Out of reach it points at the point and `contact.catch` warns,
+  rather than letting go: a tail that silently comes free breaks the story.
+  Nearer the root than 70% of its length it is flagged too: the solve reaches
+  the point by folding the part double, a knot the review took for a leg.
+  A chain drawn as a loop (down and back up) is cut by nearest stretch, in
+  the drawing and the solve alike: cuts square to it at its joints cross
+  the other side of the loop, and the drawing went one way while the solve
+  went another. Only loops get it, so no other chain's look changed.
+- **The cast sorts by the floor under each one**: a raised spot's `ground`
+  (an anchor's or a point's), else a seat's `floor`, else the feet, as the
+  depth solids already did. A sitter astride a log was drawn behind it, the
+  seat being higher on the screen than the log's foot. A `ground` above the
+  feet is ignored: nothing is raised by it.
 
 ### 7.5 Depth and camera
 
@@ -630,7 +657,10 @@ are a few lines of our own.
   art (half, because approved films had a thief peeking round a pillar at 41%
   and a jackal under 55%-opaque water). `sight.hidden`: a `hidden` actor is
   still drawn (unlike `visible: false`) and is flagged if more than 3% shows.
-  Effects are left out; they come and go.
+  `sight.caught`: a part caught at a point (`catch`) more than 60% covered, by
+  the owner's own parts drawn over it or by anyone in front; a tail caught
+  straight under a seated monkey hung behind his legs and the review read it
+  as not caught at all. Effects are left out; they come and go.
 - **Solids and routing** (`route.ts`): walks go round named footprints by the
   shortest way on a visibility graph, keeping to the walk areas. **A solid is
   passed on one side**: art is flat, so a well in `svg` is drawn under
