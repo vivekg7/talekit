@@ -219,6 +219,12 @@ export const CharacterSchema = z.object({
     .describe(
       "A bow only: where the arrow's end sits on the string at rest, [x, y] in the box. Default: the point on the string level with the grip, so the arrow lies across the hand"
     ),
+  saddle: z
+    .tuple([z.number(), z.number()])
+    .optional()
+    .describe(
+      "A mount's seat, [x, y] in its box: where the seat of a rider's trousers goes when it sits astride (`sit` with `on`), on its back between the wings or behind the shoulders, the top of its back or saddle-cloth. Default: the top of its back over the middle of the box (a quadruped's at x 128, behind the shoulders)"
+    ),
   mark: z
     .tuple([z.number(), z.number()])
     .optional()
@@ -1044,7 +1050,7 @@ export const ActionSchema = z
       'What this action is a reaction to: the id of the actor that caused it (a run away from the lion, a scared look at the bray, a laugh at the joke). The engine turns this actor to look at the cause just before, so the reaction reads as seen; one facing away that cannot turn (walking, busy, asleep) is a world finding'
     ),
     on: IdSchema.optional().describe(
-      "With a walk, run, move, fly or jump that has a `to`, or with set.at: the id of the actor this one ends up standing on (a mouse on a sleeping lion's back), so it is drawn in front of that actor from when it sets off until a later move without `on` lands somewhere else. Put `to` on the top of that actor (read where it is off a preview_frame). It rides along on that spot of its body as the other gets up, walks or turns; a hop to another spot up there needs `on` again"
+      "With a walk, run, move, fly or jump that has a `to`, or with set.at: the id of the actor this one ends up standing on (a mouse on a sleeping lion's back), so it is drawn in front of that actor from when it sets off until a later move without `on` lands somewhere else. Put `to` on the top of that actor (read where it is off a preview_frame). It rides along on that spot of its body as the other gets up, walks or turns; a hop to another spot up there needs `on` again. With a sit (no `to`): a rider getting up astride a mount (a prince onto his peacock or horse): a hop from beside it onto its `saddle`, landing sat with the near leg down its flank and the far one behind it; it then rides through the mount's walks, runs, flights and turns, facing as the mount faces and leaning into a run or a flight, until a move without `on` (a jump to the ground) takes it off"
     ),
     /** Instant state changes. */
     set: z
@@ -1088,8 +1094,9 @@ export const ActionSchema = z
     (a) =>
       !a.on ||
       a.set?.at !== undefined ||
+      (a.do === 'sit' && a.to === undefined) ||
       (a.to !== undefined && a.do !== undefined && isMoveVerb(a.do)),
-    'on needs a walk, run, move, fly or jump with a `to`, or set.at: how the actor gets up there'
+    'on needs a walk, run, move, fly or jump with a `to`, a sit (astride, no `to`) or set.at: how the actor gets up there'
   )
   .refine(
     (a) =>
@@ -1126,7 +1133,7 @@ export const CastMemberSchema = z.object({
     ),
   emotion: EmotionSchema.default('neutral'),
   on: IdSchema.optional().describe(
-    "The id of the actor this one starts the shot standing on (a mouse already on a sleeping lion's back), so it is drawn in front of it and rides along on it; `at` is the spot on its top"
+    "The id of the actor this one starts the shot standing on (a mouse already on a sleeping lion's back), so it is drawn in front of it and rides along on it; `at` is the spot on its top. A rider already astride: cast it `on` its mount and open with a `sit` `on` it at t 0 with `duration` 0.05"
   ),
 });
 

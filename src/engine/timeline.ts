@@ -7,6 +7,7 @@ import {
   holdPoint,
   partToScene,
   poseFor,
+  saddleOf,
   sceneToPart,
   sideOf,
   SWING_TIME,
@@ -61,8 +62,11 @@ interface Point {
   scale: number;
   /** A raised spot's `ground`: the y its surface meets the floor in front, how far back it is. */
   ground?: number;
-  /** A spot on another actor (`on`), given as that actor stood at time `at`. */
-  rides?: { base: string; at: number };
+  /**
+   * A spot on another actor (`on`), given as that actor stood at time `at`; or, with `spot`,
+   * that point on its main part (a mount's saddle, sceneToPart's coordinates).
+   */
+  rides?: { base: string; at: number; spot?: Pt };
 }
 
 interface ActiveVerb extends VerbHow {
@@ -190,6 +194,13 @@ export interface ActorState {
   ground?: number;
   /** Standing on this actor (`on`): drawn just in front of it. */
   on?: string;
+  /**
+   * Sat astride whoever it is `on` (a `sit` with `on`): the legs straddle its back, the far
+   * one drawn behind it, and the body leans into its run or flight by `lean` (0..1).
+   */
+  astride?: { lean: number };
+  /** Running or flying, how far into its stride (0..1): eases up over the start, down at the end. */
+  pace?: number;
   /** Carried by this actor (`attach`), and whether this actor is carrying something. */
   heldBy?: string;
   holding: boolean;
@@ -387,6 +398,20 @@ interface Move {
   fall?: boolean;
   /** The turns a walk takes round what is in the way, between `from` and `to` (route.ts). */
   via?: XY[];
+  /**
+   * The scene's perspective, for a walk round turns on the floor: its size follows the depth
+   * of each stretch (smaller round the back of a circle) rather than going evenly from
+   * `from`'s to `to`'s, which are the same at either end of a round.
+   */
+  perspective?: Scene['perspective'];
+}
+
+/** What a walk or run along `via` on the floor of a scene with a perspective keeps of it. */
+function sizing(scene: Scene, verb: Verb, from: Point, to: Point, via: XY[]): Partial<Move> {
+  const floor = from.ground === undefined && to.ground === undefined && !from.rides && !to.rides;
+  return via.length && scene.perspective && floor && (verb === 'walk' || verb === 'run')
+    ? { perspective: scene.perspective }
+    : {};
 }
 
 /** Gravity, scene pixels a second squared at scale 1 (a 220 px child is about 1.2 m). */
@@ -422,6 +447,12 @@ const TURN_TIME = 0.2;
  */
 const QUAD_TURN_TIME = 0.7;
 export const SIT_TIME = 0.4;
+/** Getting up astride: the share of the hop before it starts to sit (in the air, over the back). */
+const MOUNT_SIT = 0.45;
+/** Seconds a rider takes to straighten its legs springing off its mount. */
+const ASTRIDE_OFF = 0.3;
+/** Seconds a run or a flight takes to get into its stride, and to come out of it (`pace`). */
+const PACE_TIME = 0.4;
 /** Seconds to lie back from sitting, or sit up again. */
 const LIE_TIME = 0.9;
 /** Seconds to turn into or out of the screen as a move starts, and back as it ends. */
@@ -562,7 +593,14 @@ function movePoint(m: Move, t: number): Point {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (left <= len || i === pts.length - 1) {
       const u = len ? Math.min(1, left / len) : 1;
-      return { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u), scale };
+      const y = lerp(a.y, b.y, u);
+      const persp = m.perspective && { perspective: m.perspective };
+      // Its own size against the floor's, as at the ends, at the depth it has got to.
+      const k = persp
+        ? perspectiveAt(persp, y)! /
+          lerp(perspectiveAt(persp, m.from.y)!, perspectiveAt(persp, m.to.y)!, e)
+        : 1;
+      return { x: lerp(a.x, b.x, u), y, scale: scale * k };
     }
     left -= len;
   }
@@ -594,8 +632,12 @@ function ridePoint(
 ): Point {
   const { rides, ...plain } = p;
   if (!rides || depth >= MAX_DEPTH || !shot.cast[rides.base]) return plain;
-  const then = resolveActor(project, scene, shot, rides.base, rides.at, depth + 1);
   const now = resolveActor(project, scene, shot, rides.base, t, depth + 1);
+  if (rides.spot) {
+    const at = partToScene(now, poseFor(now, t), rides.spot);
+    return { x: at.x, y: at.y, scale: now.perspective };
+  }
+  const then = resolveActor(project, scene, shot, rides.base, rides.at, depth + 1);
   const spot = sceneToPart(then, poseFor(then, rides.at), p);
   const at = partToScene(now, poseFor(now, t), spot);
   return { x: at.x, y: at.y, scale: (p.scale * now.perspective) / then.perspective };
@@ -1153,6 +1195,8 @@ export function resolveActor(
   // Standing on another actor, and when a move that takes it off lands.
   let on = cast.on;
   let offAt = Infinity;
+  // Sat astride a mount (a sit with `on`): the mount it got up onto.
+  let astride: string | undefined;
   // A person climbs onto a raised seat and off it on their legs (the pose does it); an
   // animal hops up and down.
   const hops = rigOf(character).name !== 'humanoid';
@@ -1260,6 +1304,11 @@ export function resolveActor(
   // Sat or lying down, it gets up first (sitting up, then standing) and sets off once it is
   // up; setting off at once would slide it along the floor as it rose. Gives when it can.
   const setOff = (at: number): number => {
+    // Astride, it springs off from the saddle: the legs come straight as it goes.
+    if (astride && sitting) {
+      sitTo(false, at, ASTRIDE_OFF);
+      return at;
+    }
     const lie = lieAmount(at);
     lieTo(false, at, Math.max(1e-3, LIE_TIME * lie));
     const risen = lie > 0 ? lieAt + lieTime : at;
@@ -1365,6 +1414,7 @@ export function resolveActor(
         rise = undefined;
         on = a.on;
         offAt = Infinity;
+        astride = undefined;
       }
       if (a.set.facing) turnTo(a.set.facing, a.t);
       if (a.set.scale) scale = a.set.scale;
@@ -1429,6 +1479,13 @@ export function resolveActor(
           move = fallMove(point, floor, a.t, locoStart) ?? move;
         }
       } else if (isMoveVerb(verb)) {
+        // Setting off from on someone: from where that spot has got to, not where it was
+        // taken (which gives the way it faces, how far it goes and where it lands).
+        if (point.rides && depth < MAX_DEPTH)
+          point = {
+            ...ride(point, a.t),
+            rides: point.rides.spot ? point.rides : { base: point.rides.base, at: a.t },
+          };
         let to = a.to ? resolvePosition(project, scene, a.to) : point;
         const through = throughOf(project, scene, a);
         const d = actionDuration(a, point, to, scene, through);
@@ -1445,6 +1502,7 @@ export function resolveActor(
           t1: t0 + d,
           rest: locoStart,
           ...(via.length ? { via } : {}),
+          ...sizing(scene, verb, point, to, via),
         };
         locoStart = t0;
         // Up onto someone from when it sets off; off them once it lands somewhere else.
@@ -1454,7 +1512,27 @@ export function resolveActor(
         } else if (on && a.to) offAt = t0 + d;
         for (const leg of legFacings(move, a.t)) if (leg.at <= t) turnTo(leg.facing, leg.at);
         if (verb === 'jump' && t >= t0 && t < t0 + d) verbs.push({ verb, u: (t - t0) / d });
+      } else if (verb === 'sit' && a.on) {
+        // Up astride a mount: a hop from where it stands onto the saddle, sitting as it
+        // lands, the saddle followed wherever the mount has got to by then.
+        const d = a.duration ?? VERB_DURATION.jump!;
+        const t0 = a.t === 0 && d <= OPENING ? -d : setOff(a.t);
+        const spot = saddleOf(project.characters[a.on] ?? character);
+        const to: Point = { ...point, rides: { base: a.on, at: t0 + d, spot } };
+        move = { verb: 'jump', from: point, to, t0, t1: t0 + d, rest: locoStart };
+        on = a.on;
+        offAt = Infinity;
+        astride = a.on;
+        rise = undefined;
+        perch = undefined;
+        seat = 0;
+        perched = false;
+        climbed = false;
+        lieTo(false, t0, 1e-3);
+        sitTo(true, t0 + d * MOUNT_SIT, d * (1 - MOUNT_SIT));
+        if (t >= t0 && t < t0 + d) verbs.push({ verb: 'jump', u: (t - t0) / d });
       } else if (verb === 'sit' || verb === 'lie') {
+        astride = undefined;
         // Sitting again before it was up: still on the seat.
         const again = rise !== undefined;
         if (rise) {
@@ -1490,7 +1568,7 @@ export function resolveActor(
               const d = moveDuration('walk', point, foot, undefined, scene);
               const via = viaOf(scene, 'walk', point, foot);
               move = { verb: 'walk', from: point, to: foot, t0: at, t1: at + d, rest: locoStart };
-              if (via.length) move.via = via;
+              if (via.length) Object.assign(move, { via }, sizing(scene, 'walk', point, foot, via));
               locoStart = at;
               for (const leg of legFacings(move, a.t)) if (leg.at <= t) turnTo(leg.facing, leg.at);
               at += d;
@@ -1760,6 +1838,17 @@ export function resolveActor(
       takeEmotion = 'scared';
     }
   }
+  // Astride, it faces as its mount does and turns with it, leaning into its stride.
+  let mount: ActorState | undefined;
+  if (astride && on === astride && sitAmount(t) > 0 && depth < MAX_DEPTH && shot.cast[astride]) {
+    mount = resolveActor(project, scene, shot, astride, t, depth + 1);
+    facing = mount.facing;
+    turn = mount.turn;
+  }
+  const pace =
+    move && (move.verb === 'run' || move.verb === 'fly') && t >= move.t0 && t < move.t1
+      ? easeInOut(clamp01(Math.min(t - move.t0, move.t1 - t) / PACE_TIME))
+      : 0;
   const state: ActorState = {
     id,
     character,
@@ -1767,6 +1856,8 @@ export function resolveActor(
     y: point.y,
     scale: scale * point.scale,
     facing,
+    ...(mount ? { astride: { lean: mount.pace ?? 0 } } : {}),
+    ...(pace ? { pace } : {}),
     visible,
     ...(hidden ? { hidden } : {}),
     opacity,

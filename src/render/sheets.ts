@@ -42,6 +42,7 @@ import {
   pickVariant,
   pullBeats,
   resolveFace,
+  sitAstride,
   type Pose,
   type VerbHow,
 } from '../engine/motion.js';
@@ -77,6 +78,8 @@ interface Cell {
   pose: Pose;
   /** Vertical shift of the feet line, for poses that hang below it (sit). */
   lift?: number;
+  /** Lifted with nothing under the feet (astride: the mount's flank). */
+  hangs?: boolean;
   /** Horizontal shift back, for poses that reach forward out of the cell (legs out). */
   shift?: number;
   /** Drawn smaller, for a pose wider than the cell (a person lying down). */
@@ -412,6 +415,16 @@ export function characterSheetSvg(character: Character): string {
           // On a seat as high as a shin, the dashed line, with the floor below it.
           { ...make('sit', withVerb('sit', 1, 'idle', 70)), lift: 70 },
           { ...make('sit: ground', withVerb('sit', 1)), shift: 55 },
+          // Astride a mount: the seat on the line, the legs hanging below it.
+          {
+            ...make('astride', () => {
+              const p = base('idle', 0);
+              sitAstride(rig, p, 1, 0);
+              return p;
+            }),
+            lift: 105,
+            hangs: true,
+          },
         ]
       : quad
         ? [make('sit', withVerb('sit', 1)), make('pull', pulling([0, 0]))]
@@ -525,7 +538,7 @@ export function characterSheetSvg(character: Character): string {
     const feetY = cy + 110 + rig.height - (cell.lift ?? 0);
     out += `<rect x='${cx + 8}' y='${cy + 8}' width='${cellW - 16}' height='${cellH - 16}' rx='10' fill='#fff' stroke='#cfd6dd'/>`;
     out += `<line x1='${cx + 20}' y1='${feetY}' x2='${cx + cellW - 20}' y2='${feetY}' stroke='#bbb' stroke-dasharray='4 4'/>`;
-    if (cell.lift)
+    if (cell.lift && !cell.hangs)
       out += `<line x1='${cx + 20}' y1='${feetY + cell.lift}' x2='${cx + cellW - 20}' y2='${feetY + cell.lift}' stroke='#bbb'/>`;
     // A bow's string, which the engine draws: straight, drawn into the bow's own part so it
     // moves with it, unless the cell pulls it back.
@@ -1072,6 +1085,7 @@ export function constructionSheetSvg(character: Character): string {
     parts += marker(...at, `grip: ${escapeXml(look)}`);
   if (character.tip) parts += marker(...character.tip, 'tip');
   if (character.mark) parts += marker(...character.mark, 'mark');
+  if (character.saddle) parts += marker(...character.saddle, 'saddle');
   // A bow's string, from tip to tip, and where the arrow sits on it.
   if (character.bowstring) {
     const [[ax, ay], [bx, by]] = character.bowstring;

@@ -171,6 +171,30 @@ describe.skipIf(!python)('python kit', () => {
     ]);
   });
 
+  it('walks rounds of a circle, clockwise across the front, and gets a rider astride', () => {
+    const out = run([
+      '-c',
+      "import json; from talekit.shots import *; print(json.dumps([rounds(1, 'g', pt(640, 690), pt(640, 580), 200, count=2, duration=8, points=4), mount(2, 'k', 'mor'), astride('k', 'mor')]))",
+    ]);
+    const [walks, up, opening] = JSON.parse(out);
+    expect(walks).toEqual(
+      [0, 1].map((i) => ({
+        t: 1 + 8 * i,
+        actor: 'g',
+        do: 'walk',
+        to: { x: 640, y: 690 },
+        via: [
+          { x: 440, y: 635 },
+          { x: 640, y: 580 },
+          { x: 840, y: 635 },
+        ],
+        duration: 8,
+      }))
+    );
+    expect(up).toEqual({ t: 2, actor: 'k', do: 'sit', on: 'mor' });
+    expect(opening).toEqual({ t: 0, actor: 'k', do: 'sit', on: 'mor', duration: 0.05 });
+  });
+
   // Two speakers say the same words; one has changed voice since a take was made of it.
   it('paces each line by the take the engine plays for it, else by the estimate', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'talekit-pace-'));

@@ -15,6 +15,7 @@ import {
   pickVariant,
   quadrupedTurn,
   resolveFace,
+  sitAstride,
   SOIL_TIME,
   wrap180,
   type Pose,
@@ -41,7 +42,8 @@ export function poseFor(actor: ActorState, t: number): Pose {
   // floor. An animal stands on the seat itself, having hopped up, and so does a person who
   // stood on it (jumped up onto a branch): they sit down from there and get up there.
   const climbs = seat > 0 && rig.name === 'humanoid' && !actor.perched;
-  if (sat || climbs) applyVerb(rig, pose, 'sit', actor.sit, seat);
+  if (actor.astride && actor.sit > 0) sitAstride(rig, pose, actor.sit, actor.astride.lean);
+  else if (sat || climbs) applyVerb(rig, pose, 'sit', actor.sit, seat);
   if (sat && actor.perched) pose.dy -= seat * (1 - easeInOut(actor.sit));
   if (actor.lie > 0) applyVerb(rig, pose, 'lie', actor.lie, seat);
   // Carrying: the arm that holds hangs a little forward and swings less, under the weight.
@@ -62,6 +64,9 @@ export function poseFor(actor: ActorState, t: number): Pose {
   if (actor.tug) tugged(rig, pose, actor, actor.tug);
   for (const v of actor.verbs)
     applyVerb(rig, pose, v.verb, v.u, 0, v.to, v.span, v.loose, v.handOver, v.reach, v);
+  // Hopping up onto a mount or springing off it: the legs straddle it as far as it is sat.
+  if (actor.astride && actor.sit > 0 && actor.verbs.some((v) => v.verb === 'jump'))
+    sitAstride(rig, pose, actor.sit, 0, true);
   // A sail in the hand leaning in the wind (an umbrella, a flag) pulls the arm after it.
   if (actor.blown && rig.name === 'humanoid' && loco !== 'climb')
     giveToSail(rig, pose, actor.blown);
@@ -1116,7 +1121,9 @@ export function shadowSvg(
 /** An actor's ground shadow: none while it flies, is carried, or is hidden. */
 export function renderShadow(actor: ActorState, pose: Pose): string {
   if (!actor.visible || actor.opacity <= 0 || !castsShadow(actor.character)) return '';
-  if (actor.heldBy || actor.locomotion === 'fly' || actor.locomotion === 'climb') return '';
+  // A rider astride is over its mount's shadow, not on a floor of its own.
+  if (actor.heldBy || actor.astride || actor.locomotion === 'fly' || actor.locomotion === 'climb')
+    return '';
   return shadowSvg(
     actor.character,
     pose,
@@ -1196,6 +1203,36 @@ export function partToScene(
 ): { x: number; y: number } {
   const rig = rigOf(actor.character);
   return boxToScene(actor, pose, toRoot(rig, pose, rig.required, point));
+}
+
+const SADDLES = new WeakMap<Character, [number, number]>();
+
+/**
+ * Where a rider sits astride this character, on its main part (sceneToPart's coordinates):
+ * its `saddle`, else the top of its back drawn over the middle of the box (a quadruped's
+ * behind the shoulders), a few units in so the seat sits on it rather than on the line. A
+ * back is wide where it is crossed: a neck, a crest or a raised head above it is passed over.
+ */
+export function saddleOf(character: Character): [number, number] {
+  if (character.saddle) return character.saddle;
+  let got = SADDLES.get(character);
+  if (!got) {
+    const rig = rigOf(character);
+    const x = rig.name === 'quadruped' ? 128 : rig.width / 2;
+    const drawn = character.parts[rig.required];
+    const svg = typeof drawn === 'string' ? drawn : drawn ? (Object.values(drawn)[0] ?? '') : '';
+    // Each line's run across the middle; the back is the first nearly as wide as the widest.
+    const runs: { at: number; w: number }[] = [];
+    for (let at = 0; at < rig.height; at += 2) {
+      const span = spanAt(svg, at, x);
+      if (span && span[0] <= x && x <= span[1]) runs.push({ at, w: span[1] - span[0] });
+    }
+    const widest = Math.max(0, ...runs.map((r) => r.w));
+    const back = runs.find((r) => r.w >= (2 / 3) * widest);
+    const y = back ? back.at + 4 : rig.height * 0.45;
+    SADDLES.set(character, (got = [x, y]));
+  }
+  return got;
 }
 
 /** The share of a held sail's lean the holding arm turns by, about the shoulder. */

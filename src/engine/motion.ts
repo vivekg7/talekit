@@ -561,6 +561,34 @@ const seatDepth = (rig: Rig, seat: number): number =>
   Math.max(SEAT_DEPTH, (rig.hem ?? 0) - rig.parts.legR.pivot[1] - seat);
 
 /**
+ * Astride a mount: the thighs forward and down over its flanks, the shins hanging a little
+ * back, the hands forward on its neck; leaning into its stride up to `lean` degrees.
+ */
+const ASTRIDE = { thigh: -44, knee: 56, arm: -30, elbow: -32, lean: 16 };
+
+/**
+ * A person sat astride, `u` of the way down (0 standing on the saddle, 1 sat on it), the hips
+ * coming down onto the anchor; `lean` (0..1) leans it forward from the hips. `legsOnly` puts
+ * back only the legs and the drop, over a verb that set them (the hop up).
+ */
+export function sitAstride(rig: Rig, pose: Pose, u: number, lean: number, legsOnly = false): void {
+  if (rig.name !== 'humanoid') return;
+  const k = easeInOut(u);
+  for (const leg of ['legL', 'legR']) {
+    pose.rot[leg] = lerp(pose.rot[leg] ?? 0, ASTRIDE.thigh, k);
+    pose.bend[leg] = lerp(pose.bend[leg] ?? 0, ASTRIDE.knee, k);
+  }
+  if (legsOnly) return;
+  pose.dy += (rig.height - rig.parts.legR.pivot[1] - SEAT_DEPTH) * k;
+  for (const arm of ['armL', 'armR']) {
+    pose.rot[arm] = lerp(pose.rot[arm] ?? 0, ASTRIDE.arm, k);
+    pose.bend[arm] = lerp(pose.bend[arm] ?? 0, ASTRIDE.elbow, k);
+  }
+  pose.rot.torso = 0;
+  if (lean > 0) fromSeat(rig, pose, ASTRIDE.lean * lean * k);
+}
+
+/**
  * A leg folding to sit, its foot on a floor `h` below the hip: the thigh up to `raise`
  * degrees above level (never below `lowest`), the shin reaching the floor or hanging
  * straight. Returns the thigh's turn and the knee's bend, in degrees.

@@ -253,3 +253,174 @@ describe('standing on someone', () => {
     expect(msgs).toContain("on: 'mouse' cannot stand on itself");
   });
 });
+
+describe('astride a mount', () => {
+  const at = (p: Project, id: string, t: number) =>
+    resolveFrame(p, p.shots[0], t).actors.find((a) => a.id === id)!;
+  const ride = (actions: unknown[], boy: object = { at: { x: 450, y: 660 } }, saddle?: number[]) =>
+    project(
+      [
+        {
+          id: 's',
+          scene: 'park',
+          duration: 12,
+          cast: { lion: { at: { x: 600, y: 650 } }, boy: boy },
+          actions,
+        },
+      ],
+      {
+        lion: CharacterSchema.parse({ ...LIBRARY.characters.lion, height: 200, saddle }),
+        boy: CharacterSchema.parse(LIBRARY.characters.boy),
+      }
+    );
+  const mount = { t: 0.5, actor: 'boy', do: 'sit', on: 'lion' };
+
+  it('hops up onto the saddle and sits there, drawn in front of the mount', () => {
+    const p = ride([mount], undefined, [120, 100]);
+    const lion = at(p, 'lion', 2);
+    const boy = at(p, 'boy', 2);
+    expect(boy.on).toBe('lion');
+    expect(boy.sit).toBe(1);
+    expect(boy.astride).toEqual({ lean: 0 });
+    // The seat on the saddle point, 20 box units behind the middle of the 260-wide box.
+    const s = 200 / 200;
+    expect(boy.x).toBeCloseTo(lion.x + (120 - 130) * s, 0);
+    expect(boy.y).toBeCloseTo(lion.y - (200 - 100) * s, 0);
+    expect(resolveFrame(p, p.shots[0], 2).actors.map((a) => a.id)).toEqual(['lion', 'boy']);
+    // Halfway up the hop it is in the air between, not yet sat.
+    const mid = at(p, 'boy', 0.8);
+    expect(mid.sit).toBe(0);
+    expect(mid.x).toBeGreaterThan(450);
+  });
+
+  it('rides through a run, a turn and a flight, facing as the mount faces', () => {
+    const p = ride([
+      mount,
+      { t: 2, actor: 'lion', do: 'run', to: { x: 1000, y: 650 }, duration: 2 },
+      { t: 4.5, actor: 'lion', set: { facing: 'left' } },
+      { t: 6, actor: 'lion', do: 'fly', to: { x: 700, y: 300 }, duration: 2 },
+    ]);
+    const run = at(p, 'boy', 3);
+    expect(run.x - at(p, 'boy', 2).x).toBeCloseTo(at(p, 'lion', 3).x - 600, 0);
+    expect(run.astride!.lean).toBeGreaterThan(0.9);
+    expect(at(p, 'boy', 6).facing).toBe('left');
+    const lion = at(p, 'lion', 7);
+    const boy = at(p, 'boy', 7);
+    expect(boy.y).toBeLessThan(lion.y);
+    expect(lion.y).toBeLessThan(600);
+    // Still on its back once it has landed up there (give or take its breathing).
+    const high = at(p, 'boy', 9).y - at(p, 'lion', 9).y;
+    expect(Math.abs(high - (at(p, 'boy', 2).y - 650))).toBeLessThan(8);
+  });
+
+  it('opens a shot already astride, and springs off to the ground', () => {
+    const p = ride(
+      [
+        { t: 0, actor: 'boy', do: 'sit', on: 'lion', duration: 0.05 },
+        { t: 2, actor: 'boy', do: 'jump', to: { x: 400, y: 670 } },
+      ],
+      { at: { x: 600, y: 520 }, on: 'lion' }
+    );
+    expect(at(p, 'boy', 0).sit).toBeCloseTo(1, 6);
+    expect(at(p, 'boy', 0).astride).toBeDefined();
+    // Off from the saddle at once, turned toward where it lands.
+    const going = at(p, 'boy', 2.4);
+    expect(going.facing).toBe('left');
+    expect(going.sit).toBe(0);
+    const down = at(p, 'boy', 3.5);
+    expect(down.on).toBeUndefined();
+    expect(down.astride).toBeUndefined();
+    expect([down.x, down.y]).toEqual([400, 670]);
+  });
+
+  it('draws a spread near wing over the rider, a folded one under him', () => {
+    const bird = CharacterSchema.parse({
+      id: 'bird',
+      name: 'bird',
+      rig: 'simple',
+      height: 220,
+      flaps: ['wingNear'],
+      hangs: { wingNear: { from: 'body', at: [100, 110], front: true } },
+      parts: {
+        body: "<ellipse cx='100' cy='130' rx='70' ry='40' fill='#ccc'/>",
+        wingNear: {
+          spread: "<path d='M100 110 L40 40 L60 110 Z' fill='#f00'/>",
+          folded: "<path d='M100 110 L40 130 L60 110 Z' fill='#f00'/>",
+        },
+      },
+    });
+    const p = project(
+      [
+        {
+          id: 's',
+          scene: 'park',
+          duration: 6,
+          cast: { bird: { at: { x: 600, y: 650 } }, boy: { at: { x: 600, y: 560 }, on: 'bird' } },
+          actions: [
+            { t: 0, actor: 'boy', do: 'sit', on: 'bird', duration: 0.05 },
+            { t: 1, actor: 'bird', do: 'fly', to: { x: 800, y: 300 }, duration: 3 },
+          ],
+        },
+      ],
+      { bird, boy: CharacterSchema.parse(LIBRARY.characters.boy) }
+    );
+    const svg = (t: number) => composeFrame(p, p.shots[0], t);
+    const red = (s: string) => s.indexOf('#f00');
+    // The shirt's last stroke is the rider's own pass (shadows draw it earlier too).
+    const torso = (s: string) => s.lastIndexOf(LIBRARY.characters.boy.colors!.shirt as string);
+    // Folded at rest, the wing goes under the rider; spread in the air, over him.
+    expect(red(svg(0.5))).toBeLessThan(torso(svg(0.5)));
+    expect(red(svg(2))).toBeGreaterThan(torso(svg(2)));
+  });
+
+  it('takes `on` on a sit without a `to`', () => {
+    const parse = (a: object) =>
+      ShotSchema.parse({ id: 's', scene: 'park', duration: 1, actions: [{ t: 0, ...a }] });
+    expect(() => parse({ actor: 'boy', do: 'sit', on: 'lion' })).not.toThrow();
+    expect(() => parse({ actor: 'boy', do: 'sit', to: 'bench-seat', on: 'lion' })).toThrow(
+      /on needs/
+    );
+  });
+});
+
+describe('a walk round turns', () => {
+  it('is smaller round the back of a circle on a scene with a perspective', () => {
+    const scene = SceneSchema.parse({
+      ...LIBRARY.scenes.park,
+      perspective: [
+        [500, 0.8],
+        [700, 1],
+      ],
+    });
+    const p = project([
+      {
+        id: 's',
+        scene: 'park',
+        duration: 10,
+        cast: { kid: { at: { x: 640, y: 700 } } },
+        actions: [
+          {
+            t: 0,
+            actor: 'kid',
+            do: 'walk',
+            to: { x: 640, y: 700 },
+            via: [
+              { x: 440, y: 650 },
+              { x: 640, y: 560 },
+              { x: 840, y: 650 },
+            ],
+            duration: 8,
+          },
+        ],
+      },
+    ]);
+    p.scenes.park = scene;
+    p.characters.kid = CharacterSchema.parse(LIBRARY.characters.kid);
+    const kid = (t: number) => resolveFrame(p, p.shots[0], t).actors[0];
+    const back = [2, 3, 4, 5, 6].map(kid).reduce((a, b) => (a.y < b.y ? a : b));
+    expect(back.y).toBeLessThan(580);
+    expect(back.scale).toBeCloseTo(0.8 + (0.2 * (back.y - 500)) / 200, 2);
+    expect(kid(0).scale).toBeCloseTo(1, 2);
+    expect(kid(9).scale).toBeCloseTo(1, 2);
+  });
+});

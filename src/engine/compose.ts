@@ -36,7 +36,7 @@ import { cullOffFrame, IDENTITY, type Affine } from './cull.js';
 import { escapeXml, liftGroups, n, scopeIds } from './svg.js';
 import { defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
 import { floorY, resolveFrame, turnBy, type FrameState } from './timeline.js';
-import type { Project, Scene, Shot, View, Weather } from './types.js';
+import type { Character, Project, Scene, Shot, View, Weather } from './types.js';
 import {
   effectsSvg,
   fireLights,
@@ -315,6 +315,18 @@ function lit(svg: string, id: string, { slopes, offsets }: Tone): string {
   );
 }
 
+/**
+ * A mount's near wing, spread: drawn over whoever sits astride it. Folded, it lies along the
+ * flank under the rider's leg.
+ */
+function nearWing(character: Character, pose: Pose, part: string): boolean {
+  return (
+    !!character.flaps?.includes(part) &&
+    !!character.hangs?.[part]?.front &&
+    pose.face[part] !== 'folded'
+  );
+}
+
 /** Whoever an actor's depth comes from: itself, or whoever carries it or it stands on. */
 function rootOf(byId: Map<string, ActorState>, a: ActorState): ActorState {
   for (let i = 0; i < 8; i++) {
@@ -409,7 +421,8 @@ function castShadows(
   const byId = new Map(posed.map((p) => [p.actor.id, p.actor]));
   let out = '';
   for (const [i, { actor, pose }] of posed.entries()) {
-    const gy = shadowFloor(actor, actor.heldBy ? byId.get(actor.heldBy) : undefined);
+    const under = actor.heldBy ?? (actor.astride ? actor.on : undefined);
+    const gy = shadowFloor(actor, under ? byId.get(under) : undefined);
     if (gy === undefined) continue;
     const height = actor.character.height * actor.scale;
     lights.forEach((light, j) => {
@@ -599,6 +612,17 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     const archer = actor.nockedOn ?? (actor.behind && actor.bowstring ? actor.heldBy : undefined);
     if (archer) overArcher.set(archer, [...(overArcher.get(archer) ?? []), i]);
   }
+  // A rider astride: its far leg goes behind its mount, and the mount's near wing, spread,
+  // over the rider (and what the rider holds), drawn once the last of them is.
+  const riders = new Map<string, number[]>();
+  for (const [i, { actor }] of posed.entries())
+    if (actor.astride && actor.on) riders.set(actor.on, [...(riders.get(actor.on) ?? []), i]);
+  let overMount: { after: number; svg: string } | undefined;
+  const keep = (actor: ActorState, pose: Pose): ((part: string) => boolean) | undefined => {
+    if (actor.astride) return (part) => part !== 'legL';
+    if (!riders.has(actor.id)) return undefined;
+    return (part) => !nearWing(actor.character, pose, part);
+  };
   const bubbles: string[] = [];
   // The near side of a splash or ring on a waterline, over the water's foreground band.
   let onWater = '';
@@ -619,11 +643,38 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     const impacts = actor.visible ? impactsAt(project, frame.shot, actor.id, frame.t) : [];
     const wake = actor.visible ? wakeAt(project, frame.shot, actor.id, frame.t) : undefined;
     world += renderImpacts(impacts, 'back', scene.surface) + renderWake(wake, 'back');
+    const kept = keep(actor, pose);
+    const only = (pick: (part: string) => boolean) => (part: string) =>
+      pick(part) && (!kept || kept(part));
+    const mounted = riders.get(actor.id);
+    if (mounted) {
+      for (const j of mounted) {
+        const r = posed[j];
+        const rl = lightOf(r.actor, w, fires, sun, air, depth);
+        world += lit(
+          renderActor(r.actor, frame.t, r.pose, rl.light, (part) => part === 'legL'),
+          `tk-lit-${j}-far`,
+          rl.tone
+        );
+      }
+      const wing = renderActor(actor, frame.t, pose, light, (part) =>
+        nearWing(actor.character, pose, part)
+      );
+      let after = i;
+      for (const [j, o] of posed.entries()) if (rootOf(byId, o.actor) === actor) after = j;
+      if (wing) overMount = { after, svg: lit(wing, `tk-lit-${i}-wing`, tone) };
+    }
     if (up > 0 || passing > 0) {
       const rig = rigOf(actor.character);
       const near = (part: string) => onNearArm(rig, part);
       world += lit(
-        renderActor(actor, frame.t, pose, light, (part) => !near(part)) +
+        renderActor(
+          actor,
+          frame.t,
+          pose,
+          light,
+          only((part) => !near(part))
+        ) +
           renderArchery(actor) +
           renderSoil(actor),
         `tk-lit-${i}`,
@@ -643,7 +694,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
         } else over += renderArchery(o.actor);
       }
       if (up > 0) world += up < 1 ? `<g opacity='${n(up)}'>${over}</g>` : over;
-      world += lit(renderActor(actor, frame.t, pose, light, near), `tk-lit-${i}-near`, tone);
+      world += lit(renderActor(actor, frame.t, pose, light, only(near)), `tk-lit-${i}-near`, tone);
       if (bow && passing > 0) {
         const bl = lightOf(bow.actor, w, fires, sun, air, depth);
         world += `<g opacity='${n(passing)}'>${lit(
@@ -654,10 +705,14 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
       }
     } else
       world += lit(
-        renderActor(actor, frame.t, pose, light) + renderArchery(actor) + renderSoil(actor),
+        renderActor(actor, frame.t, pose, light, kept) + renderArchery(actor) + renderSoil(actor),
         `tk-lit-${i}`,
         tone
       );
+    if (overMount && overMount.after === i) {
+      world += overMount.svg;
+      overMount = undefined;
+    }
     world += renderImpacts(
       impacts.filter((b) => b.water === undefined),
       'surface'

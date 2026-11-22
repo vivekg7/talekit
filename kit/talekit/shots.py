@@ -34,6 +34,7 @@ so anything the helpers do not cover is written as a dict next to them."""
 
 import glob
 import json
+import math
 import os
 import re
 
@@ -42,6 +43,7 @@ from .characters import option, project_dir
 __all__ = [
     "Film",
     "after",
+    "astride",
     "at",
     "attach",
     "cam",
@@ -49,8 +51,10 @@ __all__ = [
     "caught",
     "do",
     "feel",
+    "give",
     "keep",
     "let_go",
+    "mount",
     "option",
     "pickup",
     "project_dir",
@@ -58,6 +62,7 @@ __all__ = [
     "pull_free",
     "putdown",
     "release",
+    "rounds",
     "row",
     "say",
     "seated",
@@ -501,3 +506,39 @@ def seated(actor, seat, t=0):
 def keep(actors, **parts):
     """Carry a variant over from an earlier shot: keep(['vase-1'], body='broken') at t=0."""
     return [variant(0, a, **parts) for a in actors]
+
+
+def mount(t, rider, mount, duration=None):
+    """The rider hops up astride `mount` (a prince onto his peacock or horse) from beside it,
+    landing sat on its `saddle`, the near leg down its flank and the far one behind it. It
+    then rides along through the mount's walks, runs, flights and turns, facing as it faces,
+    until a move without `on` takes it off: do(t, rider, 'jump', to=...) springs down."""
+    return do(t, rider, "sit", duration, on=mount)
+
+
+def astride(rider, mount, t=0):
+    """Start a shot with the rider already sat astride `mount`: cast the rider
+    at(<the mount's spot>, on=mount) and put this in the actions."""
+    return do(t, rider, "sit", 0.05, on=mount)
+
+
+def rounds(t, actor, front, back, half_width, count=1, duration=7, clockwise=True, points=16):
+    """Walk round and round something (a parikrama round seated parents, a dance round a
+    fire): `count` walks, each a full round of `duration` seconds from `front` back to it,
+    passing `back` behind. `front` and `back` are spots (anchors from F.anchors(), or pt()):
+    the nearest and furthest points of the circle, `back` with the smaller y, so the walker
+    passes in front of what it goes round and behind it, smaller there in a scene with a
+    perspective; `half_width` is how far out the sides go. Each round's walk starts at
+    t + i * duration (cue a bell at each round's end). clockwise (pradakshina, the right
+    side toward the middle) goes right to left across the front; False the other way. Keep
+    the circle on the walk areas and clear of solids (put the sides past the rock's ends).
+    A drawn arm pose (a `hands` variant, joined hands) is held while walking."""
+    cx, cy = (front["x"] + back["x"]) / 2, (front["y"] + back["y"]) / 2
+    ry = (front["y"] - back["y"]) / 2
+    side = -1 if clockwise else 1
+    via = [
+        pt(cx + side * half_width * math.sin(2 * math.pi * k / points), cy + ry * math.cos(2 * math.pi * k / points))
+        for k in range(1, points)
+    ]
+    start = pt(front["x"], front["y"])
+    return [do(t + i * duration, actor, "walk", duration, to=start, via=via) for i in range(count)]

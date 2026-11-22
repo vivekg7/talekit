@@ -120,7 +120,8 @@ tokens). Open a function body only when its docstring is not enough.
   `say`, `cap` (English after the text, omitted in a reel), `do`, `at`, `cam`
   …; stock pieces `seated`, `attach`, `pickup`, `putdown`, `release`,
   `smash` (held prop falls, breaks, sounds), `keep` (variant carried into
-  the next shot).
+  the next shot), `mount`/`astride` (a rider onto its mount, or opening
+  on it), `rounds` (full rounds of a circle round something).
 - **`talekit.scenes`**, **`talekit.svg`**: painting helpers (`blob`,
   `canopy`, `tufts`, `ribbon`, `taper`, `gem`), area helpers (see
   [Where things can stand](#where-things-can-stand-walk-water-climb-solids)),
@@ -570,7 +571,22 @@ and round solids (open side), facing each leg, crossing water only on a
 walk area (bridge), taking the longer way's time unless given `duration`.
 Stage one walk start to end, not legs. To force a path (a maze's
 mid-lanes), give corners in `via` (anchors or points, in order): one walk
-turns through each without stopping. A walk to a spot on a solid goes
+turns through each without stopping. On a scene with a `perspective` the
+walker's size follows the depth of each leg (smaller round the back).
+
+**Walking round something** (a parikrama round seated parents, a dance
+round a fire): one walk per round from the front point back to it, `via`
+a dozen or more points round an ellipse, so it passes in front (larger y,
+drawn over them) and behind (smaller y: behind someone sat on a seat with
+`floor`, and behind a `depth` solid), showing its back up the sides and
+its face down them. The kit's `rounds(t, actor, front, back, half_width,
+count, duration)` writes them, clockwise (pradakshina: right to left
+across the front) by default; cue a bell at each round's end. Keep the
+ellipse on the walk area and its sides clear of the solid it goes round.
+Behind people sat close together the walker's head shows between theirs:
+a camera at their faces is for the front pass. A drawn arm pose (`hands`:
+joined hands) is held while walking; an arm variant without a `hands`
+point swings and tears. A walk to a spot on a solid goes
 straight in at the end; a gap between two solids is a way through. With no
 walk areas only solids are avoided. Standing inside a footprint (cast,
 `set`, `move`) is `support.solid`; sitting or lying on it is fine.
@@ -948,7 +964,8 @@ Default durations in brackets.
 - `tremble` (1.2 s): frightened shiver.
 - `sit` / `stand` (0.4 s), `lie` (1.3 s): persistent; `sit` on `to` (a
   seat anchor), knees bent; `lie` sits then lies back (four legs: on the
-  belly).
+  belly). `sit` with `on` and no `to` (0.8 s): up astride a mount
+  ([Riding astride](#riding-astride-sit-with-on)).
 - `bounce`, `spin` (1 s / 0.8 s): two squashy hops / full turn (simple rig).
 - `appear`, `disappear` (0.4 s): pop in and settle / swell and shrink.
 - `pickup`, `putdown` (1.2 s), `give` (1.4 s): on a prop, with `attach`
@@ -1228,6 +1245,43 @@ it too; the check warns). In the cast:
 `"chintu": { "at": { "x": 250, "y": 905 }, "on": "lion" }`. The rider keeps
 its spot as the mount gets up, walks or turns (keeping its own facing).
 Never paint a character into a scene instead.
+
+### Riding astride (`sit` with `on`)
+
+A person riding a horse, a prince on his peacock: a `sit` with `on` and no
+`to`. From beside the mount the rider hops up (0.8 s, `duration` to change
+it) and lands sat on its **`saddle`**, the near leg down the flank, the far
+one drawn behind the mount, hands forward on its neck.
+
+```json
+{ "t": 1.0, "actor": "kartikeya", "do": "sit", "on": "mor" },
+{ "t": 2.5, "actor": "mor", "do": "run", "to": "udaan" },
+{ "t": 4.0, "actor": "mor", "do": "fly", "to": "aakash-1" },
+{ "t": 9.0, "actor": "mor", "do": "fly", "to": "udaan" },
+{ "t": 12.0, "actor": "kartikeya", "do": "jump", "to": { "x": 1020, "y": 690 } }
+```
+
+- It rides through the mount's walks, runs, flights (take-off, wobble,
+  landing) and turns, facing as the mount faces (a `set.facing` on the
+  rider does nothing meanwhile) and leaning forward into a run or a flight.
+  Its own verbs still play (`wave`, `point`, a line, a face).
+- A move without `on` takes it off: a `jump` with `to` springs straight down
+  from the saddle (no standing up first).
+- Opening a shot already astride: cast it `on` the mount (`at` the mount's
+  spot) and give a `sit` with `on` at `t: 0`, `duration: 0.05`
+  (kit `astride()`). The same across a `cut: 'next'`.
+- **`saddle`** on the mount, `[x, y]` in its box: where the seat of the
+  rider's trousers goes, on top of the back or saddle-cloth, behind the
+  neck (a bird's between its wings). Without one, the engine takes the top
+  of the back over the box's middle (a quadruped's at x 128): give it.
+  Leave room above for the rider: a 210 px rider's seat to crown is about
+  135 px, its legs about 60 px down the flank.
+- A mount's near wing (in `flaps`, hung `front: true`) is drawn over the
+  rider while spread (in the air) and under the rider's leg while
+  `folded`. Hinge the wing ahead of the saddle so the beating wing does not
+  cover the rider's face.
+- A long skirt rides side-saddle badly (its postures are for seats): give
+  such a rider trousers or a dhoti.
 
 ### Caught (`catch`)
 

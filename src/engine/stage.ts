@@ -392,12 +392,16 @@ function idleOver(
   return true;
 }
 
-/** Idle and awake, with eyes and its hands free: someone who can turn to look. */
+/**
+ * Idle and awake, with eyes and its hands free: someone who can turn to look. A rider
+ * astride faces as its mount does, which turns for it.
+ */
 function free(a: ActorState, speaking = false): boolean {
   return (
     a.visible &&
     a.opacity > 0.01 &&
     !a.heldBy &&
+    !a.astride &&
     !!a.character.parts.eyes &&
     a.locomotion === 'idle' &&
     a.lie < 0.5 &&

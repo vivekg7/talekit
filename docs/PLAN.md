@@ -267,6 +267,18 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   so a character without one still works.
 - **Riding `on`**: the spot is kept in the coordinates of the carrier's main
   part, not its root, because a lying animal lowers its body, not its root.
+  Astride is `sit` with `on`, not a new verb or a cast flag: sitting on
+  someone is the same act as sitting on a seat, and opening a shot sat is
+  already a `sit` at t 0. The seat is a named point on the mount (`saddle`,
+  like `grip` and `tip`), so the cast draws where it is; the rider takes the
+  mount's facing because a rider who turns alone falls off. The near wing over
+  the rider and the far leg behind the mount are drawn by splitting the two
+  into passes in the composer (as an archer round his string), not by new
+  layer fields.
+- **Walking round** is a walk `via` an ellipse (kit `rounds()`), not a verb:
+  `via` already turns, faces and shows backs per leg. What it lacked was size:
+  a route's scale went evenly from start to end, the same point for a round,
+  so on a perspective scene each leg now takes the floor's depth.
 - **Perspective** (`perspective`: floor y → scale, `depth.ts`): hand-set anchor
   scales drifted apart and a raised platform at the back read as standing
   beside the front row. `world.scale` flags a spot more than a fifth off it.

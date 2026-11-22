@@ -149,7 +149,8 @@ export const CAST_DEFS =
 
 /**
  * Whether an actor throws a shadow, and the floor under it: its own for whatever stands,
- * sits or lies, its carrier's for a carried prop; nothing in flight or hidden.
+ * sits or lies, its carrier's for a carried prop or a rider astride; nothing in flight or
+ * hidden.
  */
 export function shadowFloor(actor: ActorState, carrier?: ActorState): number | undefined {
   if (
@@ -161,7 +162,7 @@ export function shadowFloor(actor: ActorState, carrier?: ActorState): number | u
     return undefined;
   // Up a ladder, or in the air, there is no floor under the hand either.
   const aloft = (c: ActorState) => c.locomotion === 'fly' || c.locomotion === 'climb';
-  if (actor.heldBy)
+  if (actor.heldBy || actor.astride)
     return carrier && castsShadow(carrier.character) && !aloft(carrier) ? carrier.y : undefined;
   if (!castsShadow(actor.character)) return undefined;
   return actor.y + actor.seat;
