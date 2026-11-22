@@ -48,6 +48,11 @@ export interface Pose {
   /** Seen from behind: the face is hidden and parts with a `back` variant use it. */
   back: boolean;
   /**
+   * The drawing a head drawn at several angles shows (`faceView`): front-on or side-on,
+   * else (undefined) the three-quarter one it stands in.
+   */
+  view?: View;
+  /**
    * Coming out of the screen, face to the viewer, 0..1: what hangs behind the head (a
    * plait) is drawn behind the body too, where it would otherwise lie across the chest.
    * Part way, it is behind the body and fading out in front of it.
@@ -123,6 +128,61 @@ export interface Pose {
 export const POSTURES = ['sit', 'floor'] as const;
 export type Posture = (typeof POSTURES)[number];
 export const isPosture = (k: string): boolean => (POSTURES as readonly string[]).includes(k);
+
+/**
+ * The angles a head can be drawn at besides the three-quarter view a character stands in:
+ * `head.front` and `head.side`, with the face drawn for each (`eyes['open.front']`).
+ */
+export const VIEWS = ['front', 'side'] as const;
+export type View = (typeof VIEWS)[number];
+const isView = (k: string): boolean =>
+  (VIEWS as readonly string[]).includes(k) || VIEWS.some((v) => k.endsWith(`.${v}`));
+
+/** Whether the head is drawn at other angles, so the face is never slid across it. */
+export function drawsViews(parts: Record<string, string | Record<string, string>>): boolean {
+  const head = parts.head;
+  return typeof head === 'object' && VIEWS.some((v) => head[v] !== undefined);
+}
+
+/**
+ * The angle a head drawn at several angles shows at this turn (`Pose.yaw`): front-on
+ * through the middle of a turn and coming toward the viewer, side-on turning away, the
+ * three-quarter drawing otherwise. A drawn head turns by changing drawings, as a hand-drawn
+ * turnaround does, since a face slid across a fixed drawing comes off its middle line.
+ */
+export function faceView(
+  parts: Record<string, string | Record<string, string>>,
+  yaw: number
+): View | undefined {
+  const head = parts.head;
+  if (typeof head !== 'object') return undefined;
+  if (yaw < 0.5 && head.front !== undefined) return 'front';
+  if (yaw > 1.5 && head.side !== undefined) return 'side';
+  return undefined;
+}
+
+/**
+ * Every part drawn at this angle switches to that drawing: the head to `front`, the eyes
+ * and mouth to the same variant at it (`happy.front`), or, not drawn so, to the first one
+ * that is (a profile drawn only open, shut and talking).
+ */
+export function inView(
+  parts: Record<string, string | Record<string, string>>,
+  face: Record<string, string>,
+  view: View
+): void {
+  for (const [name, part] of Object.entries(parts)) {
+    if (typeof part === 'string') continue;
+    if (part[view] !== undefined) {
+      face[name] = view;
+      continue;
+    }
+    const at = Object.keys(part).filter((k) => k.endsWith(`.${view}`));
+    if (!at.length) continue;
+    const want = `${face[name]}.${view}`;
+    face[name] = part[want] !== undefined ? want : at[0];
+  }
+}
 
 export type Locomotion = 'idle' | 'walk' | 'run' | 'move' | 'fly' | 'climb';
 
@@ -2158,8 +2218,9 @@ export function pickVariant(
 ): string {
   for (const w of wanted) if (variants[w] !== undefined) return w;
   if (variants.default !== undefined) return 'default';
-  // The back is only for when the character is seen from behind, a posture for that posture.
-  const first = Object.keys(variants).find((k) => k !== 'back' && !isPosture(k));
+  // The back is only for when the character is seen from behind, a posture for that
+  // posture, a view for that angle.
+  const first = Object.keys(variants).find((k) => k !== 'back' && !isPosture(k) && !isView(k));
   return first ?? part;
 }
 

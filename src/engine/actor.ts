@@ -9,7 +9,10 @@ import {
   basePose,
   chewing,
   climbTilt,
+  drawsViews,
   emptyPose,
+  faceView,
+  inView,
   laughFace,
   NOCKED_DOWN,
   pickVariant,
@@ -139,6 +142,10 @@ export function poseFor(actor: ActorState, t: number): Pose {
       laugh.span ?? 1,
       laugh.amount ?? AMOUNT.laugh!
     );
+  if (!pose.back) {
+    pose.view = faceView(actor.character.parts, pose.yaw);
+    if (pose.view) inView(actor.character.parts, pose.face, pose.view);
+  }
   // An arm drawn in a pose of its own is held as drawn, unless a verb takes its hand.
   const busy = new Set<string>(loco === 'climb' ? ['armL', 'armR'] : []);
   for (const v of actor.verbs)
@@ -566,13 +573,14 @@ function transformChain(rig: Rig, pose: Pose, name: string): string {
  * The turn (`Rig.turn`) of one part as a transform in its own frame: the face narrowed
  * about the centre line and slid toward the way the character faces, the body narrowed.
  */
-function turnPart(rig: Rig, pose: Pose, name: string): string {
+function turnPart(rig: Rig, pose: Pose, name: string, drawn: boolean): string {
   const turn = rig.turn;
   if (!turn) return '';
   const narrow = (k: number, dx = 0) =>
     k === 1 && !dx ? '' : `translate(${n(turn.centre * (1 - k) + dx)} 0) scale(${n(k)} 1)`;
   if (turn.body.includes(name)) return narrow(bodyWidth(rig, pose));
-  if (!turn.parts.includes(name)) return '';
+  // A face drawn at each angle is already where that drawing has it.
+  if (!turn.parts.includes(name) || drawn) return '';
   return narrow(1 - (1 - turn.narrow) * pose.yaw, turn.shift * pose.yaw);
 }
 
@@ -759,6 +767,7 @@ export function characterBody(
   only?: (part: string) => boolean
 ): string {
   const rig = rigOf(character);
+  const drawnViews = drawsViews(character.parts);
   // What each part is fused into, this pose: a loose part (`Pose.loose`) is drawn whole.
   const fuse = (name: string) => (pose.loose?.includes(name) ? undefined : rig.fuse[name]);
   // Part way round to the viewer, a plait is drawn behind the body and, fading, where it was.
@@ -826,7 +835,9 @@ export function characterBody(
       : pose;
     const tf = draped
       ? ''
-      : [transformChain(rig, as, name), turnPart(rig, as, name)].filter(Boolean).join(' ');
+      : [transformChain(rig, as, name), turnPart(rig, as, name, drawnViews)]
+          .filter(Boolean)
+          .join(' ');
     // A part fused into its parent (a quadruped's head into its body) shades with it.
     const into = fuse(name);
     const parent = into && character.parts[into];

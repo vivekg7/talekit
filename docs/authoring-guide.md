@@ -180,6 +180,16 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   three-quarters (hair, ear or bow on the far/left side only; collar or
   buckle a little right of centre); the torso front-on (narrowed to 0.88,
   turned nearly side-on when walking).
+- **Or draw the head at each angle.** A head drawn three-quarters with its
+  face in it (art traced from a model sheet, where a parting or a nose ring
+  must stay on the face's middle line) can add `head.front` and
+  `head.side`, with the face drawn for each: `eyes`/`mouth` variants named
+  `<variant>.front` and `<variant>.side` (`open.front`, `happy.side`) next
+  to the three-quarter ones (`open`, `happy`). Then the engine slides
+  nothing: the face is drawn where each drawing has it, and a turn changes
+  drawings, as a hand-drawn turnaround does (front-on through the middle of
+  a turn and walking toward the viewer, side-on turning away). An emotion
+  not drawn at an angle shows that angle's first variant.
 - **Give `head` and `torso` a `back`** (`{ "default": "…", "back": "…" }`:
   back of the head with hair, both ears or pigtails; torso without collar
   or buttons). Walking into the screen (more up than across) face parts
