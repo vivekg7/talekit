@@ -45,6 +45,22 @@ describe('skirt', () => {
     expect(d.hemBack[0]).toBeLessThan(60 - 20);
   });
 
+  it('keeps a curved hem in one piece: its lowest pleat is not torn between the legs', () => {
+    const pose = still();
+    pose.rot.legR = -25;
+    pose.rot.legL = 25;
+    // The hem dips in the middle, so the last rows hold only this pleat.
+    const pleat = "<path d='M 90 380 L 110 380 L 110 392 L 90 392 Z' fill='#c80'/>";
+    const v = drapeSkirt(sari + pleat, rig, pose)
+      .match(/-?\d+(\.\d+)?/g)!
+      .map(Number)
+      .slice(9); // past the sari: its 8 coordinates and the 80 of its fill
+    // It stretches with the cloth above it, its bottom no more than its top.
+    const top = v[2] - v[0];
+    const bottom = v[4] - v[6];
+    expect(Math.abs(bottom - top)).toBeLessThan(4);
+  });
+
   it('hangs from a bent knee instead of wrapping the shin', () => {
     const pose = still();
     for (const leg of ['legL', 'legR']) {

@@ -92,6 +92,15 @@ function rowsOf(svg: string, pts: Pt[]): Rows {
   // A row no point falls in takes its neighbour's span.
   for (let i = 1; i < count; i++)
     if (!Number.isFinite(lo[i])) [lo[i], hi[i]] = [lo[i - 1], hi[i - 1]];
+  // Below its widest row the cloth keeps that width. A hem curves, so its last rows hold only
+  // the lowest pleat: measured across itself, that pleat's back corner went with the leg
+  // behind and its front with the leg ahead, and a stride tore it into a long dark wedge
+  // trailing under the hem.
+  const widest = hi.reduce((best, h, i) => (h - lo[i] > hi[best] - lo[best] ? i : best), 0);
+  for (let i = widest + 1; i < count; i++) {
+    lo[i] = Math.min(lo[i], lo[i - 1]);
+    hi[i] = Math.max(hi[i], hi[i - 1]);
+  }
   const rows = { y0, step: ROW_STEP, lo, hi };
   if (ROWS.size > 64) ROWS.clear();
   ROWS.set(svg, rows);
