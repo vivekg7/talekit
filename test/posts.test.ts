@@ -95,8 +95,9 @@ describe('instagram.txt', () => {
 
   it('holds to the caption limits', () => {
     expect(messages(instagramProblems('क'.repeat(2201)))).toMatch(/2201 characters/);
-    const tags = Array.from({ length: 31 }, (_, i) => `#t${i}`).join(' ');
-    expect(messages(instagramProblems(tags))).toMatch(/31 hashtags/);
+    const tags = (n: number) => Array.from({ length: n }, (_, i) => `#t${i}`).join(' ');
+    expect(messages(instagramProblems(tags(5)))).not.toMatch(/hashtags/);
+    expect(messages(instagramProblems(tags(6)))).toMatch(/6 hashtags/);
   });
 });
 

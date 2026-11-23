@@ -78,12 +78,12 @@ frames)` are full size. Fix with `patch_shot(path, shotId, …)`: `edit`
    line, description: 2–4 sentences teasing the turn without the ending,
    the moral, chapters (film only), hashtags, in the film's language and
    English. `out/instagram.txt` (reel): the same teaser and moral, a line
-   pointing to the full film on YouTube, a few hashtags, no `#Shorts`, no
-   chapters. Plain text: no `**` or `#` headings, one line per paragraph,
-   each hashtag once. Chapters: a "Chapters" line, then `0:00 name` lines
-   from 0:00, at least three, each ≥ 10 s. `talekit check` lints both
-   (including a line starting on a vowel sign: a Devanagari paste that lost
-   its first letter).
+   pointing to the full film on YouTube, at most 5 hashtags (the Instagram
+   app keeps no more), no `#Shorts`, no chapters. Plain text: no `**` or
+   `#` headings, one line per paragraph, each hashtag once. Chapters: a
+   "Chapters" line, then `0:00 name` lines from 0:00, at least three, each
+   ≥ 10 s. `talekit check` lints both (including a line starting on a vowel
+   sign: a Devanagari paste that lost its first letter).
 
 ### Writing it from scripts: the Python kit
 

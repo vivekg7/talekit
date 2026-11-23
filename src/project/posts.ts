@@ -21,7 +21,7 @@ const YT_TITLE = 100;
 const YT_DESCRIPTION = 5000;
 const YT_HASHTAGS = 60; // past this YouTube ignores every hashtag on the video
 const IG_CAPTION = 2200;
-const IG_HASHTAGS = 30;
+const IG_HASHTAGS = 5; // the app drops the # from a sixth tag (seen 2026-11-23)
 
 const CHAPTER = /^(?:(\d+):)?(\d{1,2}):(\d{2})\s+\S/;
 const HASHTAG = /#[\p{L}\p{M}\p{N}_]+/gu;
