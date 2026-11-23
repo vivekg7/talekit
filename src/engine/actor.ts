@@ -30,6 +30,7 @@ import { DAYLIGHT, shadePart, silhouette, type Light } from './shade.js';
 import { endBody, endOf, endPhase, endSquash } from './ends.js';
 import { applyColors, n, spanAt, topLevelPieces, verticalExtent } from './svg.js';
 import { drapeSkirt } from './skirt.js';
+import { bendArm, bendTorso } from './skin.js';
 import type { ActorState } from './timeline.js';
 import type { Character, Facing, Verb } from './types.js';
 
@@ -641,6 +642,51 @@ function bentLimb(
   return (under ? lines : '') + fills;
 }
 
+/** Whether a part is bent point by point (skin.ts): a person's torso and arms. */
+export function skins(rig: Rig, name: string): boolean {
+  if (rig.name !== 'humanoid') return false;
+  return name === 'torso' || ((name === 'armL' || name === 'armR') && name in rig.bends);
+}
+
+/**
+ * The shading of an arm bent point by point: each side of the line that halves the elbow's
+ * angle shaded as the bone there lies, the upper arm as the arm turns, the forearm turned
+ * by the bend as well, as a limb cut at the joint is (`bentLimb`).
+ */
+function skinShade(
+  id: string,
+  rig: Rig,
+  name: string,
+  [kx, ky]: [number, number],
+  bend: number,
+  frag: string,
+  shade: (frag: string, extra?: number) => string
+): string {
+  const [px, py] = rigPart(rig, name).pivot;
+  const len = Math.hypot(px - kx, py - ky) || 1;
+  const up: Pt = [(px - kx) / len, (py - ky) / len];
+  const r = (bend * Math.PI) / 180;
+  const fore: Pt = [
+    -up[0] * Math.cos(r) + up[1] * Math.sin(r),
+    -up[0] * Math.sin(r) - up[1] * Math.cos(r),
+  ];
+  const deg = (Math.atan2(up[1] - fore[1], up[0] - fore[0]) * 180) / Math.PI;
+  const far = 4000;
+  const half = (key: string, x: number) =>
+    `<clipPath id='${id}-${key}'><rect x='${x}' y='${-far}' width='${far}' height='${2 * far}' ` +
+    `transform='translate(${kx} ${ky}) rotate(${n(deg)})'/></clipPath>`;
+  const turn = (b: number, inner: string) =>
+    `<g transform='rotate(${n(b)} ${kx} ${ky})'>${inner}</g>`;
+  const upper = shade(frag);
+  const lower = shade(turn(-bend, frag), bend);
+  if (!upper && !lower) return '';
+  return (
+    `<defs>${half('u', 0)}${half('l', -far)}</defs>` +
+    `<g clip-path='url(#${id}-u)'>${upper}</g>` +
+    `<g clip-path='url(#${id}-l)'>${turn(bend, lower)}</g>`
+  );
+}
+
 /**
  * A part that bends along its length (`Rig.links`): drawn once per link, cut square at its
  * joints and turned by the links up to its own, discs and outlines as for `bentLimb`.
@@ -820,9 +866,16 @@ export function characterBody(
     if (!svg) continue;
     // A skirt is bent by the legs point by point, so it has no transform of its own.
     const draped = name === 'skirt' && rig.parts.skirt && !inPosture;
+    // A person's arms bend at the elbow and the torso along the spine point by point too
+    // (skin.ts), not cut and turned in stiff pieces.
+    const skinned = !inPosture && skins(rig, name);
     const coloured = draped
       ? drapeSkirt(applyColors(svg, character.colors), rig, pose)
-      : applyColors(svg, character.colors);
+      : skinned
+        ? name === 'torso'
+          ? bendTorso(applyColors(svg, character.colors), rig, pose)
+          : bendArm(applyColors(svg, character.colors), rig, pose, name)
+        : applyColors(svg, character.colors);
     // The face is detail on top of the head: a lighter line, or it looks stamped on.
     const under = character.outline
       ? outlineFor(coloured, line, FACE_PARTS.has(name) ? width / 2 : width)
@@ -846,11 +899,24 @@ export function characterBody(
         ? `<g transform='${unLink(rig, pose, name)}'>${silhouette(applyColors(parent, character.colors), line)}</g>`
         : '';
     const rot = turnOf(rig, as, name);
-    const shade = (frag: string, extra = 0) =>
+    const shadeAs = (frag: string, extra = 0) =>
       light && character.shade && !FACE_PARTS.has(name)
         ? shadePart(frag, rot + extra, side, light, rig, line, joined, name in rig.bends)
         : '';
-    drawn.push({ name, tf, svg: coloured, under, shade, fade, bend: as.bend[name] });
+    const elbow = skinned && as.bend[name] ? rig.bends[name] : undefined;
+    const shade = elbow
+      ? (frag: string) =>
+          skinShade(
+            `tk-skin-${character.id}-${name}`,
+            rig,
+            name,
+            elbow,
+            as.bend[name],
+            frag,
+            shadeAs
+          )
+      : shadeAs;
+    drawn.push({ name, tf, svg: coloured, under, shade, fade, bend: skinned ? 0 : as.bend[name] });
   }
   const group = (name: string, tf: string, inner: string, fade = 0) =>
     `<g class='part-${name}'${tf ? ` transform='${tf}'` : ''}${fade ? ` opacity='${n(1 - fade)}'` : ''}>${inner}</g>`;

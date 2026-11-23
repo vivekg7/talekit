@@ -79,6 +79,13 @@ describe('construction linter', () => {
       .join('\n');
     expect(messages).toMatch(/'armR' is drawn x 120–148 across its elbow \(y 226\)/);
     expect(messages).toMatch(/"bends": \{ "armR": \[134, 226\] \}/);
+    // Bent about its middle, a broad arm is fine: it bends point by point, with no cut.
+    const centred = CharacterSchema.parse({ ...placed, bends: { armR: [134, 226] } });
+    expect(
+      lintCharacter(centred)
+        .problems.map((p) => p.message)
+        .join()
+    ).not.toMatch(/elbow/);
     // Left to the engine, the elbow moves to the middle of the arm, and the disc covers it.
     expect(
       lintCharacter(blob(parts, 'humanoid'))

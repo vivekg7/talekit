@@ -2,7 +2,7 @@ import { rotate, type Pt } from './chain.js';
 import { bodyWidth, partOffset, swingOf } from './gait.js';
 import type { Pose } from './motion.js';
 import { rigPart, type Rig } from './rigs.js';
-import { n } from './svg.js';
+import { mapPoints, pointsOf, smooth, spineTurn } from './skin.js';
 
 /**
  * A skirt or sari drawn once (the humanoid's `skirt` part) and bent by both legs, the way
@@ -13,11 +13,6 @@ import { n } from './svg.js';
  * the knees and the hem stays one line. The bend at a knee is shared out over a stretch of
  * the cloth round it, so the fabric curves there instead of folding along a cut.
  */
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** Over how far round the knee (units above and below) the cloth takes up its bend. */
 const KNEE_SPREAD = 28;
@@ -65,10 +60,13 @@ const HANG = 0.35;
 
 const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-/** Where the torso carries a point (the skirt hangs from its hips; the torso has no parent). */
+/**
+ * Where the torso carries a point (the skirt hangs from its hips; the torso has no parent):
+ * as it bends along the spine (skin.ts), so the waist stays on the torso's hem.
+ */
 function byBody(rig: Rig, pose: Pose, p: Pt): Pt {
   const { pivot } = rigPart(rig, 'torso');
-  const q = rotate(p, pose.rot.torso ?? 0, pivot);
+  const q = rotate(p, spineTurn(rig, pose, p[1]), pivot);
   const [ox, oy] = partOffset(rig, pose, 'torso');
   return [q[0] + ox, q[1] + oy];
 }
@@ -105,111 +103,6 @@ function across(rows: Rows, [x, y]: Pt): number {
   const i = Math.min(rows.lo.length - 1, Math.max(0, Math.floor((y - rows.y0) / rows.step)));
   const w = rows.hi[i] - rows.lo[i];
   return w > 1 ? (x - rows.lo[i]) / w : 0.5;
-}
-
-/** The numbers of an absolute path's points, with which of them are x and which y. */
-const PATH_ARGS: Record<string, number> = { M: 2, L: 2, T: 2, C: 6, S: 4, Q: 4, A: 7, H: 1, V: 1 };
-
-/**
- * Every point an SVG fragment is drawn through, moved by `f`: each point of an absolute
- * path, the ends of lines, polygon points, and the centre of any other shape (moved whole).
- * A path written with relative commands is moved by its first point.
- */
-function mapPoints(svg: string, f: (p: Pt) => Pt): string {
-  return svg.replace(
-    /<(\w+)([^>]*?)(\/?)>/g,
-    (whole, tag: string, attrs: string, close: string) => {
-      if (tag === 'path') {
-        return `<path${attrs.replace(/\bd='([^']*)'/, (_, d: string) => `d='${mapPath(d, f)}'`)}${close}>`;
-      }
-      if (tag === 'polygon' || tag === 'polyline') {
-        return `<${tag}${attrs.replace(/\bpoints='([^']*)'/, (_, ps: string) => {
-          const v = ps
-            .trim()
-            .split(/[\s,]+/)
-            .map(Number);
-          const out: string[] = [];
-          for (let i = 0; i + 1 < v.length; i += 2)
-            out.push(
-              f([v[i], v[i + 1]])
-                .map(n)
-                .join(',')
-            );
-          return `points='${out.join(' ')}'`;
-        })}${close}>`;
-      }
-      const num = (k: string) =>
-        parseFloat(attrs.match(new RegExp(`\\b${k}='([^']*)'`))?.[1] ?? '');
-      let c: Pt | undefined;
-      if (tag === 'circle' || tag === 'ellipse') c = [num('cx'), num('cy')];
-      else if (tag === 'rect') c = [num('x') + num('width') / 2, num('y') + num('height') / 2];
-      else if (tag === 'line') c = [(num('x1') + num('x2')) / 2, (num('y1') + num('y2')) / 2];
-      if (!close || !c || !c.every(Number.isFinite)) return whole;
-      const [x, y] = f(c);
-      return `<g transform='translate(${n(x - c[0])} ${n(y - c[1])})'>${whole}</g>`;
-    }
-  );
-}
-
-function mapPath(d: string, f: (p: Pt) => Pt): string {
-  const tokens = d.match(/[a-zA-Z]|-?(?:\d*\.\d+|\d+\.?)(?:e-?\d+)?/g) ?? [];
-  if (tokens.some((t) => /[a-y]/.test(t) && t.length === 1 && t !== 'e')) {
-    // Relative: move it whole by its first point.
-    const x = parseFloat(tokens[1]);
-    const y = parseFloat(tokens[2]);
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return d;
-    const [mx, my] = f([x, y]);
-    return d.replace(
-      /^\s*[Mm]\s*-?[\d.]+(?:e-?\d+)?[\s,]*-?[\d.]+(?:e-?\d+)?/,
-      `M ${n(mx)} ${n(my)}`
-    );
-  }
-  const out: string[] = [];
-  let cmd = '';
-  let cur: Pt = [0, 0];
-  let i = 0;
-  while (i < tokens.length) {
-    const t = tokens[i];
-    if (/^[A-Za-z]$/.test(t)) {
-      cmd = t;
-      i++;
-      if (cmd === 'Z' || cmd === 'z') out.push('Z');
-      continue;
-    }
-    const k = PATH_ARGS[cmd];
-    if (!k) {
-      i++;
-      continue;
-    }
-    const a = tokens.slice(i, i + k).map(Number);
-    i += k;
-    if (cmd === 'H' || cmd === 'V') {
-      cur = cmd === 'H' ? [a[0], cur[1]] : [cur[0], a[0]];
-      out.push('L', ...f(cur).map(n));
-      continue;
-    }
-    if (cmd === 'A') {
-      cur = [a[5], a[6]];
-      out.push('A', ...a.slice(0, 5).map(n), ...f(cur).map(n));
-      continue;
-    }
-    out.push(cmd);
-    for (let j = 0; j < k; j += 2) out.push(...f([a[j], a[j + 1]]).map(n));
-    cur = [a[k - 2], a[k - 1]];
-    // A moveto's extra pairs are linetos.
-    if (cmd === 'M') cmd = 'L';
-  }
-  return out.join(' ');
-}
-
-/** All the points `mapPoints` would move, in the drawing's coordinates. */
-function pointsOf(svg: string): Pt[] {
-  const pts: Pt[] = [];
-  mapPoints(svg, (p) => {
-    pts.push(p);
-    return p;
-  });
-  return pts;
 }
 
 /**

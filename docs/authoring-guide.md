@@ -217,10 +217,18 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   `sit` shows only on a seat about as high as it is drawn on (up to half
   as high again, the feet dangling); on a lower one (a ledge, a step)
   the person sits cross-legged on it in `floor`. Not from behind.
-- **Legs bend at y=330, arms at y=226**: the lower half turns under a
-  round joint as wide as the stroke. Draw each limb as one straight stroke
-  from its pivot ([Construction](#construction)), hand or shoe at the end,
-  sock or shoe below the knee; a sleeve may cross the elbow.
+- **Legs bend at y=330, arms at y=226**: a leg's lower half turns under a
+  round joint as wide as the stroke; an arm bends point by point, the
+  forearm turning and the stretch round the elbow curving, so a sleeve,
+  bangle or traced outline across it bends with it. Draw each limb as one
+  straight stroke from its pivot ([Construction](#construction)), hand or
+  shoe at the end, sock or shoe below the knee; a sleeve may cross the
+  elbow.
+- **The torso bends along its spine**: leaning or bowing, the chest turns
+  whole (the head and arms with it), the hips by about half, and the back
+  curves between; a kurta below the hips hangs, and a `skirt` stays on the
+  torso's hem. Draw torso and arms in absolute path commands: a relative
+  path only moves whole.
 - Detail where cloth folds (behind the knee, over the shoe, a bloused
   shirt); leave thin bare limbs plain (a crease on a 16-unit stroke reads
   as a scratch).
@@ -409,11 +417,13 @@ A rig part turns about the rig's pivot wherever you drew its joint; give
 `pivots` when yours differs (a crocodile tail leaves the body at ~(90,
 157), not (44, 110)); hung parts set theirs in `hangs`. Legs drawn
 shorter or lower take `pivots` (hip, shoulder) and `bends` (knee, elbow; quadruped default y 166):
-`"bends": { "legBR": [124, 181] }`. Arms need `bends` only for an elbow
+`"bends": { "legBR": [124, 181] }`. A person's torso bends from between
+the hips: moving both `legL` and `legR` moves it too, unless `pivots`
+gives `torso`. Arms need `bends` only for an elbow
 above or below y 226: the engine bends a wide or narrow arm about its drawn
-middle with a joint as wide as the arm. A limb wider at the joint than its
-round joint, or off-centre from a joint you gave, shows the cut's corners;
-the check gives the `bends` that centres it.
+middle. A leg wider at the knee than its round joint, or off-centre from a
+joint you gave, shows the cut's corners; the check gives the `bends` that
+centres it.
 
 `chains` bends a part along its length in links (round joints, the turn
 shared out, more at the root; a spring's swing runs down like a whip). A
@@ -483,8 +493,9 @@ stroke='{skin}' stroke-width='18' stroke-linecap='round' fill='none'/>`
   elements.
 - **Sink, do not touch**: limbs overlap torso or body by ≥ 12 units, as do
   neck into head and ears into it; thin pieces sink ¾ of their width; pieces inside a part sink likewise.
-- **Bend where drawn**: more than 4 units past the round joint at a knee or
-  elbow (a wide cuff, an arm off your `bends`) splits the joint.
+- **Bend where drawn**: more than 4 units past the round joint at a knee (a
+  wide cuff) splits the joint; a person's arm, bent point by point, needs
+  only its `bends` on the middle of the drawing.
 - **Draw order is depth**: in a part, far side, body, near side.
 - **Inner SVG only** (`<path>`, `<circle>`, `<rect>`, `<g>`…): no `<svg>`,
   `<image>` or external refs; prefix any `id` with the character's id.
@@ -991,8 +1002,8 @@ Default durations in brackets.
 - `dig` (2.5 s, 2 strokes): bent over, swings its tool into the floor in
   front, clods flying.
 - `hold` (2 s): near hand (or tool `tip`) on `to` and kept there.
-- `bow` (1.6 s): from the waist, back and legs straight, held, up again;
-  the arms hang and a kurta's skirt hangs from the waist. `amount` 0.25 a
+- `bow` (1.6 s): from the waist, legs straight, the back curving over,
+  held, up again; the arms hang and a kurta's skirt hangs from the hips. `amount` 0.25 a
   small courtly bow, 0.5 (default), 1 deep (the back level).
 - `duck` (0.9 s): down fast on bent knees, back hunched, head tucked,
   forearms up over it, held, up slower (under a swinging stick). `amount`

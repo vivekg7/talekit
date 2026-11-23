@@ -290,6 +290,10 @@ function jointed(rig: Rig, character: RigSource): Rig {
   const chains = { ...rig.chains, ...character.chains };
   const parts = { ...rig.parts };
   for (const [name, pivot] of pivots) parts[name] = { ...parts[name], pivot };
+  // A person bends from the hips: hips drawn higher or lower move the torso's turn with them,
+  // or a bow swings the waist out from under itself (a pivot below the drawn hips).
+  const hips = hipsMoved(rig, character);
+  if (hips) parts.torso = { ...parts.torso, pivot: hips };
   const bends = { ...rig.bends, ...Object.fromEntries(knees) };
   // An unplaced elbow sits mid-arm as drawn: off a wide arm's centre line the turned
   // forearm would step out from under the upper arm.
@@ -313,6 +317,7 @@ function jointed(rig: Rig, character: RigSource): Rig {
   if (!pivots.length && !knees.length && !centred && !sprawl && !Object.keys(links).length)
     return rig;
   const own: Rig = { ...rig, parts, bends, links };
+  if (hips && rig.waist) own.waist = hips;
   // A hand hangs at the end of its arm: an arm hung from a shoulder of the character's own
   // holds things that much further over.
   const hand = (hold: Rig['hold'] | undefined) => {
@@ -330,6 +335,17 @@ function jointed(rig: Rig, character: RigSource): Rig {
     own.hocks = Object.keys(bends).filter((leg) => leg.startsWith('legF'));
   }
   return own;
+}
+
+/**
+ * Where a humanoid's torso turns when the character moves both hips (`pivots`) and not the
+ * torso: between them, as the rig's own torso turns between its hips.
+ */
+function hipsMoved(rig: Rig, character: RigSource): [number, number] | undefined {
+  const own = character.pivots ?? {};
+  const [l, r] = [own.legL, own.legR];
+  if (rig.name !== 'humanoid' || own.torso || !l || !r) return undefined;
+  return [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
 }
 
 /** Its only drawing, or its first variant's. */

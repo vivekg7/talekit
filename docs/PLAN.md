@@ -259,7 +259,21 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   a lone shape's `opacity` folds into fill/stroke opacity so it needs no
   canvas; only an `id` something points at is kept whole.
 - **Knees and elbows** (`Rig.bends`) are cut and turned by the composer, not
-  drawn as shin parts, so every limb already drawn as one stroke bends. An
+  drawn as shin parts, so every limb already drawn as one stroke bends.
+- **A person's arms and torso are skinned** (`skin.ts`), as the skirt is: the
+  cut's disc showed on traced (Gemini) art as a bulb under the elbow and a
+  sleeve torn at the cut, and a bow turned the torso as one board about a
+  point under the drawn hips, so the waist swung out behind and the sari
+  bunched into a hump. Each point turns by its own share of the joint's
+  turn (an angle, not a blend of positions, which would thin the elbow);
+  the forearm past the band and the chest above it turn exactly as before,
+  so hands, held props, the head and the arms stay where they were. The
+  hips take about half a bend and the back curves through the rest. A
+  torso whose hips are moved (`pivots` on both legs) turns between them:
+  derived, since a separate field would only ever be set to that. Drawings
+  are cut into short stretches first, so a library arm drawn as one line
+  curves too. Legs stay cut: a knee under a skirt is hidden, and a bare
+  shin bends cleanly at its disc. An
   animal's planted legs do not give: on legs that short a give is rubbery.
 - **Turning faces and bodies** (`Rig.turn`, `back` variants): front-on faces
   on side-on bodies stared at the viewer. The engine slides and narrows parts

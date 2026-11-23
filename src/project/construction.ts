@@ -1,5 +1,5 @@
 import { Resvg } from '@resvg/resvg-js';
-import { jointRadius } from '../engine/actor.js';
+import { jointRadius, skins } from '../engine/actor.js';
 import { isPosture } from '../engine/motion.js';
 import { rigOf, type Rig } from '../engine/rigs.js';
 import { applyColors, topLevelPieces } from '../engine/svg.js';
@@ -458,7 +458,9 @@ export function lintCharacter(c: Character): Construction {
 
   // 7. Knees and elbows: a bent limb is cut across its joint, and the lower half turns under
   // a disc round the joint (actor.ts `bentLimb`). Drawn wider there than the disc, or off to
-  // one side of it, the corners of the cut stick out of the bend: a split elbow.
+  // one side of it, the corners of the cut stick out of the bend: a split elbow. A person's
+  // arm isn't cut but bent point by point (skin.ts), so only an elbow off the drawing's
+  // middle is wrong there: the forearm swings about a point beside the arm.
   for (const [name, joint] of Object.entries(rig.bends)) {
     const part = c.parts[name];
     if (!part) continue;
@@ -475,8 +477,13 @@ export function lintCharacter(c: Character): Construction {
       if (spill <= JOINT_SPILL) continue;
       const knee = name.startsWith('leg') ? 'knee' : 'elbow';
       const mid = Math.round((run[0] + run[1]) / 2);
+      const skinned = skins(rig, name);
+      if (skinned && Math.abs(mid - kx) <= 2) continue;
       warn(
-        `'${name}'${variant ? ` variant '${variant}'` : ''} is drawn x ${run[0]}–${run[1]} across its ${knee} (y ${ky}), past the round joint the engine bends it about (x ${Math.round(kx - r)}–${Math.round(kx + r)}): when it bends, the corners of the cut stick out. ` +
+        `'${name}'${variant ? ` variant '${variant}'` : ''} is drawn x ${run[0]}–${run[1]} across its ${knee} (y ${ky}), ` +
+          (skinned
+            ? `off the point the engine bends it about (x ${Math.round(kx)}): when it bends, the forearm swings about a point beside the arm. `
+            : `past the round joint the engine bends it about (x ${Math.round(kx - r)}–${Math.round(kx + r)}): when it bends, the corners of the cut stick out. `) +
           (Math.abs(mid - kx) > 2
             ? `Set "bends": { "${name}": [${mid}, ${ky}] } to bend it about the middle of the drawing, or draw it centred on x ${Math.round(kx)} there`
             : `Draw it narrower at the ${knee}`),
