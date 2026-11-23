@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { holdPoint, poseFor } from '../src/engine/actor.js';
-import { pullBeats, pullFree } from '../src/engine/motion.js';
+import { applyVerb, emptyPose, pullBeats, pullFree } from '../src/engine/motion.js';
+import { rigOf } from '../src/engine/rigs.js';
 import { attachTime, holderAt, resolveFrame, type ActorState } from '../src/engine/timeline.js';
 import { ActionSchema, CharacterSchema, ShotSchema, type Project } from '../src/engine/types.js';
 import { shotFindings } from '../src/engine/world.js';
@@ -234,6 +235,25 @@ describe('pull: format and checks', () => {
       { t: 1, actor: 'grownup', do: 'pull', to: 'kid' },
     ]);
     expect(validateShot(p.shots[0], p).filter((m) => m.level === 'error')).toEqual([]);
+  });
+
+  it('hauls at its own waist and braces the foot drawn ahead, whatever its name', () => {
+    // A figure traced facing three-quarters right: hips drawn 30 units higher than a
+    // built-in's, and `legR` on the left of the picture.
+    const kid = LIBRARY.characters.kid;
+    const traced = { ...kid, pivots: { ...kid.pivots, legL: [114, 242], legR: [86, 242] } };
+    const haul = (c: typeof kid) => {
+      const pose = { ...emptyPose(), yaw: 0 };
+      applyVerb(rigOf(c), pose, 'pull', 0.5, 0, undefined, 3);
+      return pose;
+    };
+    const built = haul(kid);
+    const own = haul(CharacterSchema.parse(traced));
+    // A target at a built-in's waist sat below these hips and dropped it into a squat.
+    expect(own.dy).toBeCloseTo(built.dy, 0);
+    // The leg ahead swings forward (negative), the one behind stays back.
+    expect(built.rot.legR).toBeLessThan(built.rot.legL);
+    expect(own.rot.legL).toBeLessThan(own.rot.legR);
   });
 
   it('shows on the pose sheets', () => {

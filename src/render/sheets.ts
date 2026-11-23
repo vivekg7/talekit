@@ -40,6 +40,7 @@ import {
   isPosture,
   laughFace,
   pickVariant,
+  pullAt,
   pullBeats,
   resolveFace,
   sitAstride,
@@ -378,8 +379,8 @@ export function characterSheetSvg(character: Character): string {
           make('wipe', withVerb('wipe', 0.4)),
           // Hauling on something at the waist in front, both hands on it; and sat, on
           // something low in front (a wedge in the log it sits astride).
-          { ...make('pull', pulling([236, 262])), shift: -25 },
-          { ...make('pull: sat', pulling([224, 318], 0)), shift: 40 },
+          { ...make('pull', pulling(pullAt(rig, 236))), shift: -25 },
+          { ...make('pull: sat', pulling(pullAt(rig, 224, 46), 0)), shift: 40 },
           // Handing something over: the near hand out in front, where the other's meets it.
           make('give', withVerb('give', 0.5)),
           // Up a ladder, from behind: one hand reaching for the next rung, the other foot up.

@@ -1646,8 +1646,12 @@ function toolHand(rig: Rig, pose: Pose, to: Pt, reach: number): Pt {
 /** How far out from the shoulder, as a share of the arm, a hand stays that puts a tool on something near. */
 const TOOL_NEAR = 0.45;
 
-/** Where a pull with nothing named hauls: in front, at the waist (box units). */
-const PULL_AT: Pt = [214, 262];
+/**
+ * Where a pull with nothing named hauls (box units): in front, at this figure's own waist.
+ * Fixed at a built-in's waist, it fell below the hips of a figure drawn with them higher in
+ * its box (the traced characters), which then squatted to reach it.
+ */
+export const pullAt = (rig: Rig, x = 214, dy = -10): Pt => [x, rig.parts.legR.pivot[1] + dy];
 /**
  * A pull at full effort (box units, degrees): the hips back and down, the back leant from
  * them, the near foot braced out in front; and the further throw back once it comes free.
@@ -1699,12 +1703,16 @@ function pullPose(
   } else {
     pose.dx -= PULL_POSE.back * effort * k + 0.5 * PULL_POSE.fling * fling;
     pose.dy += (PULL_POSE.drop * amount + PULL_POSE.crouch * low) * k;
-    // The near foot braced out in front, stepping back under the body once it comes free.
+    // The foot ahead braced out in front, stepping back under the body once it comes free.
+    // Ahead by where it is drawn, not by name: a figure traced facing three-quarters right
+    // has `legR` on the left, and bracing it crossed it under the other.
+    const [ahead, behind] =
+      rig.parts.legL.pivot[0] > rig.parts.legR.pivot[0] ? ['legL', 'legR'] : ['legR', 'legL'];
     const near =
-      rig.parts.legR.pivot[0] + PULL_POSE.brace * amount * (stagger ? 1 - easeInOut(stagger) : k);
+      rig.parts[ahead].pivot[0] + PULL_POSE.brace * amount * (stagger ? 1 - easeInOut(stagger) : k);
     const lift = 16 * Math.sin(Math.PI * stagger);
-    footTo(rig, pose, 'legR', [near - pose.dx, rig.height - pose.dy - lift]);
-    plantFeet(rig, pose, ['legL']);
+    footTo(rig, pose, ahead, [near - pose.dx, rig.height - pose.dy - lift]);
+    plantFeet(rig, pose, [behind]);
     pose.rot.torso = (pose.rot.torso ?? 0) - lean;
     // The head stays on the work.
     pose.rot.head = (pose.rot.head ?? 0) + 0.6 * lean;
@@ -1983,7 +1991,7 @@ export function applyVerb(
       // Both hands on `to` (else in front at the waist), hauling back on each jerk; freed,
       // a stagger back with what came loose in the near hand.
       const { k, haul, stagger } = pullBeats(u, span, how.count, how.free);
-      if (humanoid) pullPose(rig, pose, to ?? PULL_AT, k, haul, stagger, amount);
+      if (humanoid) pullPose(rig, pose, to ?? pullAt(rig), k, haul, stagger, amount);
       else pose.dx -= 8 * amount * (0.6 + 0.4 * haul) * k + 8 * Math.sin(Math.PI * stagger);
       break;
     }
