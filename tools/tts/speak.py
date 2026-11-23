@@ -215,7 +215,7 @@ def reference(voice, pitch, speed):
 # Words Chatterbox says wrong in Hindi, respelt for it alone (screen and subtitles keep the
 # real spelling). It gives हंस (swan) as "has"; with the न् written out it closes the n in
 # 12 of 12 takes, against 2 of 12. Whole words only: हंसना, हंसी, हंसते are not swans.
-RESPELL = {"hi": {"हंस": "हन्स", "हंसों": "हन्सों"}}
+RESPELL = {"hi": {"हंस": "हन्स", "हंसों": "हन्सों", "टिपटिपवा": "टिप-टिप-वा", "बिल्कुल": "बिलकुल"}}
 # Letters and vowel signs, not the danda (।) or the digits, which end a word.
 DEVANAGARI = "\u0900-\u0963\u0971-\u097f"
 
