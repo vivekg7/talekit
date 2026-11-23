@@ -220,7 +220,10 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   beat; a `duration` past the shot's end holds the pose. A bow bends from the
   waist with the legs straight; what is drawn below the waist (a kurta's
   skirt) is cut at the hips and hangs (`Rig.waist`), or a deep bow lifts it
-  out behind like a tray. `stoop: 'waist'` gives a pickup the same bend.
+  out behind like a tray. `stoop: 'waist'` gives a pickup the same bend, and
+  the hand not reaching hangs toward the floor as a bow's do: kept at its angle
+  to the body, it lay along the bent back, drawn over it on a three-quarter body
+  (`nearArm: 'armL'`), where that arm is in front.
 - **A hold on a person rests on their nearer shoulder and only leans** (15° at
   most) unless they sit or lie lower than the holder's hips: the old target, the
   neck on the body's middle line, reached by a crouching lean, put the hand on

@@ -1128,8 +1128,8 @@ carrier.
   close to stand (a hand from in front reaches about 0.45 of the holder's
   height).
 - **Getting down low** (`pickup`, `putdown`, `hold`, `wipe`): a crouch,
-  knees bent; `"stoop": "waist"` bends over from the hips, legs straight
-  (an old man picking a coin off the floor, a gardener at a bed). A deep
+  knees bent; `"stoop": "waist"` bends over from the hips, legs straight,
+  the other arm hanging (an old man picking a coin off the floor, a gardener at a bed). A deep
   bow with nothing to pick up is `bow`. To walk a hurt man in, two helpers `hold` him (one a step ahead on
   the far side, one behind on the near side) and all three walk the same
   distance in the same time.

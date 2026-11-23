@@ -234,4 +234,16 @@ describe('a stoop from the waist (`stoop: waist`)', () => {
     expect(dist(hand(p, 'kid', grab), grip(p, 'lantern', grab - 0.01))).toBeLessThan(10);
     expect(validateShot(p.shots[0], p).filter((w) => /reaches/.test(w.message))).toEqual([]);
   });
+
+  it('lets the other arm hang toward the floor rather than lie along the bent back', () => {
+    const p = project({ kid: { at: { x: 400, y: 640 } }, lantern: { at: { x: 470, y: 640 } } }, [
+      { t: 1, actor: 'lantern', attach: 'kid', do: 'pickup', stoop: 'waist' },
+    ]);
+    for (const t of [1.3, 1.6]) {
+      const kid = poseFor(at(p, 'kid', t), t);
+      expect(kid.rot.torso).toBeGreaterThan(30);
+      // Turned with the body, it would point back past the hips, a right angle and more.
+      expect(Math.abs((kid.rot.torso ?? 0) + (kid.rot.armL ?? 0))).toBeLessThan(15);
+    }
+  });
 });

@@ -1368,6 +1368,12 @@ const WIPE_AT: Pt = [206, 214];
 /** Where a hand bent down from the waist goes with nowhere named: the floor in front. */
 const FLOOR_AT: Pt = [210, 388];
 
+/**
+ * The share of a forward bend that an arm hanging from the shoulder turns back by: near
+ * plumb, the hand a little forward of the shoulder.
+ */
+const ARM_HANG = 0.92;
+
 /** How far a bow of amount 1 bends from the waist, degrees: the back level with the floor. */
 export const BOW_DEEP = 85;
 
@@ -1573,7 +1579,14 @@ function reachTo(
   const forearm = (up - folded - Math.atan2(hand[1] - elbow[1], hand[0] - elbow[0])) * DEG;
   const rot = wrap180(swing - parentTurn(rig, leaned(l), name));
   const bend = wrap180(forearm - swing);
+  const other = name === 'armR' ? 'armL' : 'armR';
+  const free = rig.parts[other] ? other : undefined;
+  const upright = free ? parentTurn(rig, pose, free) : 0;
   stoopBy(rig, pose, l * k, stoop);
+  // The arm not reaching hangs toward the floor as the body goes over: left at its angle to
+  // the body, bent from the waist it would lie along the back, over it on a three-quarter body.
+  if (free)
+    pose.rot[free] = (pose.rot[free] ?? 0) - ARM_HANG * (parentTurn(rig, pose, free) - upright);
   pose.rot[name] = lerp(pose.rot[name] ?? 0, rot, k);
   pose.bend[name] = lerp(pose.bend[name] ?? 0, bend, k);
 }
@@ -1902,7 +1915,7 @@ export function applyVerb(
         const deg = BOW_DEEP * amount * k;
         fromWaist(rig, pose, deg, 0.15);
         for (const arm of ['armL', 'armR']) {
-          pose.rot[arm] = (pose.rot[arm] ?? 0) * (1 - k) - 0.92 * deg;
+          pose.rot[arm] = (pose.rot[arm] ?? 0) * (1 - k) - ARM_HANG * deg;
           pose.bend[arm] = (pose.bend[arm] ?? 0) * (1 - k) - 8 * k;
         }
       } else pose.rot.body = (pose.rot.body ?? 0) + 24 * amount * k;
