@@ -174,6 +174,20 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
 - **Springs** integrate at 120 Hz from the shot's start and are cached per
   shot, so a frame renders the same alone or in order; a teleport or a facing
   flip is a cut, not a push.
+- **Cloth** (`hangs` with `cloth`, for a pallu's loose end): one flag, not
+  spring knobs. A tail's spring answers only acceleration, so it hangs plumb
+  through a steady walk; cloth also feels the air it moves through (drag, as
+  a wind against the travel), so it trails, more in a run. It is a slower,
+  softer spring (1.3 Hz, about 1 g at the lever) with its swing kept in the
+  drawn mirror's frame, so a turn flings it through instead of flipping it;
+  the turn carries its knot round the body as a spin would, since the
+  drawing only squashes. It bends point by point (`cloth.ts`, like the skirt)
+  because stiff links show cut corners on wide cloth, the free end swinging
+  most. Hung from the torso it narrows with it (it is cut out of the torso's
+  drawing), and hung behind it goes behind the legs and skirt, where a pallu
+  down the back is. One pivot per part, so the back view's pallu is a second
+  part (`back` drawn, default empty) rather than per-variant pivots. Opt-in,
+  so no built-in character changes.
 
 ### 7.4 Acting
 

@@ -142,11 +142,17 @@ export const CharacterSchema = z.object({
           .boolean()
           .default(false)
           .describe('Drawn just in front of `from` (default: just behind it)'),
+        cloth: z
+          .boolean()
+          .optional()
+          .describe(
+            "Loose cloth (a pallu's or dupatta's end, a shawl, a cape): swings on a spring of its own (listed in `springs` or not), heavier and slower than a plait, trails behind as the body walks or runs and catches the wind more, and swings through a turn instead of flipping. Hung from the torso it narrows with the body's turn, as the torso does, and hung behind it, it goes behind the legs and the skirt too (a pallu down the back, drawn hidden, shows only as it swings out). Give it `chains` (3 or 4) and it bends smoothly along its length, the free end swinging most"
+          ),
       })
     )
     .optional()
     .describe(
-      "Parts the rig does not know, hung from one it does: { pigtailL: { from: 'head', at: [31, 103] } }. Such a part moves with `from` and, listed in `springs`, swings about `at`: pigtails, a ponytail, a scarf end, a feather on a hat"
+      "Parts the rig does not know, hung from one it does: { pigtailL: { from: 'head', at: [31, 103] } }. Such a part moves with `from` and, listed in `springs`, swings about `at`: pigtails, a ponytail, a scarf end, a feather on a hat. `cloth: true` for loose cloth. A part seen only from behind (a pallu hanging down the back) has a `back` variant and an empty default, `{ back: '…', default: '' }`, and is hung `front: true` to lie over the torso's back"
     ),
   pivots: z
     .record(z.string(), z.tuple([z.number(), z.number()]))

@@ -411,6 +411,26 @@ Hung parts may hang from hung parts.
 "springs": ["pigtailL", "pigtailR"]
 ```
 
+`"cloth": true` on a hung part makes it loose cloth (a pallu's or
+dupatta's end, a shawl, a cape): it swings whether or not `springs` lists
+it, slower and softer than a plait, trails behind a walk (further in a
+run), is flung out by a turn and settles, and blows further in the wind.
+Give it `chains` (3–4): it bends smoothly along its length, the free end
+most. Hung from the torso it narrows with the body's turn as the torso does,
+so cut from the torso's drawing it stays on it; hung behind the torso it
+goes behind the legs and skirt too, so a pallu down the back can be drawn
+hidden there and shows only as it swings out. Seen from behind, draw it as
+a second part, `{ "back": "…", "default": "" }` (the drawn variant first),
+hung `front: true` over the torso's back, at that drawing's own knot.
+
+```json
+"hangs": {
+  "pallu": { "from": "torso", "at": [60, 159], "cloth": true },
+  "palluBack": { "from": "torso", "at": [63, 176], "cloth": true, "front": true }
+},
+"chains": { "pallu": 3, "palluBack": 3 }
+```
+
 ### Pivots and chains
 
 A rig part turns about the rig's pivot wherever you drew its joint; give

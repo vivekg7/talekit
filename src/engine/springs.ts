@@ -1,4 +1,4 @@
-import { poseFor } from './actor.js';
+import { poseFor, sideOf } from './actor.js';
 import { toRoot, type Pt } from './gait.js';
 import type { Pose } from './motion.js';
 import { rigPart, rigOf, type Rig } from './rigs.js';
@@ -15,6 +15,12 @@ import { gusting, gustPhase, weatherAt } from './weather.js';
  * The weather's wind blows on each as a push the way it goes, gusting: a tail or a plait
  * hangs downwind and flutters, more as the wind rises. A shot opens with them already
  * blown, not swinging into the wind from hanging straight.
+ *
+ * Cloth (`hangs` with `cloth`) is a heavier, slower, softer spring, and light for its size:
+ * the air it moves through pushes it as the wind does, so it trails behind a walk and
+ * further behind a run, and the wind blows it further. Its swing is kept in the drawn
+ * mirror's frame, so in a turn it carries on through the flip instead of jumping to the
+ * other side with the body.
  */
 
 const STEP = 1 / 120;
@@ -38,9 +44,21 @@ const CHAIN_LAG = 0.07;
 const WIND_LEAN = 14;
 const WIND_SHIFT = 3;
 const W0 = 2 * Math.PI * HZ;
+/** Cloth: natural frequency (Hz) and damping ratio; at this frequency LEVER is about 1 g. */
+const CLOTH_HZ = 1.3;
+const CLOTH_DAMPING = 0.35;
+/** Degrees cloth trails per canonical unit a second it travels (a walk ~16°, a run ~30°). */
+const CLOTH_DRAG = 0.04;
+/** How far cloth may be thrown: further than a tail, as a run and a gust together throw it. */
+const CLOTH_MAX_TURN = 40;
+/** At wind 1, how far cloth hanging straight down is blown (degrees). */
+const CLOTH_WIND_LEAN = 22;
 
-/** Where the pivots are, how far what they hang from is turned, and which way it faces. */
-type Sample = { pos: Pt[]; turn: number[]; side: number };
+/**
+ * Where the pivots are, how far what they hang from is turned, which way it faces, and
+ * which way it is drawn (the mirror flips half way through a turn, the facing at its start).
+ */
+type Sample = { pos: Pt[]; turn: number[]; side: number; mirror: number };
 
 /** Rough middle of an SVG fragment from its absolute coordinates; enough to aim a lever. */
 function roughCentre(svg: string): Pt | undefined {
@@ -68,7 +86,10 @@ function roughCentre(svg: string): Pt | undefined {
 
 export function springParts(character: Character): string[] {
   const names = character.springs ?? rigOf(character).springs;
-  return names.filter((n) => character.parts[n] !== undefined);
+  const cloth = Object.keys(character.hangs ?? {}).filter(
+    (n) => character.hangs![n].cloth && !names.includes(n)
+  );
+  return [...names, ...cloth].filter((n) => character.parts[n] !== undefined);
 }
 
 interface Spring {
@@ -77,6 +98,11 @@ interface Spring {
   turns: boolean;
   /** Unit vector from the pivot toward the part's mass, in the part's own frame. */
   lever: Pt;
+  /** Cloth (`hangs` with `cloth`): drag, a softer spring, the drawn mirror's frame. */
+  cloth: boolean;
+  /** Natural angular frequency and damping ratio. */
+  w: number;
+  damping: number;
   /** Angle (degrees) or sway (x, y) per step. */
   values: Pt[];
   v: Pt;
@@ -118,7 +144,10 @@ function turnOf(rig: Rig, pose: Pose, part: string, own: boolean): number {
   return r;
 }
 
-/** Where each spring's pivot is, in canonical units in the actor's own facing frame. */
+/**
+ * Where each spring's pivot is, in canonical units in the actor's own facing frame (cloth:
+ * the drawn mirror's frame).
+ */
 function sample(project: Project, shot: Shot, id: string, springs: Spring[], t: number): Sample {
   const scene = project.scenes[shot.scene];
   const actor: ActorState = resolveActor(project, scene, shot, id, t);
@@ -126,6 +155,14 @@ function sample(project: Project, shot: Shot, id: string, springs: Spring[], t: 
   const pose = poseFor(actor, t);
   const k = (actor.character.height / rig.height) * actor.scale;
   const side = actor.facing === 'left' ? -1 : 1;
+  const mirror = sideOf(actor) < 0 ? -1 : 1;
+  // Turning round, the body spins about its middle and carries cloth round with it, from
+  // one side of the picture to the other, which flings it out: the drawing only squashes
+  // and flips, so the knot is moved as the spin would move it.
+  const turning = actor.turn && actor.turn.from !== actor.facing;
+  const round = turning
+    ? (actor.turn!.from === 'left' ? -1 : 1) * Math.cos(Math.PI * actor.turn!.u)
+    : side;
   const pos: Pt[] = [];
   const turn: number[] = [];
   for (const s of springs) {
@@ -134,10 +171,13 @@ function sample(project: Project, shot: Shot, id: string, springs: Spring[], t: 
     // actor's travel turned into its facing frame.
     const px = rig.width / 2 + pose.sx * (x - rig.width / 2) + pose.dx;
     const py = rig.height + pose.sy * (y - rig.height) + pose.dy;
-    pos.push([(actor.x * side) / k + px, actor.y / k + py]);
+    pos.push([
+      s.cloth ? mirror * (actor.x / k + round * (px - rig.width / 2)) : (actor.x * side) / k + px,
+      actor.y / k + py,
+    ]);
     turn.push(turnOf(rig, pose, s.part, s.turns));
   }
-  return { pos, turn, side };
+  return { pos, turn, side, mirror };
 }
 
 /**
@@ -156,6 +196,15 @@ function windPush(
   return wind ? -side * gusting(wind, t, sim.gust) * W0 * W0 : 0;
 }
 
+/**
+ * Cloth's push from the air (canonical units a second squared, the pivot acceleration that
+ * would throw it as far): the wind, and the travel `v` (units a second) it moves against.
+ */
+function clothAir(s: Spring, wind: number, v: Pt): Pt {
+  const k = s.w * s.w * RAD * LEVER;
+  return [k * (CLOTH_DRAG * v[0] + (wind / (W0 * W0)) * CLOTH_WIND_LEAN), k * CLOTH_DRAG * v[1]];
+}
+
 /** A spring's turn (radians) or sway thrown by a push, before the spring answers it. */
 function pushOf(s: Spring, turn: number, ax: number, ay: number): number {
   const r = turn * RAD;
@@ -171,14 +220,20 @@ function simFor(project: Project, shot: Shot, id: string): Sim {
   if (sim && sim.project === project) return sim;
   const character = project.characters[id];
   const rig = rigOf(character);
-  const springs: Spring[] = springParts(character).map((part) => ({
-    part,
-    turns: !!rig.parts[part],
-    lever: leverOf(rig, character, part),
-    values: [[0, 0]],
-    v: [0, 0],
-    x: [0, 0],
-  }));
+  const springs: Spring[] = springParts(character).map((part) => {
+    const cloth = !!rig.parts[part]?.cloth;
+    return {
+      part,
+      turns: !!rig.parts[part],
+      lever: leverOf(rig, character, part),
+      cloth,
+      w: cloth ? 2 * Math.PI * CLOTH_HZ : W0,
+      damping: cloth ? CLOTH_DAMPING : DAMPING,
+      values: [[0, 0]],
+      v: [0, 0],
+      x: [0, 0],
+    };
+  });
   sim = {
     project,
     springs,
@@ -186,12 +241,26 @@ function simFor(project: Project, shot: Shot, id: string): Sim {
     done: 0,
     gust: gustPhase(id),
   };
-  // Already blown as the shot opens: each spring at rest where the wind holds it.
+  // Already blown as the shot opens: each spring at rest where the wind holds it, and
+  // cloth trailing as far as it would behind an actor already on the move.
   const scene = project.scenes[shot.scene];
   const first = sample(project, shot, id, springs, 0);
   const wind = windPush(scene, shot, sim, 0, first.side);
+  const clothWind = windPush(scene, shot, sim, 0, first.mirror);
+  const next = springs.some((s) => s.cloth) ? sample(project, shot, id, springs, STEP) : first;
+  springs.forEach((s, j) => {
+    if (!s.cloth) return;
+    const v: Pt = [0, 1].map((i) => (next.pos[j][i] - first.pos[j][i]) / STEP) as Pt;
+    if (Math.hypot(v[0], v[1]) * STEP > JUMP_CUT) return;
+    const [ax, ay] = clothAir(s, clothWind, v);
+    const lim = CLOTH_MAX_TURN * RAD;
+    const x = pushOf(s, first.turn[j], ax, ay) / (s.w * s.w);
+    s.x = [Math.max(-lim, Math.min(lim, x)), 0];
+    s.values = [[s.x[0] / RAD, 0]];
+  });
   if (wind)
     springs.forEach((s, j) => {
+      if (s.cloth) return;
       if (s.turns) {
         const lim = MAX_TURN * RAD;
         const x = pushOf(s, first.turn[j], wind * WIND_LEAN * RAD * LEVER, 0) / (W0 * W0);
@@ -215,29 +284,50 @@ function advance(sim: Sim, project: Project, shot: Shot, id: string): void {
     sim.samples.push(sample(project, shot, id, sim.springs, Math.max(0, i) * STEP));
   }
   const [a, b, c] = sim.samples;
-  const w = W0;
-  const wind = windPush(project.scenes[shot.scene], shot, sim, n * STEP, b.side);
+  const scene = project.scenes[shot.scene];
+  const wind = windPush(scene, shot, sim, n * STEP, b.side);
+  const clothWind = sim.springs.some((s) => s.cloth)
+    ? windPush(scene, shot, sim, n * STEP, b.mirror)
+    : 0;
   sim.springs.forEach((s, j) => {
+    const w = s.w;
     let ax = (c.pos[j][0] - 2 * b.pos[j][0] + a.pos[j][0]) / (STEP * STEP);
     let ay = (c.pos[j][1] - 2 * b.pos[j][1] + a.pos[j][1]) / (STEP * STEP);
+    const flipped = s.cloth && (a.mirror !== b.mirror || b.mirror !== c.mirror);
     const cut =
+      flipped ||
       Math.hypot(c.pos[j][0] - b.pos[j][0], c.pos[j][1] - b.pos[j][1]) > JUMP_CUT ||
       Math.hypot(b.pos[j][0] - a.pos[j][0], b.pos[j][1] - a.pos[j][1]) > JUMP_CUT;
     if (cut) ax = ay = 0;
+    // The drawing has just flipped (half way through a turn): cloth stays where it was in
+    // the world, which is the other way round in the new mirror's frame.
+    if (s.cloth && c.mirror !== b.mirror) {
+      s.x = [-s.x[0], -s.x[1]];
+      s.v = [-s.v[0], -s.v[1]];
+    }
+    if (s.cloth) {
+      const v: Pt = cut
+        ? [0, 0]
+        : [(c.pos[j][0] - a.pos[j][0]) / (2 * STEP), (c.pos[j][1] - a.pos[j][1]) / (2 * STEP)];
+      const [dx, dy] = clothAir(s, clothWind, v);
+      ax += dx;
+      ay += dy;
+    }
     if (s.turns) {
       // The lever, turned with its parent, pushed sideways by the acceleration and the
       // wind; and the parent's own spin, which the part lags behind.
       const spin = cut ? 0 : ((c.turn[j] - 2 * b.turn[j] + a.turn[j]) * RAD) / (STEP * STEP);
-      const push = pushOf(s, b.turn[j], ax + wind * WIND_LEAN * RAD * LEVER, ay) - spin;
-      s.v[0] += (push - w * w * s.x[0] - 2 * DAMPING * w * s.v[0]) * STEP;
+      const blow = s.cloth ? 0 : wind * WIND_LEAN * RAD * LEVER;
+      const push = pushOf(s, b.turn[j], ax + blow, ay) - spin;
+      s.v[0] += (push - w * w * s.x[0] - 2 * s.damping * w * s.v[0]) * STEP;
       s.x[0] += s.v[0] * STEP;
-      const lim = MAX_TURN * RAD;
+      const lim = (s.cloth ? CLOTH_MAX_TURN : MAX_TURN) * RAD;
       s.x[0] = Math.max(-lim, Math.min(lim, s.x[0]));
       s.values.push([s.x[0] / RAD, 0]);
     } else {
       for (const i of [0, 1]) {
         const acc = i === 0 ? ax + wind * WIND_SHIFT : ay;
-        s.v[i] += (-acc - w * w * s.x[i] - 2 * DAMPING * w * s.v[i]) * STEP;
+        s.v[i] += (-acc - w * w * s.x[i] - 2 * s.damping * w * s.v[i]) * STEP;
         s.x[i] = Math.max(-MAX_SWAY, Math.min(MAX_SWAY, s.x[i] + s.v[i] * STEP));
       }
       s.values.push([s.x[0], s.x[1]]);

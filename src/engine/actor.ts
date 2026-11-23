@@ -1,6 +1,16 @@
 import { linkAngles, linkFor, type Link } from './chain.js';
 import { clamp01, easeInOut, easeOut, hash01 } from './easing.js';
-import { bodyWidth, footPoint, partOffset, plantFeet, swingOf, toRoot, type Pt } from './gait.js';
+import { bendCloth } from './cloth.js';
+import {
+  bodyWidth,
+  clothAnchor,
+  footPoint,
+  partOffset,
+  plantFeet,
+  swingOf,
+  toRoot,
+  type Pt,
+} from './gait.js';
 import {
   AMOUNT,
   applyKnock,
@@ -580,6 +590,14 @@ function turnPart(rig: Rig, pose: Pose, name: string, drawn: boolean): string {
   const narrow = (k: number, dx = 0) =>
     k === 1 && !dx ? '' : `translate(${n(turn.centre * (1 - k) + dx)} 0) scale(${n(k)} 1)`;
   if (turn.body.includes(name)) return narrow(bodyWidth(rig, pose));
+  // Cloth on the body narrows with it about its knot, which its offset steps in to where
+  // the narrowed torso has it (gait.ts `clothAnchor`).
+  if (clothAnchor(rig, name) !== undefined) {
+    const k = bodyWidth(rig, pose);
+    return k === 1
+      ? ''
+      : `translate(${n(rigPart(rig, name).pivot[0] * (1 - k))} 0) scale(${n(k)} 1)`;
+  }
   // A face drawn at each angle is already where that drawing has it.
   if (!turn.parts.includes(name) || drawn) return '';
   return narrow(1 - (1 - turn.narrow) * pose.yaw, turn.shift * pose.yaw);
@@ -869,13 +887,21 @@ export function characterBody(
     // A person's arms bend at the elbow and the torso along the spine point by point too
     // (skin.ts), not cut and turned in stiff pieces.
     const skinned = !inPosture && skins(rig, name);
+    const cloth = rig.parts[name]?.cloth && rig.links?.[name];
     const coloured = draped
       ? drapeSkirt(applyColors(svg, character.colors), rig, pose)
-      : skinned
-        ? name === 'torso'
-          ? bendTorso(applyColors(svg, character.colors), rig, pose)
-          : bendArm(applyColors(svg, character.colors), rig, pose, name)
-        : applyColors(svg, character.colors);
+      : cloth && !inPosture
+        ? bendCloth(
+            applyColors(svg, character.colors),
+            cloth,
+            linkAngles(cloth, pose, name),
+            rigPart(rig, name).pivot
+          )
+        : skinned
+          ? name === 'torso'
+            ? bendTorso(applyColors(svg, character.colors), rig, pose)
+            : bendArm(applyColors(svg, character.colors), rig, pose, name)
+          : applyColors(svg, character.colors);
     // The face is detail on top of the head: a lighter line, or it looks stamped on.
     const under = character.outline
       ? outlineFor(coloured, line, FACE_PARTS.has(name) ? width / 2 : width)
@@ -927,7 +953,8 @@ export function characterBody(
   for (const d of drawn) {
     const limb = (f: (typeof drawn)[number], draw: 'all' | 'lines' | 'fills') => {
       const link = rig.links?.[f.name];
-      if (link) {
+      // Cloth is already bent, point by point (`bendCloth`).
+      if (link && !rig.parts[f.name]?.cloth) {
         const angles = linkAngles(link, pose, f.name);
         if (!angles.slice(1).some(Boolean)) return '';
         const id = `tk-chain-${character.id}-${f.name}`;

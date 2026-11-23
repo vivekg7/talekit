@@ -8,6 +8,8 @@ interface RigPart {
   pivot: [number, number];
   /** Draw order; lower is further back. */
   z: number;
+  /** Hung as cloth (`hangs` with `cloth`): see springs.ts and cloth.ts. */
+  cloth?: boolean;
 }
 
 export interface Rig {
@@ -312,6 +314,7 @@ function jointed(rig: Rig, character: RigSource): Rig {
     const svg = drawingOf(character, name);
     if (!svg) continue;
     const link = linkFor(svg, rigPart({ ...rig, parts }, name).pivot, spec as number | Pt[]);
+    if (link && parts[name]?.cloth) link.shares = clothShares(link.shares.length);
     if (link) links[name] = link;
   }
   if (!pivots.length && !knees.length && !centred && !sprawl && !Object.keys(links).length)
@@ -346,6 +349,17 @@ function hipsMoved(rig: Rig, character: RigSource): [number, number] | undefined
   const [l, r] = [own.legL, own.legR];
   if (rig.name !== 'humanoid' || own.torso || !l || !r) return undefined;
   return [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+}
+
+/**
+ * Each link's share of a cloth's turn: the tip far more than the root, the reverse of a
+ * tail's. Cloth is held where it is tied on and hangs free below, so it swings from low
+ * down; turning it from the top would lift what lies above the knot off the body.
+ */
+function clothShares(count: number): number[] {
+  const w = Array.from({ length: count }, (_, i) => 1 + 2 * i);
+  const sum = w.reduce((s, v) => s + v, 0);
+  return w.map((v) => v / sum);
 }
 
 /** Its only drawing, or its first variant's. */
@@ -398,6 +412,13 @@ function hungRig(character: Pick<Character, 'rig' | 'hangs'>): Rig {
     const from = place(h.from, seen);
     if (!from) return undefined;
     parts[name] = { parent: h.from, pivot: h.at, z: from.z + (h.front ? 0.05 : -0.05) };
+    if (h.cloth) parts[name].cloth = true;
+    // Cloth down a person's back hangs behind all of them, the legs and a skirt too: hung
+    // just behind the torso, a pallu reaching below the hips would lie over the sari.
+    if (h.cloth && !h.front && base.turn?.body.includes(h.from)) {
+      const legs = base.feet.map((leg) => base.parts[leg]?.z).filter((z) => z !== undefined);
+      if (legs.length) parts[name].z = Math.min(...legs) - 0.05;
+    }
     joints.push({ part: name, into: h.from, pivot: true });
     return parts[name];
   };

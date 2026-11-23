@@ -153,11 +153,27 @@ export function bodyWidth(rig: Rig, pose: Pose, most = 2): number {
 }
 
 /**
+ * The x a cloth part (`hangs` with `cloth`) narrows about as the body turns, in its own
+ * frame: the body's centre line for cloth hung on the torso, the knot for cloth hung on such
+ * cloth (whose own narrowing it inherits). None for cloth on what never narrows (the head).
+ */
+export function clothAnchor(rig: Rig, part: string): number | undefined {
+  const p = rig.parts[part];
+  if (!p?.cloth || !p.parent || !rig.turn) return undefined;
+  if (rig.turn.body.includes(p.parent)) return rig.turn.centre;
+  return clothAnchor(rig, p.parent) === undefined ? undefined : rigPart(rig, p.parent).pivot[0];
+}
+
+/**
  * How far the body's turn (`Rig.turn`) steps a limb's shoulder or hip in toward the middle.
  * Only as far as three-quarters: past that (a walker turning further toward the way they
  * go) a hip moving under a planted foot would drag the foot along.
  */
 function limbStep(rig: Rig, pose: Pose, part: string): number {
+  // Cloth on the body narrows with it, all the way round as the torso does.
+  const anchor = clothAnchor(rig, part);
+  if (anchor !== undefined)
+    return (rigPart(rig, part).pivot[0] - anchor) * (bodyWidth(rig, pose) - 1);
   if (!rig.turn?.limbs.includes(part)) return 0;
   return (rigPart(rig, part).pivot[0] - rig.turn.centre) * (bodyWidth(rig, pose, 1) - 1);
 }
