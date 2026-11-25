@@ -71,6 +71,25 @@ describe('cloth', () => {
     expect(Math.abs(swing(p, 8.5).cloth)).toBeLessThan(1.5);
   });
 
+  it('trails a skirt behind a walk too, though it is no spring part', () => {
+    const p = film([{ t: 1, actor: 'woman', do: 'walk', to: { x: 1000, y: 640 } }]);
+    const sari = "<path d='M60 250 L140 250 L140 390 L60 390 Z' fill='#c80'/>";
+    p.characters.woman = CharacterSchema.parse({
+      ...dupatta,
+      parts: { ...dupatta.parts, skirt: sari },
+    });
+    expect(springParts(p.characters.woman)).not.toContain('skirt');
+    const skirt = (t: number) => {
+      const actor = resolveFrame(p, p.shots[0], t).actors[0];
+      const pose = poseFor(actor, t);
+      applySprings(p, p.shots[0], actor, pose, t);
+      return pose.rot.skirt ?? 0;
+    };
+    expect(Math.abs(skirt(0.8))).toBeLessThan(0.5);
+    for (const t of [2.4, 2.6, 2.8, 3.0]) expect(skirt(t)).toBeGreaterThan(6);
+    expect(Math.abs(skirt(8.5))).toBeLessThan(1.5);
+  });
+
   it('is flung out by a turn, and settles', () => {
     const p = film([{ t: 1, actor: 'woman', set: { facing: 'left' } }]);
     expect(Math.abs(swing(p, 0.9).cloth)).toBeLessThan(0.5);

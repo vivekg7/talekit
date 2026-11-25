@@ -380,7 +380,11 @@ export function characterSheetSvg(character: Character): string {
   };
   const quad = rig.name === 'quadruped';
   // The follow-through parts that turn about a pivot of the rig's.
-  const thrown = springParts(character).filter((part) => rig.parts[part]);
+  // A draped skirt trails as cloth does (springs.ts), though it is no spring part.
+  const thrown = [
+    ...springParts(character),
+    ...(character.parts.skirt !== undefined ? ['skirt'] : []),
+  ].filter((part, i, all) => rig.parts[part] && all.indexOf(part) === i);
   const cells: Cell[] = [
     make('idle', () => base('idle', 0)),
     make('walk', () => base('walk', quad ? 0.175 : 0.16)),

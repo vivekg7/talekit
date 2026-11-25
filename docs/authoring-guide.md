@@ -214,7 +214,11 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   along (as far as each leg moves at that height), not tipped with the
   thigh, so a level hem stays nearly level in a stride and a border along
   it keeps its pattern; below the knee it hangs, turning about a third as
-  far as the shin. The legs under it are
+  far as the shin. It is cloth: it trails behind a walk or a run (more the
+  faster), its back edge leaning back from the waist so the back of the hem
+  lifts and flares while the front stays over the leg ahead, swings on
+  past a stop and blows in the wind, as `hangs`
+  cloth does. The legs under it are
   shins and feet, starting part way down the thigh (one drawn up to the
   hip shows behind the cloth in a stoop); the check wants the skirt over
   both hips instead. Draw it in absolute path commands: a relative path

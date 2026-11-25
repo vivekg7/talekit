@@ -22,6 +22,12 @@ const HIP_BAND: [number, number] = [-6, 40];
 const ACROSS: [number, number] = [0.1, 0.9];
 /** How far ahead (units) one leg's carry must be of the other's to count as in front. */
 const AHEAD = 6;
+/**
+ * The share of its swing (`Pose.rot.skirt`, from the cloth springs) a skirt leans back by
+ * at its hem, at its back edge and at its front. The front stays over the leading thigh:
+ * leaned back as far as the back, it slid off the thigh and the leg showed past it.
+ */
+const TRAIL: [number, number] = [0.7, 0.2];
 
 /** Where a leg carries a point of the cloth, `p` already narrowed with the body's turn. */
 function byLeg(rig: Rig, pose: Pose, leg: string, p: Pt): Pt {
@@ -185,7 +191,7 @@ export function drapeSkirt(svg: string, rig: Rig, pose: Pose): string {
   const hip = (rigPart(rig, legs[0]).pivot[1] + rigPart(rig, legs[1]).pivot[1]) / 2;
   const k = bodyWidth(rig, pose);
   const centre = rig.turn?.centre ?? rig.width / 2;
-  return mapPoints(svg, (p) => {
+  const draped = (p: Pt): Pt => {
     const q: Pt = [centre + (p[0] - centre) * k, p[1]];
     const a = sweptBy(rig, pose, legs[0], q);
     const b = sweptBy(rig, pose, legs[1], q);
@@ -197,5 +203,15 @@ export function drapeSkirt(svg: string, rig: Rig, pose: Pose): string {
     const body = byBody(rig, pose, q);
     const wl = smooth(hip + HIP_BAND[0], hip + HIP_BAND[1], p[1]);
     return [body[0] + (leg[0] - body[0]) * wl, body[1] + (leg[1] - body[1]) * wl];
-  });
+  };
+  // Trailing a walk, the cloth leans back from the waist, more the further down it is and
+  // more at the back: the back of the hem lifts and flares, its front drops a little.
+  const trail = pose.rot.skirt ?? 0;
+  const top = rows.y0;
+  const hem = rows.y0 + (rows.lo.length - 1) * rows.step;
+  const waist = byBody(rig, pose, [centre, top]);
+  const leanAt = (p: Pt) => trail * (TRAIL[0] + (TRAIL[1] - TRAIL[0]) * across(rows, p));
+  return mapPoints(svg, (p) =>
+    trail ? rotate(draped(p), leanAt(p) * smooth(top, hem, p[1]), waist) : draped(p)
+  );
 }

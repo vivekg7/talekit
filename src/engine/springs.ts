@@ -92,6 +92,17 @@ export function springParts(character: Character): string[] {
   return [...names, ...cloth].filter((n) => character.parts[n] !== undefined);
 }
 
+/**
+ * What the simulation swings: the spring parts, and a skirt draped over the legs (skirt.ts),
+ * which trails behind a walk as other cloth does though nothing turns it about a pivot: the
+ * drape takes its angle (`Pose.rot.skirt`) and leans the cloth back by part of it.
+ */
+function simParts(character: Character): string[] {
+  const parts = springParts(character);
+  const draped = character.parts.skirt !== undefined && rigOf(character).parts.skirt;
+  return draped && !parts.includes('skirt') ? [...parts, 'skirt'] : parts;
+}
+
 interface Spring {
   part: string;
   /** Turning (a part the rig places) or swaying (one it does not). */
@@ -220,12 +231,14 @@ function simFor(project: Project, shot: Shot, id: string): Sim {
   if (sim && sim.project === project) return sim;
   const character = project.characters[id];
   const rig = rigOf(character);
-  const springs: Spring[] = springParts(character).map((part) => {
-    const cloth = !!rig.parts[part]?.cloth;
+  const springs: Spring[] = simParts(character).map((part) => {
+    const skirt = part === 'skirt';
+    const cloth = skirt || !!rig.parts[part]?.cloth;
     return {
       part,
       turns: !!rig.parts[part],
-      lever: leverOf(rig, character, part),
+      // A skirt hangs from its waist, whatever pivot the rig gives it.
+      lever: skirt ? [0, 1] : leverOf(rig, character, part),
       cloth,
       w: cloth ? 2 * Math.PI * CLOTH_HZ : W0,
       damping: cloth ? CLOTH_DAMPING : DAMPING,
@@ -348,7 +361,7 @@ export function applySprings(
   pose: Pose,
   t: number
 ): void {
-  if (!springParts(actor.character).length) return;
+  if (!simParts(actor.character).length) return;
   const sim = simFor(project, shot, actor.id);
   const at = Math.max(0, t) / STEP;
   const last = Math.floor(at) + 1;

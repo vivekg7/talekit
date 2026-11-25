@@ -45,6 +45,20 @@ describe('skirt', () => {
     expect(d.hemBack[0]).toBeLessThan(60 - 20);
   });
 
+  it('trails a walk: its back edge leans back from the waist, its front stays near the leg', () => {
+    const pose = still();
+    pose.rot.skirt = 10;
+    const c = corners(drapeSkirt(sari, rig, pose));
+    expect(Math.abs(c.waistBack[0] - 60) + Math.abs(c.waistFront[0] - 140)).toBeLessThan(0.5);
+    // The back of the hem flares back and lifts; the front drops a little, still over the
+    // thigh ahead.
+    expect(c.hemBack[0]).toBeLessThan(60 - 15);
+    expect(c.hemBack[1]).toBeLessThan(390 - 4);
+    expect(c.hemFront[0]).toBeGreaterThan(140 - 10);
+    expect(c.hemFront[0]).toBeLessThan(140 - 3);
+    expect(c.hemFront[1]).toBeGreaterThan(390 + 0.5);
+  });
+
   it('keeps a curved hem in one piece: its lowest pleat is not torn between the legs', () => {
     const pose = still();
     pose.rot.legR = -25;
