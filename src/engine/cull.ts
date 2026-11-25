@@ -374,7 +374,7 @@ function foldOpacity(ps: Piece[], paint: Paint): void {
       continue;
     const alpha = Number(a.opacity);
     if (!Number.isFinite(alpha)) continue;
-    const fill = (a.fill ?? paint.fill ?? '#000') !== 'none';
+    const fill = (a.fill ?? paint.fill ?? '#000') !== 'none' && !flat(p.raw, a);
     const stroke = (a.stroke ?? paint.stroke ?? 'none') !== 'none';
     if (fill && stroke) continue;
     const key = fill ? 'fill-opacity' : 'stroke-opacity';
@@ -390,6 +390,45 @@ function foldOpacity(ps: Piece[], paint: Paint): void {
     delete rest.opacity;
     p.a = rest;
   }
+}
+
+/**
+ * Whether a shape has no area for a fill to paint: a `<line>`, or a path of straight runs
+ * along one line. A scene's guide line drawn as `<path d='M0 0 L9 9' stroke=…>` has no
+ * `fill='none'`, so the default black fill counts until this says it draws nothing.
+ */
+function flat(raw: string, a: Record<string, string>): boolean {
+  if (raw.startsWith('<line')) return true;
+  if (!raw.startsWith('<path') || a.d === undefined || /[^MmLlHhVvZz\d\s.,eE+-]/.test(a.d))
+    return false;
+  const pts: [number, number][] = [];
+  let [x, y] = [0, 0];
+  for (const [, cmd, args] of a.d.matchAll(/([MmLlHhVvZz])([^MmLlHhVvZz]*)/g)) {
+    const v = args
+      .trim()
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map(Number);
+    if (v.some((k) => !Number.isFinite(k))) return false;
+    const rel = cmd === cmd.toLowerCase();
+    const c = cmd.toUpperCase();
+    if (c === 'H' || c === 'V')
+      for (const k of v) {
+        if (c === 'H') x = rel ? x + k : k;
+        else y = rel ? y + k : k;
+        pts.push([x, y]);
+      }
+    else if (c === 'M' || c === 'L')
+      for (let i = 0; i + 1 < v.length; i += 2) {
+        [x, y] = rel ? [x + v[i], y + v[i + 1]] : [v[i], v[i + 1]];
+        pts.push([x, y]);
+      }
+  }
+  const [o, q] = [pts[0], pts.find((p) => p[0] !== pts[0][0] || p[1] !== pts[0][1])];
+  if (!o || !q) return true;
+  const cross = (p: [number, number]) =>
+    (q[0] - o[0]) * (p[1] - o[1]) - (q[1] - o[1]) * (p[0] - o[0]);
+  return pts.every((p) => Math.abs(cross(p)) < 1e-6);
 }
 
 /** Each piece's boxes inside its own transform, as resvg works them out; the outer ones back. */

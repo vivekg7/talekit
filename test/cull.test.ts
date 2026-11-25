@@ -84,6 +84,12 @@ describe('what is drawn far off the frame', () => {
     ).toBe(
       `<g fill-opacity='0.5'><circle cx='9' cy='9' r='5' fill='#fff' fill-opacity='0.25'/></g>`
     );
+    // A line has no area for its default black fill to paint: only its stroke shows.
+    expect(cull(`<path d='M0 0 L9 9 l9 9' stroke='#fff' opacity='0.5'/>`)).toBe(
+      `<path d='M0 0 L9 9 l9 9' stroke='#fff' stroke-opacity='0.5'/>`
+    );
+    const bent = `<path d='M0 0 L9 9 H20' stroke='#fff' opacity='0.5'/>`;
+    expect(cull(bent)).toBe(bent);
     // A fill and a stroke overlap, and a group's shapes may too: those keep their opacity.
     const both = `<circle cx='9' cy='9' r='5' fill='#fff' stroke='#000' opacity='0.5'/>`;
     expect(cull(both)).toBe(both);
