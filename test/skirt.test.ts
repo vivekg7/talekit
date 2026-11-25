@@ -61,6 +61,31 @@ describe('skirt', () => {
     expect(Math.abs(bottom - top)).toBeLessThan(4);
   });
 
+  it('keeps a level hem level in a stride, and a border along it whole', () => {
+    const pose = still();
+    pose.rot.legR = -25;
+    pose.rot.legL = 25;
+    // A knee-length tunic, hem on y 320, and a border of small squares along it.
+    const tunic = "<path d='M 64 250 L 136 250 L 140 320 L 60 320 Z' fill='#eee'/>";
+    const cells = [64, 76, 88, 100, 112, 124]
+      .map((x) => `<path d='M ${x} 306 L ${x + 8} 306 L ${x + 8} 314 L ${x} 314 Z' fill='#abc'/>`)
+      .join('');
+    const v = drapeSkirt(tunic + cells, rig, pose)
+      .match(/-?\d+(\.\d+)?/g)!
+      .map(Number);
+    // Carried along by the legs, not tipped with the thighs: each corner lifts only as far as
+    // the leg itself rises at that height (turned about the hip, they rose 15 units).
+    expect(Math.abs(v[5] - 320)).toBeLessThan(6);
+    expect(Math.abs(v[7] - 320)).toBeLessThan(6);
+    // The cloth spreads as the legs part, but each square stays a square spread with it, its
+    // top as wide as its bottom: not torn into a wedge between rows of the cloth.
+    for (let i = 0; i < 6; i++) {
+      const c = v.slice(8 + 8 * i, 16 + 8 * i);
+      expect(Math.abs(c[2] - c[0] - (c[4] - c[6]))).toBeLessThan(2.5);
+      expect(Math.abs(c[6] - c[0])).toBeLessThan(6);
+    }
+  });
+
   it('hangs from a bent knee instead of wrapping the shin', () => {
     const pose = still();
     for (const leg of ['legL', 'legR']) {

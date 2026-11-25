@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { actorHeadTop, characterBody, poseFor, sideOf, takePosture } from '../src/engine/actor.js';
 import { bubblePop } from '../src/engine/bubble.js';
 import { composeFrame } from '../src/engine/compose.js';
-import { footPoint, toRoot } from '../src/engine/gait.js';
+import { footPoint, stride, toRoot } from '../src/engine/gait.js';
 import { applyVerb, basePose, emptyPose, resolveFace } from '../src/engine/motion.js';
 import { RIGS, rigOf } from '../src/engine/rigs.js';
 import { applySprings } from '../src/engine/springs.js';
@@ -92,6 +92,34 @@ describe('planted feet', () => {
     expect((x(1.05) - x(1)) / 0.05).toBeLessThan(average / 2);
     expect((x(2.55) - x(2.5)) / 0.05).toBeGreaterThan(average);
     expect((x(4) - x(3.95)) / 0.05).toBeLessThan(average / 2);
+  });
+
+  it('swings long legs as far as short ones at the same speed, stepping slower', () => {
+    const kid = LIBRARY.characters.kid;
+    const tall = CharacterSchema.parse({
+      ...kid,
+      id: 'tall',
+      pivots: { legL: [86, 205], legR: [114, 205] },
+      bends: { legL: [86, 300], legR: [114, 300] },
+    });
+    // Steps over 2000 units at 333 units a second, and each step's length in leg lengths.
+    const steps = (rig: ReturnType<typeof rigOf>) => {
+      let landings = 0;
+      let down = false;
+      for (let dist = 0; dist <= 2000; dist += 2) {
+        const pose = emptyPose();
+        stride(rig, pose, 'walk', 0, { dist, total: 2000, time: 6 });
+        const now = footPoint(rig, pose, 'legR')[1] >= rig.height - 0.01;
+        if (now && !down) landings++;
+        down = now;
+      }
+      return { landings, reach: 2000 / landings / (rig.height - rig.parts.legR.pivot[1]) };
+    };
+    const short = steps(rigOf(kid));
+    const long = steps(rigOf(tall));
+    expect(Math.abs(long.reach - short.reach)).toBeLessThan(0.15);
+    // Legs half as long again take about two thirds as many steps over the same ground.
+    expect(long.landings).toBeLessThan(short.landings * 0.8);
   });
 
   it('crouches in place on bent knees before a jump, and lands where it was sent', () => {

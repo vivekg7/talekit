@@ -1,7 +1,7 @@
 import { curlPoint, linkAngles, rotate, type Pt } from './chain.js';
 import { clamp01, TAU } from './easing.js';
 import type { Pose } from './motion.js';
-import { rigPart, type Rig } from './rigs.js';
+import { rigPart, RIGS, type Rig } from './rigs.js';
 
 /** How far a move has got, in canonical units of the actor's own rig (see timeline). */
 export interface Travel {
@@ -245,6 +245,23 @@ interface Plan {
 }
 
 /**
+ * Cycles a second a walker of this leg length prefers. A gait's cadence is set for its rig's
+ * own legs; a character drawn with longer legs (realistic proportions, about half its
+ * height to the hip, where the library's are a third) steps as much slower as its legs are
+ * longer, so it swings them as far at the same speed in heights a second. At one cadence
+ * for every leg length, long legs took short, quick, shuffling steps (a person with a
+ * human's legs walked at over three steps a second where people take about two). A
+ * sprawler's gait is set for its own short legs already.
+ */
+function cadenceOf(rig: Rig, gait: Gait, leg: string): number {
+  const base = RIGS[rig.name];
+  if (rig.sprawl || !base?.parts[leg]) return gait.cadence;
+  const own = legLength(rig, leg) / rig.height;
+  const drawn = legLength(base, leg) / base.height;
+  return gait.cadence * (drawn / own);
+}
+
+/**
  * Fit the gait to the move: the swing the speed asks for (within the gait's range), then
  * a whole number of half cycles over the distance so the move starts and ends with the
  * legs together, which is where idle has them.
@@ -252,6 +269,7 @@ interface Plan {
 function plan(rig: Rig, gait: Gait, t: number, travel?: Travel): Plan {
   const leg = Object.keys(gait.legs)[0];
   const L = legLength(rig, leg);
+  const cadence = cadenceOf(rig, gait, leg);
   const sinMin = Math.sin(gait.minSwing * RAD);
   const sinMax = Math.sin(gait.maxSwing * RAD);
   const start = gait.duty / 2;
@@ -259,10 +277,10 @@ function plan(rig: Rig, gait: Gait, t: number, travel?: Travel): Plan {
     // A sheet or a test: a steady cycle at the gait's own cadence.
     const sinA = Math.sin(0.8 * gait.maxSwing * RAD);
     const cycle = (2 * L * sinA) / gait.duty;
-    return { gait, cycle, sinA, phase: start + t * gait.cadence, env: 1 };
+    return { gait, cycle, sinA, phase: start + t * cadence, env: 1 };
   }
   const speed = travel.total / Math.max(1e-6, travel.time);
-  const want = Math.min(sinMax, Math.max(sinMin, (speed * gait.duty) / (2 * L * gait.cadence)));
+  const want = Math.min(sinMax, Math.max(sinMin, (speed * gait.duty) / (2 * L * cadence)));
   const halves = Math.max(1, Math.ceil((2 * travel.total * gait.duty) / (2 * L * want)));
   const cycle = (2 * travel.total) / halves;
   const sinA = Math.min(sinMax, (cycle * gait.duty) / (2 * L));

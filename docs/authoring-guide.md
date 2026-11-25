@@ -206,8 +206,11 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   ankles. The legs bend it point by point, as a 2D rig skins cloth to
   bones: above the hips it goes with the body; below, its front edge
   follows the leg ahead and its back edge the one behind, so a stride pulls
-  it taut between the knees and the hem stays one line; below the knee it
-  hangs, turning about a third as far as the shin. The legs under it are
+  it taut between the knees and the hem stays one line. The legs carry it
+  along (as far as each leg moves at that height), not tipped with the
+  thigh, so a level hem stays nearly level in a stride and a border along
+  it keeps its pattern; below the knee it hangs, turning about a third as
+  far as the shin. The legs under it are
   shins and feet, starting part way down the thigh (one drawn up to the
   hip shows behind the cloth in a stoop); the check wants the skirt over
   both hips instead. Draw it in absolute path commands: a relative path
@@ -1081,7 +1084,10 @@ Default durations in brackets.
 `duration` overrides any default. Left out, a walk lasts its distance ÷
 220 px/s (`run` ÷ 420): about 6 s across a 1280 px frame, 7–8 s from off
 one side to off the other. A walk keeps a walking rhythm up to about the
-walker's own on-screen height a second (perspective included); faster, the
+walker's own on-screen height a second (perspective included), however
+long its legs are drawn: longer legs step slower and further, swinging as
+far (a person drawn with human proportions, hips about half their height,
+takes about two steps a second at the default pace); faster, the
 stride stops growing and the legs patter. The default pace is that limit
 for a 220 px child and 2–4× it for a dog or a mouse, so give a small walker
 a longer `duration` unless it should scurry. Walks start and end feet
