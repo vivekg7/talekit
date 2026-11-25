@@ -50,7 +50,9 @@ const USAGE = `talekit — 2D films, reels and animations made by AI agents
                                                at its beats (into out/critic/)
   talekit cover <dir> <shotId> -t <sec> --title "…" [--sub "…"] [--tag "…"]
                 [--zoom 1.3 --focus x,y] [--quiet] [--banner] [-o file.png]
+                [--font "Georgia, serif" --color '#f3d9a4']
                                                the thumbnail (out/thumbnail.png, its command in .txt);
+                                               --font: a face for Latin words (default rounded Baloo 2);
                                                --banner: a 2560x1440 channel banner (out/banner.png)
   talekit voice <dir> [shotId]                 speak and hear the lines that have no audio yet
   talekit render <dir> [shotId] [-o file.mp4] [--silent]
@@ -102,6 +104,8 @@ async function main(argv: string[]): Promise<void> {
       title: { type: 'string' },
       sub: { type: 'string' },
       tag: { type: 'string' },
+      font: { type: 'string' },
+      color: { type: 'string' },
       zoom: { type: 'string' },
       focus: { type: 'string' },
       width: { type: 'string' },
@@ -292,6 +296,8 @@ async function main(argv: string[]): Promise<void> {
         focus: values.focus ? { x: fx, y: fy } : undefined,
         banner: values.banner,
         quiet: values.quiet,
+        font: values.font,
+        color: values.color,
       });
       const name = values.banner ? 'banner.png' : 'thumbnail.png';
       const file = values.out ?? path.join(projectPaths(dir).out, name);
@@ -306,6 +312,8 @@ async function main(argv: string[]): Promise<void> {
         ['--tag', values.tag],
         ['--zoom', values.zoom],
         ['--focus', values.focus],
+        ['--font', values.font],
+        ['--color', values.color],
         ['-o', values.out],
       ];
       const command = ['talekit cover .', q(shotId)]

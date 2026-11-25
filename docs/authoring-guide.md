@@ -74,6 +74,11 @@ frames)` are full size. Fix with `patch_shot(path, shotId, …)`: `edit`
    a 2560 × 1440 YouTube banner (`out/banner.png`) instead: words in the
    1546 × 423 middle, no bubbles or captions; a low `--focus` with `--zoom`
    lifts the cast into it.
+   The words are in a rounded, playful face by default. `--font` sets
+   English words in another, as in
+   `--font "Iowan Old Style, Georgia, serif"` (Hindi keeps the rounded
+   one), and `--color '#f3d9a4'` recolours the title: a channel for
+   grown-ups uses both.
    `out/youtube.txt` (both): title on line 1 (≤ 100 characters), blank
    line, description: 2–4 sentences teasing the turn without the ending,
    the moral, chapters (film only), hashtags, in the film's language and

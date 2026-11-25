@@ -1,6 +1,7 @@
 import { frameSvg } from './sketch.js';
 import { cullOffFrame } from '../engine/cull.js';
-import { shapedText, shapedWidth } from '../engine/glyphs.js';
+import { needsShaping, shapedText, shapedWidth } from '../engine/glyphs.js';
+import { escapeXml } from '../engine/svg.js';
 import type { Project, Shot } from '../engine/types.js';
 import { innerSvg } from './sheets.js';
 
@@ -17,6 +18,13 @@ export interface CoverText {
   banner?: boolean;
   /** The frame without bubbles or captions (a banner always is). */
   quiet?: boolean;
+  /**
+   * A font family for words in Latin script, in place of the bundled rounded Baloo 2: a
+   * channel for grown-ups wants its own face, not a kids' one. Devanagari keeps Baloo.
+   */
+  font?: string;
+  /** The title's colour (default a warm yellow). */
+  color?: string;
 }
 
 /**
@@ -27,6 +35,17 @@ export interface CoverText {
 export const BANNER = { width: 2560, height: 1440, safeWidth: 1546, safeHeight: 423 };
 
 const INK = '#2e2633';
+
+type Words = Parameters<typeof shapedText>[1] & { bold: true };
+
+/** A run of words over the picture: shaped outlines, or `<text>` in `font` when one is given and the words are Latin. */
+function words(text: string, o: Words, font?: string): string {
+  if (!font || needsShaping(text)) return shapedText(text, o);
+  const stroke = o.stroke
+    ? ` stroke='${o.stroke.color}' stroke-width='${o.stroke.width}' stroke-linejoin='round' paint-order='stroke'`
+    : '';
+  return `<text x='${o.x}' y='${o.y}' font-family='${escapeXml(font)}' font-size='${o.fontSize}' font-weight='bold' text-anchor='middle' fill='${o.fill}'${stroke}>${escapeXml(text)}</text>`;
+}
 
 /**
  * A thumbnail: one frame of a shot with the title set over it. A film's sits on the left
@@ -48,8 +67,11 @@ export function coverSvg(project: Project, shot: Shot, t: number, o: CoverText):
   const inner = z === 1 ? drawn : cullOffFrame(drawn, [z, 0, 0, z, dx, dy], W, H);
   const push = z === 1 ? '' : ` transform='translate(${dx} ${dy}) scale(${z})'`;
 
+  // Words in another font are measured in Baloo too; a book serif's bold capitals run up to
+  // a quarter wider, so they get that much more room.
+  const wide = (text: string) => (o.font && !needsShaping(text) ? 1.3 : 1);
   const fit = (text: string, max: number, want: number) =>
-    Math.min(want, (want * max) / shapedWidth(text, want, true));
+    Math.min(want, (want * max) / (shapedWidth(text, want, true) * wide(text)));
   // The banner's safe area, in frame units.
   const safeW = (W * BANNER.safeWidth) / BANNER.width;
   const safeH = (H * BANNER.safeHeight) / BANNER.height;
@@ -78,30 +100,38 @@ export function coverSvg(project: Project, shot: Shot, t: number, o: CoverText):
     over += `<rect width='${W}' height='${tall ? 470 : 260}' fill='url(#tk-wash)'/>`;
   }
   if (o.sub && ssize) {
-    over += shapedText(o.sub, {
-      x: cx,
-      y: ty - tsize,
-      fontSize: ssize,
-      fill: '#ffe9b0',
-      bold: true,
-      stroke: { color: INK, width: o.banner ? ssize * 0.2 : 8 },
-    });
+    over += words(
+      o.sub,
+      {
+        x: cx,
+        y: ty - tsize,
+        fontSize: ssize,
+        fill: '#ffe9b0',
+        bold: true,
+        stroke: { color: INK, width: o.banner ? ssize * 0.2 : 8 },
+      },
+      o.font
+    );
   }
-  over += shapedText(o.title, {
-    x: cx,
-    y: ty,
-    fontSize: tsize,
-    fill: '#ffd23f',
-    bold: true,
-    stroke: { color: INK, width: tsize * 0.16 },
-  });
+  over += words(
+    o.title,
+    {
+      x: cx,
+      y: ty,
+      fontSize: tsize,
+      fill: o.color ?? '#ffd23f',
+      bold: true,
+      stroke: { color: INK, width: tsize * 0.16 },
+    },
+    o.font
+  );
   if (o.tag && gsize) {
     const size = gsize;
     const w = shapedWidth(o.tag, size, true) + size * 1.2;
     const y = ty + tsize * 0.55;
     const tilt = `rotate(-3 ${cx} ${y})`;
     over += `<rect x='${cx - w / 2}' y='${y}' width='${w}' height='${size * 1.5}' rx='${size * 0.4}' fill='#c8342b' stroke='${INK}' stroke-width='5' transform='${tilt}'/>`;
-    over += `<g transform='${tilt}'>${shapedText(o.tag, { x: cx, y: y + size * 1.08, fontSize: size, fill: '#fff', bold: true })}</g>`;
+    over += `<g transform='${tilt}'>${words(o.tag, { x: cx, y: y + size * 1.08, fontSize: size, fill: '#fff', bold: true }, o.font)}</g>`;
   }
   return `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}'><g${push}>${inner}</g>${over}</svg>`;
 }

@@ -82,4 +82,14 @@ describe('a cover', () => {
     );
     expect(differ).toBe(true);
   });
+  it('sets Latin words in a given font and colour, and keeps Devanagari shaped', () => {
+    const font = { font: 'Iowan Old Style, Georgia, serif', color: '#f3d9a4' };
+    const latin = coverSvg(p, p.shots[0], 1, { title: "DON'T LOOK BACK", ...font });
+    expect(latin).toContain("font-family='Iowan Old Style, Georgia, serif'");
+    expect(latin).toContain("fill='#f3d9a4'");
+    expect(latin).toContain('DON&apos;T LOOK BACK');
+    const hindi = coverSvg(p, p.shots[0], 1, { title: 'पतंग', ...font });
+    expect(hindi.slice(hindi.indexOf("fill='url(#tk-wash)'"))).not.toContain('font-family=');
+    expect(words(hindi)).toHaveLength(1);
+  });
 });
