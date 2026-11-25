@@ -4,7 +4,7 @@ import { rotate, type Pt } from '../src/engine/chain.js';
 import { toRoot } from '../src/engine/gait.js';
 import { emptyPose } from '../src/engine/motion.js';
 import { RIGS, rigOf } from '../src/engine/rigs.js';
-import { bendArm, bendTorso, spineTurn } from '../src/engine/skin.js';
+import { bendArm, bendTorso, mapPoints, spineTurn } from '../src/engine/skin.js';
 import { drapeSkirt } from '../src/engine/skirt.js';
 import { CharacterSchema } from '../src/engine/types.js';
 import { LIBRARY } from '../src/library/index.js';
@@ -109,5 +109,15 @@ describe('the torso bent along its spine', () => {
       })
     );
     expect(set.parts.torso.pivot).toEqual([100, 250]);
+  });
+});
+
+describe('mapPoints on a rect', () => {
+  it('turns it into a path and keeps its stroke-width', () => {
+    const rect = `<rect x='0' y='0' width='10' height='20' fill='red' stroke='black' stroke-width='2'/>`;
+    const out = mapPoints(rect, (p) => p, 4);
+    expect(out).toMatch(/^<path /);
+    expect(out).toContain(`stroke-width='2'`);
+    expect(out).not.toMatch(/(?<![\w-])(width|height|x|y)='/);
   });
 });

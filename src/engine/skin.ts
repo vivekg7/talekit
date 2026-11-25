@@ -229,7 +229,8 @@ function refined(svg: string, step: number): string {
       const a: Record<string, number> = {};
       for (const [, k, v] of attrs.matchAll(/\b([\w-]+)='([^']*)'/g)) a[k] = parseFloat(v);
       const without = (names: string[]) =>
-        attrs.replace(new RegExp(`\\s*\\b(?:${names.join('|')})='[^']*'`, 'g'), '');
+        // Not \b: `width` would match inside `stroke-width`.
+        attrs.replace(new RegExp(`\\s*(?<![\\w-])(?:${names.join('|')})='[^']*'`, 'g'), '');
       if (tag === 'path') {
         return `<path${attrs.replace(/\bd='([^']*)'/, (_, d: string) => `d='${cutPath(d, step)}'`)}${close}>`;
       }
