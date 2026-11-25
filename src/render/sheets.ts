@@ -154,73 +154,124 @@ function sheetArchery(archer: Character): { bow: Character; arrow: Character } {
 }
 
 /**
- * An archer's cells, drawn by the engine itself: the bow held up at full draw (level, and
- * up at a bird), and the moment after the arrow is loosed, from a little shot of their own.
+ * A cell drawn by the engine itself from a little shot of its own: `character` at the middle
+ * of the floor with `props` (each cast there too; `hidden` ones start unseen) and `actions`,
+ * at `t`. As the frame draws them: a prop in the far hand behind (`under`), the rest over
+ * the body, under the arm that works them (the near arm, or the hand on an instrument's
+ * strings), which is drawn again on top (see compose.ts).
  */
-function archeryCells(character: Character): Cell[] {
-  const { bow, arrow } = sheetArchery(character);
+function shotCell(
+  character: Character,
+  props: Character[],
+  actions: unknown[],
+  label: string,
+  t: number,
+  hidden: string[] = []
+): Cell {
   const rig = rigOf(character);
   const s = character.height / rig.height;
   const at = { x: 500, y: 1000 };
-  const eye = at.y - character.height * 0.72;
-  const shotOf = (up: number) =>
-    ShotSchema.parse({
-      id: 'sheet',
-      scene: 'sheet',
-      duration: 10,
-      cast: {
-        [character.id]: { at },
-        'sheet-bow': { at },
-        'sheet-arrow': { at, visible: false },
-      },
-      actions: [
+  const shot = ShotSchema.parse({
+    id: 'sheet',
+    scene: 'sheet',
+    duration: 10,
+    cast: {
+      [character.id]: { at },
+      ...Object.fromEntries(
+        props.map((p) => [p.id, { at, ...(hidden.includes(p.id) ? { visible: false } : {}) }])
+      ),
+    },
+    actions,
+  });
+  const p: Project = {
+    meta: ProjectMetaSchema.parse({ title: 'sheet', width: 1000, height: 1000 }),
+    characters: { [character.id]: character, ...Object.fromEntries(props.map((c) => [c.id, c])) },
+    scenes: { sheet: SceneSchema.parse({ id: 'sheet', name: 'sheet', svg: '' }) },
+    shots: [shot],
+  };
+  const frame = resolveFrame(p, shot, t);
+  const who = frame.actors.find((a) => a.id === character.id)!;
+  let under = '';
+  let over = '';
+  for (const a of frame.actors) {
+    if (a.id === character.id) continue;
+    if (a.behind) under += renderActor(a, t);
+    if (a.behind) over += renderArchery(a);
+    else over += renderActor(a, t) + renderArchery(a);
+  }
+  // From the little shot's scene into the character's box, kept inside the cell.
+  const id = `tk-sheet-${label.replace(/\W/g, '')}`;
+  const place = (svg: string, key: string) =>
+    `<defs><clipPath id='${id}-${key}'><rect x='${rig.width / 2 - 82}' y='-120' width='214' height='540'/></clipPath></defs>` +
+    `<g clip-path='url(#${id}-${key})'><g transform='translate(${rig.width / 2} ${rig.height}) scale(${n(1 / s)}) translate(${-at.x} ${-at.y})'>${svg}</g></g>`;
+  return {
+    label,
+    pose: poseFor(who, t),
+    under: place(under, 'under'),
+    extra: place(over, 'over'),
+    nearOver: true,
+    shift: 25,
+  };
+}
+
+/**
+ * An archer's cells: the bow held up at full draw (level, and up at a bird), and the moment
+ * after the arrow is loosed.
+ */
+function archeryCells(character: Character): Cell[] {
+  const { bow, arrow } = sheetArchery(character);
+  const eye = 1000 - character.height * 0.72;
+  const cell = (label: string, up: number, t: number): Cell =>
+    shotCell(
+      character,
+      [bow, arrow],
+      [
         { t: 0, actor: 'sheet-bow', attach: character.id },
         {
           t: 0,
           actor: character.id,
           do: 'aim',
-          to: { x: at.x + 2000, y: eye - 2000 * Math.tan((up * Math.PI) / 180) },
+          to: { x: 2500, y: eye - 2000 * Math.tan((up * Math.PI) / 180) },
           arrow: 'sheet-arrow',
           duration: 8,
         },
         { t: 2, actor: character.id, do: 'shoot' },
       ],
-    });
-  const project = (shot: Shot): Project => ({
-    meta: ProjectMetaSchema.parse({ title: 'sheet', width: 1000, height: 1000 }),
-    characters: { [character.id]: character, 'sheet-bow': bow, 'sheet-arrow': arrow },
-    scenes: { sheet: SceneSchema.parse({ id: 'sheet', name: 'sheet', svg: '' }) },
-    shots: [shot],
-  });
-  const cell = (label: string, up: number, t: number): Cell => {
-    const p = project(shotOf(up));
-    const frame = resolveFrame(p, p.shots[0], t);
-    const who = frame.actors.find((a) => a.id === character.id)!;
-    // As the frame draws them: the bow in the far hand behind the archer; its string and the
-    // arrow over him, under his near arm (see compose.ts).
-    let under = '';
-    let over = '';
-    for (const a of frame.actors) {
-      if (a.id === character.id) continue;
-      if (a.behind) under += renderActor(a, t);
-      if (a.behind) over += renderArchery(a);
-      else over += renderActor(a, t) + renderArchery(a);
-    }
-    // From the little shot's scene into the archer's box, kept inside the cell.
-    const id = `tk-sheet-${label.replace(/\W/g, '')}`;
-    const place = (svg: string, key: string) =>
-      `<defs><clipPath id='${id}-${key}'><rect x='${rig.width / 2 - 82}' y='-120' width='214' height='540'/></clipPath></defs>` +
-      `<g clip-path='url(#${id}-${key})'><g transform='translate(${rig.width / 2} ${rig.height}) scale(${n(1 / s)}) translate(${-at.x} ${-at.y})'>${svg}</g></g>`;
-    return {
       label,
-      pose: poseFor(who, t),
-      under: place(under, 'under'),
-      extra: place(over, 'over'),
-      nearOver: true,
-      shift: 25,
-    };
-  };
+      t,
+      ['sheet-arrow']
+    );
   return [cell('aim', 8, 1.2), cell('aim: up 35°', 35, 1.2), cell('shoot: loosed', 8, 2.012)];
+}
+
+/** A person playing a plain lyre (`play`): held before the chest, a hand on its strings. */
+function playCell(character: Character): Cell {
+  const lyre = CharacterSchema.parse({
+    id: 'sheet-lyre',
+    name: 'lyre',
+    rig: 'simple',
+    height: Math.round(character.height * 0.3),
+    grip: [142, 90],
+    strings: [100, 110],
+    colors: { line: '#3a2a1a' },
+    parts: {
+      body:
+        `<path d='M70 150 Q40 90 58 30 L70 32 Q56 90 82 150 Z M130 150 Q160 90 142 30 L130 32 Q144 90 118 150 Z' fill='#5a4030'/>` +
+        `<rect x='56' y='32' width='88' height='10' fill='#7a5230'/>` +
+        `<path d='M86 42 L86 170 M95 42 L95 170 M105 42 L105 170 M114 42 L114 170' stroke='#e9d8a6' stroke-width='2'/>` +
+        `<ellipse cx='100' cy='168' rx='44' ry='32' fill='#b5772e'/>`,
+    },
+  });
+  return shotCell(
+    character,
+    [lyre],
+    [
+      { t: 0, actor: 'sheet-lyre', attach: character.id },
+      { t: 0, actor: character.id, do: 'play', duration: 8 },
+    ],
+    'play',
+    2
+  );
 }
 
 /** A bow's own cells: its string, straight, and the bow drawn with the string pulled back. */
@@ -398,6 +449,8 @@ export function characterSheetSvg(character: Character): string {
           { ...make('dig: blow', withVerb('dig', 0.58)), zoom: 0.8, shift: 30 },
           // Drawing a bow, held at full draw, and just loosed.
           ...archeryCells(character).map((c) => ({ ...c, pose: faced(c.pose) })),
+          // Playing an instrument, a hand on its strings.
+          ...[playCell(character)].map((c) => ({ ...c, pose: faced(c.pose) })),
           // A small bow and a deep one, a duck, kneeling on one knee and on both, a laugh
           // and a chuckle.
           {
@@ -546,7 +599,8 @@ export function characterSheetSvg(character: Character): string {
     // A bow's string, which the engine draws: straight, drawn into the bow's own part so it
     // moves with it, unless the cell pulls it back.
     const strung = character.bowstring && !cell.extra ? withString(character) : character;
-    const near = (part: string) => onNearArm(rig, part);
+    // Drawn again over `extra`: the near arm, or the hand on an instrument's strings.
+    const near = (part: string) => onNearArm(rig, part, cell.pose.pluck);
     let body = cell.end
       ? endBody(character, cell.end.view, 'walk', cell.end.phase, DAYLIGHT)
       : cell.nearOver
@@ -1108,6 +1162,7 @@ export function constructionSheetSvg(character: Character): string {
   if (character.tip) parts += marker(...character.tip, 'tip');
   if (character.mark) parts += marker(...character.mark, 'mark');
   if (character.saddle) parts += marker(...character.saddle, 'saddle');
+  if (character.strings) parts += marker(...character.strings, 'strings');
   // A bow's string, from tip to tip, and where the arrow sits on it.
   if (character.bowstring) {
     const [[ax, ay], [bx, by]] = character.bowstring;

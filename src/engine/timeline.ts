@@ -979,6 +979,23 @@ export function touchPoint(
   return holdPoint(a, poseFor(a, t));
 }
 
+/**
+ * A `play` by `id`: which hand the instrument it carries (a prop with `strings`) is in, and
+ * where its strings are from that hand, in the player's box (both drawn upright, facing right).
+ */
+function playing(project: Project, shot: Shot, id: string, t: number): VerbHow {
+  const pid = carrying(project, shot, id, t, (c) => c?.strings);
+  const me = project.characters[id];
+  if (pid === undefined || !me) return {};
+  const prop = project.characters[pid];
+  const [gx, gy] = gripOf(prop, lookAt(shot, pid, t));
+  const [sx, sy] = prop.strings!;
+  const k =
+    ((prop.height / rigOf(prop).height) * shot.cast[pid].scale) /
+    ((me.height / rigOf(me).height) * shot.cast[id].scale);
+  return { far: inFarHand(shot, pid, t), strings: [k * (sx - gx), k * (sy - gy)] };
+}
+
 /** Where a carried prop goes, as heldPoint, from its holder as it stands and is posed. */
 interface Held {
   point: Point;
@@ -1651,6 +1668,7 @@ export function resolveActor(
         const d = actionDuration(a);
         if (t < a.t + d) {
           const v: ActiveVerb = { verb, u: (t - a.t) / d, span: d, ...howOf(a) };
+          if (verb === 'play') Object.assign(v, playing(project, shot, id, t));
           verbs.push(v);
           const to = a.to;
           if (

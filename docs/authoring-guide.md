@@ -1049,6 +1049,10 @@ Default durations in brackets.
 - `pull` (3 s, 3 jerks): both hands haul on `to`, leaning back, a jerk on
   each beat; on a prop with `attach`, it comes free on the last
   ([Pulling](#pulling-pull)).
+- `play` (4 s): an instrument the player carries (a prop with `strings`)
+  comes up before the chest in the hand it is in, and the other hand
+  strokes its strings, drawn over it; stood, sat or cross-legged. Add the
+  music yourself (a `sound` every phrase).
 
 `duration` overrides any default. Left out, a walk lasts its distance ÷
 220 px/s (`run` ÷ 420): about 6 s across a 1280 px frame, 7–8 s from off
@@ -1105,6 +1109,12 @@ carrier.
   the grip); `dig`, `strike`, and `hold`/`wipe` with `to` land it. The
   construction sheet marks `hold`, `grip`, `tip`, bowstring, `nock`,
   `mark`.
+- **`strings`**: makes the prop an instrument played by hand (a lyre, a
+  harp, a lute): the middle of its strings in the box,
+  `"strings": [100, 104]`. Draw it upright as held to play, the `grip`
+  where the holding hand takes it: on its outer edge (a lyre's far arm),
+  or the hand is hidden behind it. A `play` puts the strings before the chest whatever the
+  grip, and the other hand on them.
 - **Let go**: `"attach": false`; it falls to its carrier's floor (past the
   branch of someone up a tree) and bounces once. Use `putdown` to place it
   (never `move`); `set.at` places it instantly.

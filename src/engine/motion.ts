@@ -108,6 +108,11 @@ export interface Pose {
    */
   bow?: { deg: number; turn: number; draw: number; twang?: number; raise: number; hand: number };
   /**
+   * Playing an instrument (`play`): the arm whose hand is on its strings, drawn over the
+   * instrument, which is drawn over the rest of the player.
+   */
+  pluck?: string;
+  /**
    * A person settling into a posture a part may be drawn in (`POSTURES`), `w` how far in
    * (0..1). `depth` is how far above the seat the hips are when sat, `seat` the height of the
    * seat over its floor, and `drop` how far down the posture puts the body (`dy`) once in.
@@ -254,6 +259,7 @@ export const VERB_DURATION: Partial<Record<Verb, number>> = {
   kneel: 2.5,
   laugh: 1.5,
   pull: 3,
+  play: 4,
 };
 
 /**
@@ -270,6 +276,11 @@ export interface VerbHow {
   count?: number;
   /** A pull that frees what it hauls on: it comes loose on the last jerk (`pullFree`). */
   free?: boolean;
+  /**
+   * A `play`: where the instrument's strings are from the hand that carries it, in the
+   * player's box as it faces (`Character.strings`, scaled to the player).
+   */
+  strings?: Pt;
 }
 
 /** How big a bow, a duck, a laugh and a pull are left to themselves (`Action.amount`). */
@@ -1010,6 +1021,38 @@ function aimPose(
     raise,
     hand: handOver && down === 0 ? held : 1,
   };
+}
+
+/**
+ * Playing: `hz` strokes a second across the strings, each `sweep` box units wide; the
+ * strings held `out` of the hip-to-shoulder length in front of the hips and `up` of it above
+ * them, whatever the instrument; the head bowed `nod` degrees to it.
+ */
+const PLAY = { hz: 1.6, sweep: 9, out: 0.42, up: 0.5, nod: 7 };
+
+/**
+ * An instrument played `e` seconds in, `k` of the way into the pose: the hand carrying it
+ * (`far`, the far hand) holds it before the chest, the other goes to its strings (`strings`
+ * from the carrying hand) and strokes across them, drawn over it (`Pose.pluck`).
+ */
+function playPose(rig: Rig, pose: Pose, k: number, e: number, far: boolean, strings: Pt): void {
+  const hip = rig.parts.torso.pivot;
+  const shoulder = rig.parts.armR.pivot;
+  const len = hip[1] - shoulder[1];
+  const [x, y] = toRoot(rig, pose, 'torso', [hip[0] + PLAY.out * len, hip[1] - PLAY.up * len]);
+  const chest: Pt = [x + pose.dx, y + pose.dy];
+  const at: Pt = [chest[0] - strings[0], chest[1] - strings[1]];
+  pose.rot.head = (pose.rot.head ?? 0) + PLAY.nod * k;
+  reachTo(rig, pose, at, k, 'none', far);
+  // A stroke: quick across, easing back; a little lift at the end of each.
+  const s = (e * PLAY.hz) % 1;
+  const across = s < 0.35 ? easeInOut(s / 0.35) : 1 - easeInOut((s - 0.35) / 0.65);
+  const on: Pt = [
+    chest[0] + PLAY.sweep * (across - 0.5),
+    chest[1] - 3 * Math.sin(Math.PI * across),
+  ];
+  reachTo(rig, pose, on, k, 'none', !far);
+  if (k > 0.5) pose.pluck = ((!far && rig.farHold) || rig.hold).part;
 }
 
 /** Strokes a second of a `swim`: the quick churn of a paddle, not a stride. */
@@ -1993,6 +2036,15 @@ export function applyVerb(
       const { k, haul, stagger } = pullBeats(u, span, how.count, how.free);
       if (humanoid) pullPose(rig, pose, to ?? pullAt(rig), k, haul, stagger, amount);
       else pose.dx -= 8 * amount * (0.6 + 0.4 * haul) * k + 8 * Math.sin(Math.PI * stagger);
+      break;
+    }
+    case 'play': {
+      // The instrument up before the chest in the hand that carries it, the other hand on
+      // its strings, sweeping across them a stroke at a time, the head bowed to it.
+      const ease = Math.min(0.3, 0.6 / Math.max(span, 0.6));
+      const k = settle(u, ease, ease);
+      if (humanoid) playPose(rig, pose, k, u * span, far, how.strings ?? [0, -40]);
+      else pose.rot.body = (pose.rot.body ?? 0) + 3 * k * Math.sin(u * span * TAU * PLAY.hz);
       break;
     }
     case 'aim':

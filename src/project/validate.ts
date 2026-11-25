@@ -755,6 +755,17 @@ function archery(shot: Shot, project: Project, a: Action, w: string): Problem[] 
     else if (shot.actions.some((b) => b.actor === a.arrow && b.attach && b.t <= a.t))
       warn(`arrow: '${a.arrow}' is carried; let go of it before it goes on the string`);
   }
+  if (a.do === 'play') {
+    const held = Object.keys(shot.cast).some(
+      (id) => project.characters[id]?.strings && holderAt(shot, id, a.t) === a.actor
+    );
+    if (!held)
+      warn(
+        `'${a.actor}' holds no instrument when the play begins: attach a prop with 'strings' to them first`
+      );
+    if (project.characters[a.actor]?.rig !== 'humanoid')
+      warn(`play holds an instrument in a person's two hands; '${a.actor}' only sways`);
+  }
   if (a.do === 'shoot') {
     const mine = releases(shot).find(
       (r) => r.t === a.t && (r.archer === a.actor || r.arrow === a.actor)

@@ -442,7 +442,7 @@ const HAND_VERBS: ReadonlySet<Verb> = new Set<Verb>([
   'strike',
   'eat',
 ]);
-const TWO_HANDS: ReadonlySet<Verb> = new Set<Verb>(['aim', 'swim', 'dig', 'pull']);
+const TWO_HANDS: ReadonlySet<Verb> = new Set<Verb>(['aim', 'swim', 'dig', 'pull', 'play']);
 
 /**
  * Arms showing a variant drawn in a pose of its own (`Character.hands`): held as drawn,
@@ -1379,8 +1379,8 @@ export function handIn(
  * The parts of the arm that holds (`Rig.hold`) and what hangs from it: the near arm, which
  * draws a bow's string, drawn over the string and the arrow (see compose.ts).
  */
-export function onNearArm(rig: Rig, name: string): boolean {
-  return chainOf(rig, name).includes(rig.hold.part);
+export function onNearArm(rig: Rig, name: string, arm = rig.hold.part): boolean {
+  return chainOf(rig, name).includes(arm);
 }
 
 /**

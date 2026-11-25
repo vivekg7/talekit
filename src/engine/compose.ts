@@ -623,6 +623,15 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     if (!riders.has(actor.id)) return undefined;
     return (part) => !nearWing(actor.character, pose, part);
   };
+  // An instrument being played (`Pose.pluck`) is drawn with its player, over the body and
+  // under the hand on its strings.
+  const played = new Map<number, number>();
+  for (const [i, { actor, pose }] of posed.entries()) {
+    if (!pose.pluck) continue;
+    const j = posed.findIndex((o) => o.actor.heldBy === actor.id && !!o.actor.character.strings);
+    if (j >= 0) played.set(i, j);
+  }
+  const playedBy = new Set(played.values());
   const bubbles: string[] = [];
   // The near side of a splash or ring on a waterline, over the water's foreground band.
   let onWater = '';
@@ -703,7 +712,26 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
           bl.tone
         )}</g>`;
       }
-    } else
+    } else if (played.has(i)) {
+      const o = posed[played.get(i)!];
+      const rig = rigOf(actor.character);
+      const hand = (part: string) => onNearArm(rig, part, pose.pluck);
+      const ol = lightOf(o.actor, w, fires, sun, air, depth);
+      world +=
+        lit(
+          renderActor(
+            actor,
+            frame.t,
+            pose,
+            light,
+            only((part) => !hand(part))
+          ) + renderSoil(actor),
+          `tk-lit-${i}`,
+          tone
+        ) +
+        lit(renderActor(o.actor, frame.t, o.pose, ol.light), `tk-lit-${i}-played`, ol.tone) +
+        lit(renderActor(actor, frame.t, pose, light, only(hand)), `tk-lit-${i}-pluck`, tone);
+    } else if (!playedBy.has(i))
       world += lit(
         renderActor(actor, frame.t, pose, light, kept) + renderArchery(actor) + renderSoil(actor),
         `tk-lit-${i}`,

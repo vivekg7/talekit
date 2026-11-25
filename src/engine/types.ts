@@ -219,6 +219,12 @@ export const CharacterSchema = z.object({
     .describe(
       "Makes this prop a bow: the two ends of its string, [[x, y], [x, y]] in the box, the top one first, where the string is tied at the tips. Draw the bow without a string, the grip (`grip`) in the middle of the stave and the string side toward the left (the archer's side, facing right): the engine draws the string, pulls it back to the hand in an `aim` and turns the bow to stand across the line of the aim"
     ),
+  strings: z
+    .tuple([z.number(), z.number()])
+    .optional()
+    .describe(
+      "Makes this prop an instrument played by hand (a lyre, a harp, a lute): the middle of its strings, [x, y] in the box, where the playing hand strokes. Draw it upright as it is held to play, the grip (`grip`) where the holding hand takes it (a lyre's sound box or arm). A `play` by its carrier holds it up before the chest in the hand it is in and puts the other hand on the strings, drawn over it"
+    ),
   nock: z
     .tuple([z.number(), z.number()])
     .optional()
@@ -876,6 +882,7 @@ export const VerbSchema = z.enum([
   'kneel',
   'laugh',
   'pull',
+  'play',
 ]);
 export type Verb = z.infer<typeof VerbSchema>;
 

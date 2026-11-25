@@ -7,6 +7,7 @@ import { RIGS, rigOf, type Rig } from '../src/engine/rigs.js';
 import { resolveFrame, type ActorState } from '../src/engine/timeline.js';
 import { CharacterSchema, ShotSchema, type Project } from '../src/engine/types.js';
 import { timeActions } from '../src/engine/voice.js';
+import { validateShot } from '../src/project/validate.js';
 import { LIBRARY } from '../src/library/index.js';
 
 const PLATE = CharacterSchema.parse({
@@ -17,12 +18,22 @@ const PLATE = CharacterSchema.parse({
   parts: { body: `<ellipse cx='100' cy='180' rx='90' ry='20' fill='white'/>` },
 });
 
+const LYRE = CharacterSchema.parse({
+  id: 'lyre',
+  name: 'Lyre',
+  rig: 'simple',
+  height: 50,
+  grip: [140, 90],
+  strings: [100, 110],
+  parts: { body: `<ellipse cx='100' cy='160' rx='40' ry='40' fill='#a60'/>` },
+});
+
 function project(cast: Record<string, unknown>, actions: unknown[]): Project {
   const shot = ShotSchema.parse({ id: 's', scene: 'park', duration: 8, cast, actions });
   const c = LIBRARY.characters;
   return {
     meta: { title: 't', width: 1280, height: 720, fps: 24, font: 'sans-serif' },
-    characters: { kid: c.kid, dog: c.dog, bird: c.bird, plate: PLATE },
+    characters: { kid: c.kid, dog: c.dog, bird: c.bird, plate: PLATE, lyre: LYRE },
     scenes: { park: LIBRARY.scenes.park },
     shots: [shot],
   };
@@ -278,6 +289,79 @@ describe('eat', () => {
     expect(camel.bow).toBeGreaterThan(70);
     expect(camel.mouth).toBeGreaterThan(178);
     expect(camel.mouth).toBeLessThan(195);
+  });
+});
+
+describe('play', () => {
+  const cast = { kid: { at: { x: 400, y: 640 } }, lyre: { at: { x: 400, y: 640 } } };
+  const playing = project(cast, [
+    { t: 0, actor: 'lyre', attach: 'kid' },
+    { t: 1, actor: 'kid', do: 'play', duration: 4 },
+  ]);
+  /** The lyre's strings in the scene, as it is drawn now. */
+  const strings = (t: number) => {
+    const l = at(playing, 'lyre', t);
+    const k = (LYRE.height / 200) * l.scale;
+    return { x: l.x + k * (110 - 100), y: l.y - k * (200 - 110) };
+  };
+  const hands = (t: number) => {
+    const kid = at(playing, 'kid', t);
+    const p = poseFor(kid, t);
+    return { near: holdPoint(kid, p), far: holdPoint(kid, p, true), kid, pose: p };
+  };
+
+  it('holds the instrument up before the chest and puts the other hand on its strings', () => {
+    const { far, kid, pose } = hands(3);
+    const h = kid.character.height;
+    const s = strings(3);
+    expect(dist(far, s)).toBeLessThan(10);
+    // Between the hips and the shoulders, in front of the body.
+    expect(kid.y - s.y).toBeGreaterThan(0.4 * h);
+    expect(kid.y - s.y).toBeLessThan(0.72 * h);
+    expect(s.x).toBeGreaterThan(kid.x);
+    expect(pose.pluck).toBe('armL');
+    // Before it, the instrument hangs at the side.
+    expect(kid.y - strings(0.5).y).toBeLessThan(kid.y - s.y - 0.1 * h);
+  });
+
+  it('strokes across the strings, and lets go of them when it ends', () => {
+    const xs = [3, 3.15, 3.3, 3.45].map((t) => hands(t).far.x);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(3);
+    expect(hands(5.5).pose.pluck).toBeUndefined();
+  });
+
+  it('draws the instrument over the player and the hand on the strings over it', () => {
+    // The far arm marked with a colour of its own, to find where it is drawn.
+    const arm = LIBRARY.characters.kid.parts.armL;
+    const mark = (v: string) => v + `<rect width='3' height='3' fill='#123457'/>`;
+    const kid = {
+      ...LIBRARY.characters.kid,
+      parts: {
+        ...LIBRARY.characters.kid.parts,
+        armL:
+          typeof arm === 'string'
+            ? mark(arm)
+            : Object.fromEntries(Object.entries(arm).map(([k, v]) => [k, mark(v)])),
+      },
+    };
+    const p = { ...playing, characters: { ...playing.characters, kid } };
+    const order = (t: number) => {
+      const svg = composeFrame(p, p.shots[0], t);
+      return Math.sign(svg.lastIndexOf('#123457') - svg.lastIndexOf('#a60'));
+    };
+    expect(order(0.5)).toBe(-1);
+    expect(order(3)).toBe(1);
+  });
+
+  it('warns of a play with no instrument in hand', () => {
+    const warns = (p: Project) =>
+      validateShot(p.shots[0], p)
+        .map((m) => m.message)
+        .join();
+    expect(warns(playing)).not.toMatch(/instrument/);
+    expect(warns(project(cast, [{ t: 1, actor: 'kid', do: 'play' }]))).toMatch(
+      /holds no instrument/
+    );
   });
 });
 
