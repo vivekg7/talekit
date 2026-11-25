@@ -624,6 +624,9 @@ are a few lines of our own.
   screen**: they cannot tell a pot floating in front of the floor from one
   standing further back, so the rest needs motion rules (no gliding `move`,
   gravity, `climb`).
+- **Held by archery**: an arrow on the string rests on a bow in hand (held,
+  but not by `attach`), and a loosed one flies; both had to be waived as
+  `support.air`. One cast in the air with no archery still floats.
 
 ### 8.1 Attention and gravity
 

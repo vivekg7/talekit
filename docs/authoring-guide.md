@@ -706,7 +706,8 @@ never `move`; a walker a `move` lifts off the ground is `support.air`.
 
 After saving, the engine plays the shot and checks every actor each 0.1 s.
 Already held up: carried (`attach`), riding (`on`), mid-`jump`, falling,
-`visible: false`, or past the frame's left or right edge; a `hidden` actor
+an arrow on the string of a bow in hand or in flight, `visible: false`, or
+past the frame's left or right edge; a `hidden` actor
 is still held to the ground; climbers are held to `climb` areas. Findings are errors
 (code, shot, time, who, where, a fix when mechanical) from `write_shot` and
 `patch_shot` (the first three pictured, ringed), `render` and `talekit

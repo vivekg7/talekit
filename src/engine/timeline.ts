@@ -166,6 +166,8 @@ export interface ActorState {
   nockedOn?: string;
   /** An arrow stuck in something: box units of it, from the head back, gone in. */
   bury?: number;
+  /** An arrow in flight, loosed and not yet in: archery carries it through the air. */
+  loosed?: boolean;
   /** An arrow in flight: the streak behind it, from its tail back, and its width. */
   streak?: { x1: number; y1: number; x2: number; y2: number; w: number };
   /** Mid-turn after a facing change: the old facing and progress 0..1. */
@@ -2871,6 +2873,7 @@ function arrowAt(
         visible: true,
         opacity: 1,
         locomotion: 'move',
+        loosed: true,
         streak:
           back > 1
             ? {

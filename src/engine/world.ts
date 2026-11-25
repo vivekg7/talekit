@@ -173,10 +173,13 @@ function spotOf(a: ActorState): { x: number; y: number; scale?: number } {
   return { x: r(a.x), y: r(a.y), ...(k !== 1 ? { scale: k } : {}) };
 }
 
-/** Held up by something the engine itself places it on, or out of sight: no check. */
+/**
+ * Held up by something the engine itself places it on, or out of sight: no check. An arrow
+ * on the string of a bow in hand rests on the bow, and one loosed is flying, not standing.
+ */
 function heldUp(a: ActorState, width: number): boolean {
   if (!a.visible || a.opacity <= 0.01) return true;
-  if (a.heldBy || a.on || a.falling) return true;
+  if (a.heldBy || a.on || a.falling || a.nockedOn || a.loosed) return true;
   if (a.verbs.some((v) => v.verb === 'jump')) return true;
   return a.x < 0 || a.x > width;
 }
@@ -487,7 +490,7 @@ function jumpRule(project: Project, shot: Shot, samples: Sample[]): Finding[] {
     for (let i = 1; i < samples.length; i++) {
       const a = samples[i - 1].actors.find((x) => x.id === id)!;
       const b = samples[i].actors.find((x) => x.id === id)!;
-      if (!seen(a) || !seen(b) || a.streak || b.streak || a.falling || b.falling) continue;
+      if (!seen(a) || !seen(b) || a.loosed || b.loosed || a.falling || b.falling) continue;
       // Carried through its carrier's turn or swung in a blow, it goes where the drawing
       // goes; so does an arrow on the string of a bow through its archer's turn.
       const archer = (s: Sample, x: ActorState) =>

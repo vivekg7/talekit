@@ -352,6 +352,25 @@ describe('archery', () => {
     expect(cues).toContain('arrow-thunk');
   });
 
+  it('holds an arrow up on the string of a bow in hand and in flight, not one left in the air', () => {
+    const floats = (p: Project) =>
+      shotFindings(p, p.shots[0]).filter(
+        (f) => f.code === 'support.air' && f.actors[0] === 'arrow'
+      );
+    // Nocked at the cheek, high off the ground, for seconds, then loosed at a spot far off.
+    const shot = project(cast, [
+      { t: 0, actor: 'bow', attach: 'kid' },
+      { t: 0.5, actor: 'kid', do: 'aim', to: { x: 1200, y: 300 }, arrow: 'arrow', duration: 8 },
+      { t: 5, actor: 'kid', do: 'shoot', to: { x: 1500, y: 300 }, duration: 1 },
+    ]);
+    expect(at(shot, 'arrow', 3).nockedOn).toBe('kid');
+    expect(at(shot, 'arrow', 5.5).loosed).toBe(true);
+    expect(floats(shot)).toEqual([]);
+    // Cast in the air with nothing holding it, it floats.
+    const left = project({ arrow: { at: { x: 600, y: 300 } } }, []);
+    expect(floats(left).map((f) => f.t)).toEqual([[0, 12]]);
+  });
+
   it('checks the staging: a bow in hand, an arrow in the cast, an aim to loose', () => {
     const msgs = (actions: unknown[]) => {
       const p = project(cast, actions);
