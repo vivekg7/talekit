@@ -233,13 +233,19 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   the rig's level thighs; the hands would hang off it). Not from behind. A
   `kneel` variant (and `legL`, `skirt` `""`) is the lower body down on
   one knee: cloth skinned to a raised thigh juts out along it, drawn it
-  drapes over the thigh and falls between the legs. Draw it on the
-  engine's kneeling skeleton (the back knee on the floor, the front
-  thigh level, the foot planted ahead; drawn three-quarters, the front
-  thigh and back shin foreshortened and the front foot lower, as
-  `kneel` below), as the box is when kneeling brings the hips down; the
-  arms are still the body's, so the hand finds the drawn knee. Both
-  knees down (`knees: 2`) keeps the bent legs.
+  drapes over the thigh and falls between the legs. Draw it hanging from
+  the hips as they are in the box: the back knee on the floor, the front
+  thigh out to the knee, the front foot planted ahead and the lowest
+  thing drawn (drawn three-quarters, the front thigh and back shin
+  foreshortened, as `kneel` below). The body kneels to fit the drawing,
+  not the knee `bends`: the hips come down until the front foot is on the
+  floor (12 units lower, nearer the viewer, drawn three-quarters), and
+  the legs reach to the knees as drawn, so a bend placed for the walk
+  never sinks the kneel. The front knee is read off the drawing as its
+  frontmost point between the hips and halfway down to the foot, so
+  draw nothing further out there. The arms are still the body's: the
+  holding hand comes to rest on top of the drawn knee. Both knees down
+  (`knees: 2`) keeps the bent legs.
 - **Lying drawn (`lie`)**: a person turned onto their back by `lie` is
   their standing drawing on its side, flat as a paper cut-out. Give
   `torso` a variant `lie`: the whole person lying on their back, head and

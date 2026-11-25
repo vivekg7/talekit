@@ -1527,7 +1527,10 @@ const KNEEL_NEAR = 12;
 /**
  * Down onto the back knee (`knees` 1: the front foot steps out in front, the holding hand
  * comes to rest on that knee) or both (2: hands on the thighs), `k` of the way. The shin of
- * a knee on the floor lies back along it.
+ * a knee on the floor lies back along it. A body drawn kneeling (`Rig.kneel`) kneels to fit
+ * the drawing rather than its bends: the hips come down until the drawing's lowest point
+ * (the front foot) is on the floor, and the legs reach to the knees as drawn, each half
+ * as long as it takes (`Pose.fore`), so the joints and the hand are where the drawing is.
  */
 function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   // The leg whose hip is drawn further back kneels and the other steps out, so the legs never
@@ -1539,17 +1542,27 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   // toward the viewer and the back shin lies back away, both foreshortened.
   const turned = knees === 1 && back === 'legR';
   const share = turned ? lerp(1, KNEEL_TURNED, k) : 1;
+  const drawn = knees === 1 ? rig.kneel : undefined;
   const hip = rig.parts[front].pivot[1];
-  const thigh = rig.bends[front][1] - hip;
-  const shin = (rig.height - rig.bends[front][1]) * share;
   const lean = KNEEL_LEAN / DEG;
-  pose.dy += (rig.height - KNEE_UP - thigh * Math.cos(lean) - hip) * k;
+  let thigh = rig.bends[front][1] - hip;
+  let shin = (rig.height - rig.bends[front][1]) * share;
+  let drop = rig.height - KNEE_UP - thigh * Math.cos(lean) - hip;
+  if (drawn) {
+    // The front foot, planted nearer the viewer when turned, is the drawing's lowest point.
+    drop = rig.height + (turned ? KNEEL_NEAR : 0) - drawn.bottom;
+    // The back thigh reaches from its hip down to the knee on the floor.
+    thigh = (rig.height - KNEE_UP - drop - rig.parts[back].pivot[1]) / Math.cos(lean);
+    shin = (rig.height - rig.bends[back][1]) * share;
+    (pose.fore ??= {})[back] = [lerp(1, legShare(rig, back, 0, thigh), k), share];
+  }
+  pose.dy += drop * k;
   const floor = rig.height - pose.dy;
   // A foot going down onto its knee slides back until the shin lies back along the floor,
   // rising a little to the heel so the toes, turned down, rest on the floor rather than in it.
   for (const leg of knees === 2 ? ['legL', 'legR'] : [back]) {
     const [px] = rig.parts[leg].pivot;
-    if (turned) (pose.fore ??= {})[leg] = [1, share];
+    if (turned && !drawn) (pose.fore ??= {})[leg] = [1, share];
     const heel = px + thigh * Math.sin(lean) - Math.sqrt(shin ** 2 - (TOES_UP - KNEE_UP) ** 2);
     footTo(rig, pose, leg, [lerp(px, heel, k), floor - TOES_UP * k]);
   }
@@ -1565,13 +1578,40 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   // The front foot is lifted on its way forward, not slid along the floor.
   const [px] = rig.parts[front].pivot;
   const lift = 14 * Math.sin(Math.PI * k);
-  if (turned) (pose.fore ??= {})[front] = [share, 1];
+  if (drawn) {
+    // Hip to the drawn knee, and on to where the foot is planted once down. The drawing
+    // hangs from the hips unturned, carried with the leg's own offset, as the posture shows it.
+    const as = {
+      ...pose,
+      rot: { ...pose.rot, [front]: 0 },
+      bend: { ...pose.bend, [front]: 0 },
+      fore: undefined,
+    };
+    const [hx, hy] = toRoot(rig, as, front, rig.parts[front].pivot);
+    const [kx, ky] = toRoot(rig, as, front, drawn.knee);
+    const step = KNEEL_STEP * (turned ? KNEEL_TURNED : 1);
+    const upper = legShare(rig, front, 0, Math.hypot(kx - hx, ky - hy));
+    const lower = legShare(rig, front, 1, Math.hypot(px + step - kx, drawn.bottom - ky));
+    (pose.fore ??= {})[front] = [lerp(1, upper, k), lerp(1, lower, k)];
+  } else if (turned) (pose.fore ??= {})[front] = [share, 1];
   const near = turned ? KNEEL_NEAR * k : 0;
   footTo(rig, pose, front, [px + KNEEL_STEP * share * k, floor + near - lift]);
   // The hand rests on top of the knee; coming toward the viewer, the knee's top is seen
-  // behind its front.
+  // behind its front (a drawn knee is drawn as seen).
   const [kx, ky] = toRoot(rig, pose, front, rig.bends[front]);
-  reachTo(rig, pose, [kx + pose.dx + (turned ? -8 : 4), ky + pose.dy - 16], k, 'none');
+  const behind = turned && !drawn ? -8 : 4;
+  reachTo(rig, pose, [kx + pose.dx + behind, ky + pose.dy - 16], k, 'none');
+}
+
+/**
+ * The share of its drawn length (`Pose.fore`) a leg's thigh (`half` 0) or shin (1) shows to
+ * be `length` long: it closes or opens down the leg, so its slant across stays.
+ */
+function legShare(rig: Rig, leg: string, half: 0 | 1, length: number): number {
+  const [hx, hy] = rig.parts[leg].pivot;
+  const [kx, ky] = rig.bends[leg];
+  const [across, down] = half ? [hx - kx, rig.height - ky] : [kx - hx, ky - hy];
+  return Math.sqrt(Math.max(length ** 2 - across ** 2, 1)) / Math.max(down, 1);
 }
 
 /**

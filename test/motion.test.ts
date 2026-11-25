@@ -905,6 +905,60 @@ describe('postures', () => {
     expect(poseFor(actorAt(p, 'kid', 2.5), 2.5).posed).toBeUndefined();
   });
 
+  it('kneels to fit a drawn kneel, wherever the bends put the knees', () => {
+    const kid = LIBRARY.characters.kid;
+    // Three-quarters (near hip on the left): the thigh out to a knee at x 180, the shin down
+    // to the front foot, the drawing's lowest point.
+    const knelt =
+      "<rect x='60' y='262' width='120' height='38' fill='#123456'/>" +
+      "<rect x='150' y='300' width='25' height='85' fill='#123456'/>" +
+      "<rect x='150' y='385' width='50' height='10' fill='#123456'/>";
+    const down = (knee: number) => {
+      const p = project([{ t: 0.5, actor: 'kid', do: 'kneel', duration: 4 }]);
+      p.characters.kid = CharacterSchema.parse({
+        ...kid,
+        pivots: { legL: [114, 272], legR: [86, 272] },
+        bends: { legL: [114, knee], legR: [86, knee] },
+        parts: {
+          ...kid.parts,
+          legR: { default: kid.parts.legR, kneel: knelt },
+          legL: { default: kid.parts.legL, kneel: '' },
+        },
+      });
+      const rig = rigOf(p.characters.kid);
+      const pose = poseFor(actorAt(p, 'kid', 2.5), 2.5);
+      const at = (part: string, pt: [number, number]) => {
+        const [x, y] = toRoot(rig, pose, part, pt);
+        return [x + pose.dx, y + pose.dy];
+      };
+      return { rig, pose, at };
+    };
+    const low = down(340);
+    const high = down(310);
+    // The front knee is read off the drawing: its frontmost point above the shin, the joint
+    // no further out than its front edge.
+    expect(low.rig.kneel!.knee[1]).toBeCloseTo(285.5, 1);
+    expect(low.rig.kneel!.knee[0]).toBeLessThanOrEqual(180);
+    expect(low.rig.kneel!.knee[0]).toBeGreaterThan(160);
+    // However high the bends, the body comes down until the front foot, drawn lowest and
+    // nearer the viewer, is 12 below the floor; the front knee is where it is drawn and the
+    // back knee is on the floor.
+    for (const { rig, pose, at } of [low, high]) {
+      expect(395 + pose.dy).toBeCloseTo(412, 0);
+      const [kx, ky] = at('legL', rig.bends.legL);
+      // The drawing hangs from the hips unturned: where its knee is drawn, carried there.
+      const flat = { ...pose, rot: { ...pose.rot, legL: 0 }, bend: {}, fore: undefined };
+      const [dx, dy] = toRoot(rig, flat, 'legL', rig.kneel!.knee);
+      expect(Math.hypot(kx - pose.dx - dx, ky - pose.dy - dy)).toBeLessThan(0.5);
+      expect(at('legL', [114, 400])[1]).toBeCloseTo(412, 0);
+      expect(at('legR', rig.bends.legR)[1]).toBeCloseTo(400 - 9, 0);
+      // The holding hand rests over the drawn knee, as far as the arm reaches.
+      const [hx, hy] = at('armR', rig.hold.point);
+      expect(Math.hypot(hx - kx - 4, hy - ky + 16)).toBeLessThan(6);
+    }
+    expect(high.pose.dy).toBeCloseTo(low.pose.dy, 5);
+  });
+
   it('draws a three-quarter kneel with the front thigh and the back shin foreshortened', () => {
     const kid = LIBRARY.characters.kid;
     const p = project([{ t: 0.5, actor: 'kid', do: 'kneel', duration: 4 }]);

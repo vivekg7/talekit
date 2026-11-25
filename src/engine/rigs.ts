@@ -53,6 +53,14 @@ export interface Rig {
    * viewer, so they are shorter than the rig's) is where the hands rest. Set by `rigOf`.
    */
   lap?: { reach: number; bottom: number };
+  /**
+   * A person's lower body drawn down on one knee (`legR.kneel`): where its front knee is,
+   * as the joint (`knee`, box units), and how far down the drawings for the posture go. A
+   * drawn kneel is the character's own, so the body kneels to fit it rather than its bends:
+   * a knee bend placed for the walk need not make the thigh as long as it is drawn kneeling.
+   * Set by `rigOf`.
+   */
+  kneel?: { knee: Pt; bottom: number };
   /** Width of the ground shadow, canonical units: about the span of the feet. */
   shadow: number;
   /**
@@ -289,7 +297,10 @@ export function rigPart(rig: Rig, name: string): RigPart {
 export function rigOf(character: RigSource): Rig {
   const own = JOINTED.get(character);
   if (own) return own;
-  const rig = lapped(handed(jointed(shaped(character), character), character), character);
+  const rig = knelt(
+    lapped(handed(jointed(shaped(character), character), character), character),
+    character
+  );
   JOINTED.set(character, rig);
   return rig;
 }
@@ -426,15 +437,54 @@ function lapped(rig: Rig, character: RigSource): Rig {
   const front = Math.max(lx, rx);
   const span = spanAt(sit.sit, hip, front);
   if (!span || span[1] <= front) return rig;
+  const bottom = drawnBottom(character, 'sit');
+  if (bottom === undefined) return rig;
+  return { ...rig, lap: { reach: span[1] - front, bottom } };
+}
+
+/**
+ * The rig with the kneel a person is drawn in (`Rig.kneel`). Its front knee is the
+ * frontmost point of `legR.kneel` between the hips and halfway down to its lowest point
+ * (below that the shin runs down to the foot planted ahead), at the middle of the rows that
+ * reach that far. The joint lies as far behind it as the front leg's bend lies behind that
+ * leg's front edge, standing.
+ */
+function knelt(rig: Rig, character: RigSource): Rig {
+  const legR = character.parts?.legR;
+  if (rig.name !== 'humanoid' || typeof legR !== 'object' || !legR.kneel) return rig;
+  const drawing = legR.kneel;
+  // The front leg as `kneel` takes it: the one whose hip is drawn further right.
+  const front = rig.parts.legL.pivot[0] > rig.parts.legR.pivot[0] ? 'legL' : 'legR';
+  const hip = rig.parts[front].pivot[1];
+  const bottom = drawnBottom(character, 'kneel');
+  if (bottom === undefined || bottom <= hip) return rig;
+  // The far right of what is drawn across a row: the run nearest a point far off to the right.
+  const edge = (svg: string, y: number) => spanAt(svg, y, 1e6)?.[1];
+  const rows: [number, number][] = [];
+  for (let y = Math.ceil(hip); y <= (hip + bottom) / 2; y++) {
+    const x = edge(drawing, y);
+    if (x !== undefined) rows.push([y, x]);
+  }
+  if (!rows.length) return rig;
+  const most = Math.max(...rows.map(([, x]) => x));
+  const at = rows.filter(([, x]) => x >= most - 0.5).map(([y]) => y);
+  const [bx, by] = rig.bends[front];
+  const standing = drawingOf(character, front);
+  const inset = Math.max(0, (standing ? (spanAt(standing, by, bx)?.[1] ?? bx) : bx) - bx);
+  const knee: Pt = [most - inset, (at[0] + at[at.length - 1]) / 2];
+  return { ...rig, kneel: { knee, bottom } };
+}
+
+/** The lowest point of every part's drawing for a posture, as `takePosture` measures it. */
+function drawnBottom(character: RigSource, variant: string): number | undefined {
   let bottom = -Infinity;
   for (const part of Object.values(character.parts ?? {}))
-    if (typeof part === 'object' && part.sit)
-      for (const piece of topLevelPieces(part.sit)) {
+    if (typeof part === 'object' && part[variant])
+      for (const piece of topLevelPieces(part[variant])) {
         const e = verticalExtent(piece);
         if (e) bottom = Math.max(bottom, e[1]);
       }
-  if (!Number.isFinite(bottom)) return rig;
-  return { ...rig, lap: { reach: span[1] - front, bottom } };
+  return Number.isFinite(bottom) ? bottom : undefined;
 }
 
 /** Its only drawing, or its first variant's. */
