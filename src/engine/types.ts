@@ -1058,6 +1058,14 @@ export const ActionSchema = z
     on: IdSchema.optional().describe(
       "With a walk, run, move, fly or jump that has a `to`, or with set.at: the id of the actor this one ends up standing on (a mouse on a sleeping lion's back), so it is drawn in front of that actor from when it sets off until a later move without `on` lands somewhere else. Put `to` on the top of that actor (read where it is off a preview_frame). It rides along on that spot of its body as the other gets up, walks or turns; a hop to another spot up there needs `on` again. With a sit (no `to`): a rider getting up astride a mount (a prince onto his peacock or horse): a hop from beside it onto its `saddle`, landing sat with the near leg down its flank and the far one behind it; it then rides through the mount's walks, runs, flights and turns, facing as the mount faces and leaning into a run or a flight, until a move without `on` (a jump to the ground) takes it off"
     ),
+    fade: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe(
+        "How solid this actor ends up, reached gradually over the action's `duration` (default 1 s), from however solid it is now: 0 a ghost thinning into air, 0.5 a shade you can see through, 1 back to solid. It stays so until changed. The whole figure fades as one, so overlapping parts never show through each other; what it carries fades with it"
+      ),
     /** Instant state changes. */
     set: z
       .object({
@@ -1069,6 +1077,14 @@ export const ActionSchema = z
           .optional()
           .describe(
             'Out of sight behind the art in front of it from now (true), or no longer (false: a peek out, stepping out from behind the rock). See the cast `hidden`'
+          ),
+        opacity: z
+          .number()
+          .min(0)
+          .max(1)
+          .optional()
+          .describe(
+            'How solid it is from now, at once: see the cast `opacity`; `fade` gets there gradually'
           ),
         at: PositionSchema.optional(),
       })
@@ -1087,8 +1103,9 @@ export const ActionSchema = z
       a.weather ||
       a.sound ||
       a.attach !== undefined ||
-      a.catch !== undefined,
-    'an action needs at least one of: do, say, emotion, face, caption, camera, set, attach, catch, lightning, weather, sound'
+      a.catch !== undefined ||
+      a.fade !== undefined,
+    'an action needs at least one of: do, say, emotion, face, caption, camera, set, fade, attach, catch, lightning, weather, sound'
   )
   .refine((a) => a.t !== undefined || a.after !== undefined, 't (or after) is required')
   .refine(
@@ -1136,6 +1153,14 @@ export const CastMemberSchema = z.object({
     .optional()
     .describe(
       "Meant to be out of sight behind what is drawn in front of it: the scene's foreground or near layer, a solid drawn by `depth` in front of it, or someone nearer (a spy behind the boulder, a thief behind the hedge). Drawn as usual, unlike `visible: false`; the check renders the frame and flags any of it that shows. `set: { hidden: false }` for a peek out, `true` again to duck back"
+    ),
+  opacity: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      'How solid it is drawn, 1 (default) to 0: below 1 the scene shows through the whole figure as one (a ghost, a shade of the dead, a memory). `set: { opacity }` changes it at once, `fade` gradually'
     ),
   emotion: EmotionSchema.default('neutral'),
   on: IdSchema.optional().describe(

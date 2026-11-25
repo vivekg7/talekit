@@ -66,6 +66,36 @@ describe('appear and disappear', () => {
   });
 });
 
+describe('opacity and fade', () => {
+  it('draws a ghost see-through, fades without a pop, and holds where it ends', () => {
+    const p = project({ kid: { at: { x: 400, y: 640 }, opacity: 0.6 } }, [
+      { t: 1, actor: 'kid', fade: 0, duration: 2 },
+      { t: 4, actor: 'kid', set: { opacity: 1 } },
+      { t: 5, actor: 'kid', fade: 0.5 },
+    ]);
+    expect(at(p, 'kid', 0.5).opacity).toBeCloseTo(0.6);
+    expect(composeFrame(p, p.shots[0], 0.5)).toMatch(/opacity='0\.6'/);
+    const mid = at(p, 'kid', 2).opacity;
+    expect(mid).toBeGreaterThan(0.1);
+    expect(mid).toBeLessThan(0.5);
+    expect(pose(p, 'kid', 2).sx).toBeCloseTo(1);
+    expect(at(p, 'kid', 3.5).opacity).toBe(0);
+    expect(composeFrame(p, p.shots[0], 3.5)).not.toContain('actor-kid');
+    expect(at(p, 'kid', 4.5).opacity).toBe(1);
+    expect(at(p, 'kid', 7).opacity).toBeCloseTo(0.5);
+  });
+
+  it('fades what is carried with its carrier', () => {
+    const p = project({ kid: { at: { x: 400, y: 640 } }, plate: { at: { x: 500, y: 640 } } }, [
+      { t: 0, actor: 'plate', attach: 'kid' },
+      { t: 1, actor: 'kid', fade: 0, duration: 2 },
+    ]);
+    expect(at(p, 'plate', 0.5).opacity).toBe(1);
+    expect(at(p, 'plate', 2).opacity).toBeCloseTo(at(p, 'kid', 2).opacity);
+    expect(at(p, 'plate', 3.5).opacity).toBe(0);
+  });
+});
+
 describe('move', () => {
   it('glides to `to` with the legs still', () => {
     const p = solo('kid', [

@@ -940,7 +940,9 @@ Paint shadows of painted things falling the same way.
 ```
 
 - `cast` places everyone at the start; nobody else is in the shot.
-  `visible: false` hides until an `appear`.
+  `visible: false` hides until an `appear`. `opacity` (1 by default)
+  below 1 draws someone see-through, the whole figure as one: a ghost, a
+  shade of the dead.
 - `sketch: "<id>"` draws code on the stage under everything else, and
   `sketchParams` hands it values ([Sketches](#sketches-the-open-canvas)).
 - `hidden: true`: someone meant to be out of sight behind nearer art (a spy
@@ -1439,8 +1441,13 @@ engine added, and why.
   settles when they stop), for walks or chases longer than the frame; needs
   zoom > 1. On the shot's `camera` from the start; as an action it eases in
   over `duration`; `x`/`y` or `follow: ""` releases.
-- `set: { facing, scale, visible, hidden, at }` changes state at once
-  (`facing` still turns over 0.2 s).
+- `set: { facing, scale, visible, hidden, opacity, at }` changes state at
+  once (`facing` still turns over 0.2 s).
+- `fade: 0` fades the actor away over `duration` (default 1 s), from however
+  solid it is now, and leaves it so: a ghost thinning into air, a dead wife
+  slipping back into the dark. `fade: 0.5` leaves a see-through shade,
+  `fade: 1` brings it back. Unlike `disappear` there is no pop. What it
+  carries fades with it.
 - `lightning: true` (no actor) strikes at `t`.
 - `weather: { … }` (no actor) changes the weather
   ([Weather and moving nature](#weather-and-moving-nature)).

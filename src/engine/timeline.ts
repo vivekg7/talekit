@@ -1180,7 +1180,7 @@ export function resolveActor(
   let scale = cast.scale;
   let visible = cast.visible;
   let hidden = cast.hidden ?? false;
-  let opacity = 1;
+  let opacity = cast.opacity ?? 1;
   let emotion: Emotion = cast.emotion;
   let face: Record<string, string> = {};
   let sitting = false;
@@ -1420,6 +1420,11 @@ export function resolveActor(
       if (a.set.scale) scale = a.set.scale;
       if (a.set.visible !== undefined) visible = a.set.visible;
       if (a.set.hidden !== undefined) hidden = a.set.hidden;
+      if (a.set.opacity !== undefined) opacity = a.set.opacity;
+    }
+    if (a.fade !== undefined) {
+      const u = clamp01((t - a.t) / (a.duration ?? 1));
+      opacity = lerp(opacity, a.fade, easeInOut(u));
     }
     if (a.emotion) {
       if (a.emotion !== emotion) takeAt = a.t;
@@ -1776,6 +1781,8 @@ export function resolveActor(
     }
     facing = held.facing;
     tilt = held.tilt;
+    // A ghost's lyre is a ghost's too: what is carried fades with its carrier.
+    opacity *= held.holder.opacity;
     const burst = soilBursts(project, scene, shot, character, id, scale, heldBy, t, depth);
     if (burst.length) soil = burst;
     turn = held.turn;
