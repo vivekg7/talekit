@@ -219,12 +219,18 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   give `legR` variants `sit` (on a seat: thighs level, shins down, feet
   on the floor) and `floor` (sat cross-legged on the ground), each the
   whole lower body hanging from the hips as in `default`, and `legL` (and
-  `skirt`) the same names drawn `""`. As the person sits, the drawing fades in for
-  the bent legs, neither turned nor bent, and the body comes down until
+  `skirt`) the same names drawn `""`. Halfway into the sit the drawing
+  takes the bent legs' place (a swap, not a cross-fade, which showed both
+  pairs of feet), neither turned nor bent, and the body comes down until
   its lowest point is on the floor. On a seat the hips stay on it, so
   `sit` shows only on a seat about as high as it is drawn on (up to half
   as high again, the feet dangling); on a lower one (a ledge, a step)
-  the person sits cross-legged on it in `floor`. Not from behind. A
+  the person sits cross-legged on it in `floor`. Sat in `sit`, both hands
+  rest on the lap as drawn, most of the way to the knees, the far one
+  over it: the engine reads how far the lap reaches in front of the
+  front hip across the drawing at the hips' height, so draw the knees
+  there (a three-quarter lap comes toward the viewer and is shorter than
+  the rig's level thighs; the hands would hang off it). Not from behind. A
   `kneel` variant (and `legL`, `skirt` `""`) is the lower body down on
   one knee: cloth skinned to a raised thigh juts out along it, drawn it
   drapes over the thigh and falls between the legs. Draw it on the
@@ -237,7 +243,7 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   `torso` a variant `lie`: the whole person lying on their back, head and
   all, head toward the back (the left of the box, feet to the right),
   crown to heel the standing height, the hips over x=100. As they lie
-  back it fades in and everything else fades out; its lowest point is
+  back it takes the place of everything else halfway; its lowest point is
   set on the floor (or the bed). A `lie.closed` variant, the same with the
   eyes shut, shows once a `face` closes the eyes (a sleeper, a death).
   Nothing moves in it, the mouth included: give the lines spoken lying to

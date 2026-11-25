@@ -122,8 +122,8 @@ export interface Pose {
    */
   posture?: { name: Posture; w: number; depth: number; seat: number; drop: number };
   /**
-   * Parts drawn in their posture variant (`posture`) instead of bent, by `f` (0..1): part way,
-   * the bent part fades out as the drawn one fades in.
+   * Parts drawn in their posture variant (`posture`) instead of bent, by `f` (0..1): from
+   * halfway the drawn one is shown in the bent one's place.
    */
   posed?: {
     parts: string[];
@@ -644,6 +644,41 @@ const SEAT_DEPTH = 12;
  */
 const seatDepth = (rig: Rig, seat: number): number =>
   Math.max(SEAT_DEPTH, (rig.hem ?? 0) - rig.parts.legR.pivot[1] - seat);
+
+/**
+ * Whether a person sat `depth` above a seat `seat` high is drawn in their `sit` lap
+ * (`Rig.lap`): on a seat about as high as it is drawn on, as `takePosture` decides.
+ */
+const lapShows = (rig: Rig, seat: number, depth: number): boolean => {
+  if (!rig.lap || seat <= 0) return false;
+  const fits = rig.lap.bottom - rig.parts.legR.pivot[1] - depth;
+  return seat >= 0.9 * fits && seat <= 1.5 * fits;
+};
+
+/** How far along a thigh, hip to knee, a hand rests on a lap. */
+const LAP_REST = 0.7;
+
+/**
+ * Both hands down onto a lap drawn sitting (`Rig.lap`), by `k`: each on the thigh under its
+ * shoulder, most of the way to the knee, the knees as far in front of the hips as the
+ * drawing reaches. The rig's own thighs, level and full length, reach further than a
+ * three-quarter lap drawn coming toward the viewer, and the hands would hang off it.
+ */
+function restOnLap(rig: Rig, pose: Pose, k: number): void {
+  const { reach } = rig.lap!;
+  for (const far of [false, true]) {
+    const grip = (far && rig.farHold) || rig.hold;
+    const [sx] = rig.parts[grip.part].pivot;
+    const leg = ['legL', 'legR'].reduce((a, b) =>
+      Math.abs(rig.parts[a].pivot[0] - sx) <= Math.abs(rig.parts[b].pivot[0] - sx) ? a : b
+    );
+    // The lap is drawn hanging from the hips unturned, as the posture shows it.
+    const as = { ...pose, rot: { ...pose.rot, [leg]: 0 }, bend: { ...pose.bend, [leg]: 0 } };
+    const [hx, hy] = rig.parts[leg].pivot;
+    const [x, y] = toRoot(rig, as, leg, [hx + LAP_REST * reach, hy]);
+    reachTo(rig, pose, [x + pose.dx, y + pose.dy], k, 'none', far);
+  }
+}
 
 /**
  * Astride a mount: the thighs forward and down over its flanks, the shins hanging a little
@@ -2239,6 +2274,7 @@ export function applyVerb(
         pose.dy += fall * k + seat * (1 - k);
         pose.rot.torso = 0;
         pose.posture = { name: seat > 0 ? 'sit' : 'floor', w: k, depth, seat, drop: fall };
+        if (lapShows(rig, seat, depth)) restOnLap(rig, pose, k);
       }
       break;
     case 'lie': {

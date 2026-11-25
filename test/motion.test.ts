@@ -840,6 +840,48 @@ describe('postures', () => {
     expect(on(200).posed).toBeUndefined();
   });
 
+  it('rests both hands on a drawn lap, not past it on the bent thighs', () => {
+    const kid = skirted();
+    const rig = rigOf(kid);
+    const front = Math.max(rig.parts.legL.pivot[0], rig.parts.legR.pivot[0]);
+    const hip = rig.parts.legR.pivot[1];
+    // Read across the drawing at the hips: the chair's lap reaches x 140.
+    expect(rig.lap).toEqual({ reach: 140 - front, bottom: 380 });
+    const p = basePose(rig, 'idle', 0, 0);
+    applyVerb(rig, p, 'sit', 1, 100);
+    for (const grip of [rig.hold, rig.farHold!]) {
+      const [sx] = rig.parts[grip.part].pivot;
+      const leg = ['legL', 'legR'].reduce((a, b) =>
+        Math.abs(rig.parts[a].pivot[0] - sx) <= Math.abs(rig.parts[b].pivot[0] - sx) ? a : b
+      );
+      const [x, y] = toRoot(rig, p, grip.part, grip.point);
+      // Most of the way along its own thigh to the drawn knee (the turned body steps it in a little).
+      expect(Math.abs(x + p.dx - (rig.parts[leg].pivot[0] + 0.7 * rig.lap!.reach))).toBeLessThan(3);
+      expect(Math.abs(y - hip)).toBeLessThan(3);
+    }
+    // With no drawn lap the hands keep their place on the bent thighs.
+    const bent = basePose(RIGS.humanoid, 'idle', 0, 0);
+    applyVerb(RIGS.humanoid, bent, 'sit', 1, 100);
+    expect(bent.rot.armR).toBe(-10);
+  });
+
+  it('swaps the bent legs for the drawn lap halfway, never both at once', () => {
+    const kid = skirted();
+    const body = (f: number) =>
+      characterBody(kid, {
+        ...basePose(rigOf(kid), 'idle', 0, 0),
+        posed: { parts: ['legL', 'legR'], variant: 'sit', f },
+      });
+    const before = body(0.4);
+    const faded = /<g class='part-leg[LR]'[^>]*opacity/;
+    expect(before).not.toContain('#654321');
+    expect(before).not.toMatch(faded);
+    const after = body(0.6);
+    expect(after).toContain('#654321');
+    expect(after.match(/part-legR/g)).toHaveLength(1);
+    expect(after).not.toMatch(faded);
+  });
+
   it('kneels as the drawn lower body, the hand still going to the knee', () => {
     const kid = LIBRARY.characters.kid;
     const knelt = "<rect x='40' y='260' width='120' height='140' fill='#123456'/>";

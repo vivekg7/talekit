@@ -909,9 +909,21 @@ function zOf(rig: Rig, pose: Pose, name: string, nearArm = 'armR'): number {
   if (pose.toward && hungBehind(rig, name)) return rig.parts.torso.z - 0.05;
   // A body drawn three-quarters (`Character.nearArm`) has its near shoulder on the left:
   // the arms trade places in depth, until it is seen from behind.
-  if (nearArm === 'armL' && !pose.back && (name === 'armL' || name === 'armR'))
-    return rigPart(rig, name === 'armL' ? 'armR' : 'armL').z;
-  return rigPart(rig, name).z;
+  const z =
+    nearArm === 'armL' && !pose.back && (name === 'armL' || name === 'armR')
+      ? rigPart(rig, name === 'armL' ? 'armR' : 'armL').z
+      : rigPart(rig, name).z;
+  // Sat in a drawn lap, the far hand rests on it: over the drawing, still behind the torso.
+  const { torso } = rig.parts;
+  if (
+    pose.posed?.variant === 'sit' &&
+    pose.posed.f >= 0.5 &&
+    name.startsWith('arm') &&
+    torso &&
+    z < torso.z
+  )
+    return torso.z - 0.25;
+  return z;
 }
 
 /** The parts of `character` drawn over `part` in this pose (characterBody's order). */
@@ -943,23 +955,21 @@ export function characterBody(
   const fuse = (name: string) => (pose.loose?.includes(name) ? undefined : rig.fuse[name]);
   // Part way round to the viewer, a plait is drawn behind the body and, fading, where it was.
   const fading = (name: string) => pose.toward! < 1 && hungBehind(rig, name);
-  // A part going into a posture it is drawn in (`Pose.posed`): the bent one fades out over
-  // the second half of the change as the drawn one, on top of it, fades in over the first.
+  // A part going into a posture it is drawn in (`Pose.posed`) is swapped for its drawing
+  // halfway through the change. Cross-faded, both showed at once for a few frames: the bent
+  // legs through the drawn ones, a second pair of feet beside the first.
   const posed = pose.posed;
-  const settled = (name: string) => (posed?.whole || posed?.parts.includes(name) ? posed.f : 0);
+  const swapped = !!posed && posed.f >= 0.5;
+  const settled = (name: string) => swapped && (posed!.whole || posed!.parts.includes(name));
   const names: { name: string; z: number; fade: number; posed?: boolean }[] = [
     ...Object.keys(character.parts)
-      .filter((name) => settled(name) < 1)
-      .map((name) => ({
-        name,
-        z: zOf(rig, pose, name, character.nearArm),
-        fade: 1 - Math.min(1, 2 * (1 - settled(name))),
-      })),
-    ...(posed
-      ? posed.parts.map((name) => ({
+      .filter((name) => !settled(name))
+      .map((name) => ({ name, z: zOf(rig, pose, name, character.nearArm), fade: 0 })),
+    ...(swapped
+      ? posed!.parts.map((name) => ({
           name,
           z: zOf(rig, pose, name, character.nearArm) + 0.01,
-          fade: 1 - Math.min(1, 2 * posed.f),
+          fade: 0,
           posed: true,
         }))
       : []),

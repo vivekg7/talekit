@@ -46,6 +46,13 @@ export interface Rig {
    * the drawn fist.
    */
   fingers?: Record<string, number>;
+  /**
+   * A person's lower body drawn sitting (`legR.sit`): how far in front of the front hip the
+   * drawn thighs reach, read across the drawing at the hips, and how far down the drawings
+   * for the posture go. A lap drawn as seen (a three-quarter body's thighs come toward the
+   * viewer, so they are shorter than the rig's) is where the hands rest. Set by `rigOf`.
+   */
+  lap?: { reach: number; bottom: number };
   /** Width of the ground shadow, canonical units: about the span of the feet. */
   shadow: number;
   /**
@@ -282,7 +289,7 @@ export function rigPart(rig: Rig, name: string): RigPart {
 export function rigOf(character: RigSource): Rig {
   const own = JOINTED.get(character);
   if (own) return own;
-  const rig = handed(jointed(shaped(character), character), character);
+  const rig = lapped(handed(jointed(shaped(character), character), character), character);
   JOINTED.set(character, rig);
   return rig;
 }
@@ -404,6 +411,30 @@ function handed(rig: Rig, character: RigSource): Rig {
   const farHold = fist(rig.farHold);
   if (!Object.keys(fingers).length) return rig;
   return { ...rig, hold, farHold, fingers };
+}
+
+/**
+ * The rig with the lap a person is drawn sitting in (`Rig.lap`), when `legR.sit` can be
+ * read across at the hips: the run of it there in front of the front hip. The bottom is
+ * every part's `sit` drawing's lowest point, as `takePosture` measures it.
+ */
+function lapped(rig: Rig, character: RigSource): Rig {
+  const sit = character.parts?.legR;
+  if (rig.name !== 'humanoid' || typeof sit !== 'object' || !sit.sit) return rig;
+  const [lx] = rig.parts.legL.pivot;
+  const [rx, hip] = rig.parts.legR.pivot;
+  const front = Math.max(lx, rx);
+  const span = spanAt(sit.sit, hip, front);
+  if (!span || span[1] <= front) return rig;
+  let bottom = -Infinity;
+  for (const part of Object.values(character.parts ?? {}))
+    if (typeof part === 'object' && part.sit)
+      for (const piece of topLevelPieces(part.sit)) {
+        const e = verticalExtent(piece);
+        if (e) bottom = Math.max(bottom, e[1]);
+      }
+  if (!Number.isFinite(bottom)) return rig;
+  return { ...rig, lap: { reach: span[1] - front, bottom } };
 }
 
 /** Its only drawing, or its first variant's. */
