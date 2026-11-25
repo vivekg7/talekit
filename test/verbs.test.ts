@@ -314,7 +314,10 @@ describe('play', () => {
     const { far, kid, pose } = hands(3);
     const h = kid.character.height;
     const s = strings(3);
-    expect(dist(far, s)).toBeLessThan(10);
+    // The fingertips on the strings, the palm before them (`Rig.fingers`).
+    const tips = (rigOf(kid.character).fingers!.armL * h) / 400;
+    expect(s.x - far.x).toBeGreaterThan(0.5 * tips);
+    expect(dist(far, s)).toBeLessThan(tips + 10);
     // Between the hips and the shoulders, in front of the body.
     expect(kid.y - s.y).toBeGreaterThan(0.4 * h);
     expect(kid.y - s.y).toBeLessThan(0.72 * h);

@@ -238,7 +238,9 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   bangle or traced outline across it bends with it. Draw each limb as one
   straight stroke from its pivot ([Construction](#construction)), hand or
   shoe at the end, sock or shoe below the knee; a sleeve may cross the
-  elbow.
+  elbow. The hand holds what it carries in the fist as drawn, however long
+  the arm (0.88 of the way from the shoulder to the fingertips); an arm in
+  a group or a relative path holds where the rig's own hand would.
 - **The torso bends along its spine**: leaning or bowing, the chest turns
   whole (the head and arms with it), the hips by about half, and the back
   curves between; a kurta below the hips hangs, and a `skirt` stays on the
@@ -1063,7 +1065,8 @@ Default durations in brackets.
   ([Pulling](#pulling-pull)).
 - `play` (4 s): an instrument the player carries (a prop with `strings`)
   comes up before the chest in the hand it is in, and the other hand
-  strokes its strings, drawn over it; stood, sat or cross-legged. Add the
+  strokes its strings, drawn over it, the fingertips on them and the palm
+  before them; stood, sat or cross-legged. Add the
   music yourself (a `sound` every phrase).
 
 `duration` overrides any default. Left out, a walk lasts its distance ÷

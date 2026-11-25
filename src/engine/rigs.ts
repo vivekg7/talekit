@@ -1,5 +1,5 @@
 import { linkFor, type Link, type Pt } from './chain.js';
-import { spanAt } from './svg.js';
+import { spanAt, topLevelPieces, verticalExtent } from './svg.js';
 import type { Character, RigName } from './types.js';
 
 interface RigPart {
@@ -39,6 +39,13 @@ export interface Rig {
    * hand is free to draw the string (see `aim`). Only a rig with two hands has one.
    */
   farHold?: { part: string; point: [number, number] };
+  /**
+   * How far a hand's drawing reaches past its hold point down the hanging arm, per arm:
+   * where the fingertips are, for a hand that lays its fingers on something (`play`). Set
+   * by `rigOf` from the character's drawing when it can be read, with the hold moved into
+   * the drawn fist.
+   */
+  fingers?: Record<string, number>;
   /** Width of the ground shadow, canonical units: about the span of the feet. */
   shadow: number;
   /**
@@ -275,7 +282,7 @@ export function rigPart(rig: Rig, name: string): RigPart {
 export function rigOf(character: RigSource): Rig {
   const own = JOINTED.get(character);
   if (own) return own;
-  const rig = jointed(shaped(character), character);
+  const rig = handed(jointed(shaped(character), character), character);
   JOINTED.set(character, rig);
   return rig;
 }
@@ -360,6 +367,43 @@ function clothShares(count: number): number[] {
   const w = Array.from({ length: count }, (_, i) => 1 + 2 * i);
   const sum = w.reduce((s, v) => s + v, 0);
   return w.map((v) => v / sum);
+}
+
+/**
+ * How far down a hanging arm's drawing, shoulder to fingertips, the hand holds things: the
+ * middle of the fist (the rig's own hold, 284 on an arm drawn from 170 to 299).
+ */
+const FIST = 0.88;
+
+/**
+ * The rig with each hand where the character drew it: an arm drawn longer or shorter than
+ * the rig's holds things in its own fist (a long Gemini arm would hold them at the wrist,
+ * the fingers sticking out past what they carry), and how far the fingers reach past that
+ * (`Rig.fingers`). Only an arm whose every piece can be read cheaply is measured; the rest
+ * keep the rig's hold, and a reach no longer than the forearm (a sleeve hanging past the
+ * hand can't send it away).
+ */
+function handed(rig: Rig, character: RigSource): Rig {
+  const fingers: Record<string, number> = {};
+  const fist = (hold: Rig['hold'] | undefined): Rig['hold'] | undefined => {
+    const elbow = hold && rig.bends[hold.part];
+    const svg = hold && elbow && drawingOf(character, hold.part);
+    if (!hold || !elbow || !svg) return hold;
+    const ends = topLevelPieces(svg).map((p) => verticalExtent(p));
+    if (!ends.length || ends.some((e) => !e)) return hold;
+    const bottom = Math.max(...ends.map((e) => e![1]));
+    const top = rig.parts[hold.part].pivot[1];
+    const y = top + FIST * (bottom - top);
+    if (y <= elbow[1] + 1) return hold;
+    const span = spanAt(svg, y, hold.point[0]);
+    const x = span ? (span[0] + span[1]) / 2 : hold.point[0];
+    fingers[hold.part] = Math.min(bottom - y, y - elbow[1]);
+    return { part: hold.part, point: [Math.round(x * 10) / 10, Math.round(y * 10) / 10] };
+  };
+  const hold = fist(rig.hold)!;
+  const farHold = fist(rig.farHold);
+  if (!Object.keys(fingers).length) return rig;
+  return { ...rig, hold, farHold, fingers };
 }
 
 /** Its only drawing, or its first variant's. */

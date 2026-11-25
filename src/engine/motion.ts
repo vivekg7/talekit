@@ -1041,7 +1041,7 @@ function aimPose(
  * strings held `out` of the hip-to-shoulder length in front of the hips and `up` of it above
  * them, whatever the instrument; the head bowed `nod` degrees to it.
  */
-const PLAY = { hz: 1.6, sweep: 9, out: 0.42, up: 0.5, nod: 7 };
+const PLAY = { hz: 1.6, sweep: 9, out: 0.56, up: 0.5, nod: 7 };
 
 /**
  * An instrument played `e` seconds in, `k` of the way into the pose: the hand carrying it
@@ -1064,8 +1064,26 @@ function playPose(rig: Rig, pose: Pose, k: number, e: number, far: boolean, stri
     chest[0] + PLAY.sweep * (across - 0.5),
     chest[1] - 3 * Math.sin(Math.PI * across),
   ];
-  reachTo(rig, pose, on, k, 'none', !far);
+  reachTo(rig, pose, fingersOn(rig, pose, on, !far), k, 'none', !far);
   if (k > 0.5) pose.pluck = ((!far && rig.farHold) || rig.hold).part;
+}
+
+/**
+ * Where the hold point of a hand goes for its fingertips to be on `to` (`Rig.fingers`): back
+ * from it along the forearm as it lies when the hand is there, so the palm is before the
+ * strings and the fingers across them, not past the instrument in the air.
+ */
+function fingersOn(rig: Rig, pose: Pose, to: Pt, far: boolean): Pt {
+  const { part, point } = (far && rig.farHold) || rig.hold;
+  const past = rig.fingers?.[part];
+  const elbow = rig.bends[part];
+  if (!past || !elbow) return to;
+  const trial = { ...pose, rot: { ...pose.rot }, bend: { ...pose.bend }, off: { ...pose.off } };
+  reachTo(rig, trial, to, 1, 'none', far);
+  const [ex, ey] = toRoot(rig, trial, part, elbow);
+  const [hx, hy] = toRoot(rig, trial, part, point);
+  const d = Math.hypot(hx - ex, hy - ey) || 1;
+  return [to[0] - (past * (hx - ex)) / d, to[1] - (past * (hy - ey)) / d];
 }
 
 /** Strokes a second of a `swim`: the quick churn of a paddle, not a stride. */

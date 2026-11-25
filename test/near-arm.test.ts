@@ -20,13 +20,39 @@ describe('nearArm', () => {
   });
 
   it('holds things in the hand of an arm hung from a shoulder of its own', () => {
-    expect(rigOf(kid).hold.point).toEqual([129, 284]);
+    // An arm that can't be read cheaply (a group) keeps the rig's hand, moved with the shoulder.
+    const grouped = (svg: string) => `<g>${svg}</g>`;
     const wide = CharacterSchema.parse({
       ...kid,
       id: 'wide',
       pivots: { armR: [140, 160], armL: [60, 170] },
+      parts: {
+        ...kid.parts,
+        armR: grouped(kid.parts.armR as string),
+        armL: grouped(kid.parts.armL as string),
+      },
     });
     expect(rigOf(wide).hold.point).toEqual([145, 274]);
     expect(rigOf(wide).farHold!.point).toEqual([55, 284]);
+  });
+
+  it('holds things in the fist as drawn, and knows how far the fingers reach past it', () => {
+    // The library's arms are the rig's: their fists are where the rig holds.
+    const [x, y] = rigOf(kid).hold.point;
+    expect(Math.abs(x - 129)).toBeLessThan(3);
+    expect(Math.abs(y - 284)).toBeLessThan(3);
+    expect(rigOf(kid).fingers!.armR).toBeCloseTo(15.2, 0);
+    // An arm drawn longer (a Gemini figure's) holds lower down, not at its wrist.
+    const long = CharacterSchema.parse({
+      ...kid,
+      id: 'long',
+      pivots: { armR: [129, 165] },
+      parts: {
+        ...kid.parts,
+        armR: "<rect x='120' y='160' width='18' height='170' fill='{skin}'/>",
+      },
+    });
+    expect(rigOf(long).hold.point).toEqual([129, 310.2]);
+    expect(rigOf(long).fingers!.armR).toBeCloseTo(19.8);
   });
 });
