@@ -1654,6 +1654,10 @@ export function laughFace(
 /** How a person gets down to what a hand reaches for (`Action.stoop`), a short lean, or not at all. */
 type Stoop = 'knees' | 'waist' | 'lean' | 'seat' | 'none';
 
+/** How a reach gets down: sat, forward from the hips, never crouching off the seat. */
+const stoopOf = (pose: Pose, stoop?: Stoop): Stoop | undefined =>
+  pose.posture?.name !== 'kneel' && (pose.posture?.w ?? 0) > 0.5 ? 'seat' : stoop;
+
 /** Furthest someone sat leans forward from the hips to reach (degrees). */
 const SEAT_BEND = 75;
 
@@ -2039,7 +2043,8 @@ export function applyVerb(
       // Bent from the waist (`stoop`), the hand goes to the floor in front if nothing says where.
       const k = stoopDepth(u);
       const waist = how.stoop === 'waist';
-      if (humanoid && (to || waist)) reachTo(rig, pose, to ?? FLOOR_AT, k, how.stoop, far);
+      if (humanoid && (to || waist))
+        reachTo(rig, pose, to ?? FLOOR_AT, k, stoopOf(pose, how.stoop), far);
       else if (humanoid) {
         const [hand, other] = far ? ['armL', 'armR'] : ['armR', 'armL'];
         pose.rot[hand] = lerp(pose.rot[hand] ?? 0, -54, k);
@@ -2073,9 +2078,9 @@ export function applyVerb(
         const at: Pt = [x + 7 * Math.cos(turns), y + 5 * Math.sin(turns)];
         // With a tool in the hand (`reach` long), it is the tool's working end that wipes.
         if (to && reach > 0) {
-          reachTo(rig, pose, toolHand(rig, pose, at, reach), k, how.stoop);
+          reachTo(rig, pose, toolHand(rig, pose, at, reach), k, stoopOf(pose, how.stoop));
           pose.hit = { at, k };
-        } else reachTo(rig, pose, at, k, how.stoop, far);
+        } else reachTo(rig, pose, at, k, stoopOf(pose, how.stoop), far);
       } else {
         // No arm: the body rubs back and forth against it.
         pose.rot.body = (pose.rot.body ?? 0) + k * (6 + 4 * Math.sin(turns));
@@ -2089,17 +2094,15 @@ export function applyVerb(
       const ease = Math.min(0.3, 0.35 / Math.max(span, 0.35));
       const k = settle(u, ease, ease);
       if (humanoid && to && reach > 0) {
-        reachTo(rig, pose, toolHand(rig, pose, to, reach), k, how.stoop);
+        reachTo(rig, pose, toolHand(rig, pose, to, reach), k, stoopOf(pose, how.stoop));
         pose.hit = { at: to, k };
       } else if (humanoid) {
         // On someone's shoulder the holder stands and reaches, leaning a little from the
         // waist at most; only down to someone sitting or lying does it bend lower.
         const at = to ?? WIPE_AT;
         const low = at[1] > rig.parts.legR.pivot[1];
-        // Sat, it leans forward from the hips, never crouching off the seat.
-        const seated = pose.posture?.name !== 'kneel' && (pose.posture?.w ?? 0) > 0.5;
-        const stoop = seated ? 'seat' : how.shoulder && !low ? 'lean' : (how.stoop ?? 'knees');
-        reachTo(rig, pose, at, k, stoop, far);
+        const stoop = how.shoulder && !low ? 'lean' : how.stoop;
+        reachTo(rig, pose, at, k, stoopOf(pose, stoop), far);
       } else pose.dx += 4 * k;
       break;
     }

@@ -169,3 +169,64 @@ describe('a place that says how it is used', () => {
     );
   });
 });
+
+/** The kid drawn sat cross-legged (`floor`): sat there, the drawing raises the body. */
+const LAP = "<rect x='70' y='260' width='110' height='100' fill='#123456'/>";
+const lapKid = () =>
+  CharacterSchema.parse({
+    ...LIBRARY.characters.kid,
+    parts: {
+      ...LIBRARY.characters.kid.parts,
+      legR: { default: LIBRARY.characters.kid.parts.legR, floor: LAP },
+      legL: { default: LIBRARY.characters.kid.parts.legL, floor: '' },
+    },
+  });
+/** The kid sat on the ground at `x` facing right, its hand sent to `to` with `verb` at t 1. */
+const sitter = (to: unknown, verb = 'hold', x = 400) => {
+  const p = project({ kid: { at: { x, y: 640 }, facing: 'right' } }, [
+    { t: 0, actor: 'kid', do: 'sit', duration: 0.05 },
+    { t: 1, actor: 'kid', do: verb, to, duration: 1.6 },
+  ]);
+  p.characters.kid = lapKid();
+  return p;
+};
+const handAt = (p: Project, t = 1.8) => {
+  const kid = at(p, 'kid', t);
+  return holdPoint(kid, poseFor(kid, t));
+};
+
+describe('reaching from a seat', () => {
+  it('puts the hand on a spot low in front, from the height the drawn lap sits it at', () => {
+    for (const verb of ['hold', 'wipe']) {
+      const p = sitter({ x: 450, y: 610 }, verb);
+      const tall = p.characters.kid.height;
+      expect(dist(handAt(p), { x: 450, y: 610 })).toBeLessThan(CONTACT_MISS * tall);
+      expect(reach(p)).toEqual([]);
+    }
+  });
+
+  it('leans forward from the hips to wipe, never sinking into the ground', () => {
+    const p = sitter({ x: 470, y: 630 }, 'wipe');
+    const sat = poseFor(at(p, 'kid', 0.5), 0.5);
+    const wiping = poseFor(at(p, 'kid', 1.8), 1.8);
+    expect(wiping.dy).toBeCloseTo(sat.dy, 5);
+    expect(wiping.rot.torso).toBeGreaterThan(5);
+  });
+
+  it('sends one sat out of reach to sit closer, as close as reaches', () => {
+    const [f] = reach(sitter({ x: 700, y: 620 }));
+    expect(f.message).toMatch(/from 300 px away, sat, but it lands \d+ px short of it/);
+    const [, want] = f.message.match(/Sit 'kid' closer, about (\d+) px from it/)!;
+    expect(f.message).toMatch(/a `sit` with `to` there.*or aim nearer: the hand gets to about \[/);
+    // Sat that far from it, the hand gets there.
+    expect(reach(sitter({ x: 700, y: 620 }, 'hold', 700 - Number(want) + 5))).toEqual([]);
+  });
+
+  it('never sends one sat nearer to what is too high to reach sat', () => {
+    // Right over the head: no distance brings it within reach, nor makes the hand pass it.
+    const [f] = reach(sitter({ x: 420, y: 330 }));
+    expect(f.message).toMatch(/sat there it is too high to reach from any distance/);
+    expect(f.message).toMatch(/Stand 'kid' up for it .*or aim lower: the hand gets to about \[/);
+    expect(f.message).not.toMatch(/closer|further back/);
+  });
+});

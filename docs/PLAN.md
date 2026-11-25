@@ -705,7 +705,13 @@ are a few lines of our own.
   `contact.reach` checks the hand or tip at contact. A `hold` or `wipe` with a
   tipped tool puts the tip on `to` (priests' ladles hung off the hand
   wherever); a carried prop never rests below its holder's floor line, and a
-  seated holder props a tool across the lap.
+  seated holder props a tool across the lap. A drawn posture puts the body at
+  its height before the verbs reach from it: placed after, every seated hand
+  of the traced cast came down ~90 px short and films aimed below the target
+  and waived the finding. Sat, the finding's distance is where the target is
+  an arm from the shoulder, so one too high for a seat is never sent nearer.
+  Every reach sat leans from the hips: a crouch had sunk a seated wiper into
+  the ground.
 - **Anchor `use`** (smart objects): `pose`, `facing` and `at`, the work point.
   Work at the anchor lands on `at`, and the doer is walked or sat there and
   turned first. Before this, washing stones were drawn wherever an unaimed

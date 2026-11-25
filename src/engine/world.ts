@@ -30,7 +30,7 @@ import {
   shotBefore,
   sideOf,
 } from './stage.js';
-import { catchSpan, holdPoint, poseFor, takePosture, tipPoint } from './actor.js';
+import { catchSpan, holdPoint, poseFor, shoulderPoint, takePosture, tipPoint } from './actor.js';
 import {
   actionDuration,
   atPlace,
@@ -790,7 +790,8 @@ function contactRule(project: Project, shot: Shot): Finding[] {
     // A blow lands with what it swings; a wipe or a hold with the working end of the tool
     // it carries (a ladle's bowl), else with the hand.
     const far = a.hand === 'far' && a.do !== 'strike';
-    const hand = holdPoint(me, poseFor(me, t), far);
+    const pose = poseFor(me, t);
+    const hand = holdPoint(me, pose, far);
     const end =
       a.do === 'strike' || (!far && !free && toolReaches(project, shot, id, a.do, to, t))
         ? touchPoint(project, scene, shot, id, t)
@@ -798,17 +799,48 @@ function contactRule(project: Project, shot: Shot): Finding[] {
     const miss = Math.hypot(end.x - target.x, end.y - target.y);
     const tall = me.character.height * me.scale;
     if (miss <= CONTACT_MISS * tall) continue;
-    // Short of it, or past it: further from the hand than what it swings is long, or the
-    // hand itself not out as far as the target.
-    const short =
-      end === hand
-        ? Math.abs(hand.x - me.x) < Math.abs(target.x - me.x)
-        : dist(hand, target) > dist(hand, end);
-    const what = typeof to === 'string' ? `'${to}'` : `(${r(target.x)}, ${r(target.y)})`;
     const gap = r(Math.abs(target.x - me.x));
+    // Short of it, or past it: further from the hand than what it swings is long, or further
+    // from the shoulder than the hand gets. Where to stand: for the hand, found by posing it
+    // nearer or further back (sat, it leans from the hips, which no reckoning from where the
+    // shoulder is now follows), none if it lands nowhere (too high or low for a seat); for
+    // what it carries, where the target is as far from the shoulder as the end gets, or back
+    // by as much as a long stick overshoots.
+    const sh = shoulderPoint(me, pose, far);
+    const short =
+      end === hand ? dist(sh, target) > dist(sh, hand) : dist(hand, target) > dist(hand, end);
+    let want: number | undefined = gap + miss;
+    if (end === hand) {
+      const by = reachShift(
+        me,
+        t,
+        target,
+        far,
+        short ? gap : tall,
+        short,
+        (CONTACT_MISS * tall) / 2
+      );
+      want = by === undefined ? undefined : gap - by;
+    } else if (short) {
+      const arm = dist(sh, end);
+      const rise = Math.abs(target.y - sh.y);
+      const side = Math.sign(target.x - me.x) || (me.facing === 'left' ? -1 : 1);
+      want = rise < arm ? (sh.x - me.x) * side + Math.sqrt(arm ** 2 - rise ** 2) : undefined;
+    }
+    const what = typeof to === 'string' ? `'${to}'` : `(${r(target.x)}, ${r(target.y)})`;
     const place = typeof to === 'string' ? scene.anchors[to] : undefined;
     const lands = `it lands ${r(miss)} px ${short ? 'short of it' : 'past it'}`;
-    let message = `'${id}' ${a.do}s at ${what} from ${gap} px away, but ${lands}. Stand '${id}' ${short ? 'closer' : 'further back'}, about ${r(Math.max(0, short ? gap - miss : gap + miss))} px from it (walk it over first).`;
+    // Sat (not astride), getting nearer means sitting down again nearer.
+    const sat = me.sit >= 0.5 && !me.astride;
+    const reached = `${end === hand ? 'the hand' : 'it'} gets to about [${r(end.x)}, ${r(end.y)}]`;
+    let message: string;
+    if (want === undefined) {
+      const high = target.y < end.y;
+      message = `'${id}' ${a.do}s at ${what}, but ${lands}: ${sat ? 'sat' : 'stood'} there it is too ${high ? 'high' : 'low'} to reach from any distance. ${high && sat ? `Stand '${id}' up for it (a \`stand\` first), or aim` : 'Aim'} ${high ? 'lower' : 'higher'}: ${reached}.`;
+    } else if (sat)
+      message = `'${id}' ${a.do}s at ${what} from ${gap} px away, sat, but ${lands}. Sit '${id}' ${short ? 'closer' : 'further back'}, about ${r(Math.max(0, want))} px from it (a \`sit\` with \`to\` there gets up, walks over and sits again), or aim ${short ? 'nearer' : 'further out'}: ${reached}.`;
+    else
+      message = `'${id}' ${a.do}s at ${what} from ${gap} px away, but ${lands}. Stand '${id}' ${short ? 'closer' : 'further back'}, about ${r(Math.max(0, want))} px from it (walk it over first).`;
     if (place?.use) {
       const there = atPlace(me, place);
       const how = place.use.pose === 'sit' ? 'sit' : 'walk';
@@ -826,6 +858,37 @@ function contactRule(project: Project, shot: Shot): Finding[] {
     });
   }
   return out;
+}
+
+/**
+ * How much nearer `me` must be to `target` (with `nearer` false, further back: negative) for
+ * its hand to land within `ok` of it at `t`, posed there as the engine would pose it: every
+ * spot its verbs reach for stays where it is. Undefined if nowhere within `span` px does.
+ */
+function reachShift(
+  me: ActorState,
+  t: number,
+  target: XY,
+  far: boolean,
+  span: number,
+  nearer: boolean,
+  ok: number
+): number | undefined {
+  const rig = rigOf(me.character);
+  const s = (me.character.height / rig.height) * me.scale;
+  const toward = Math.sign(target.x - me.x) || (me.facing === 'left' ? -1 : 1);
+  const facing = me.facing === 'left' ? -1 : 1;
+  for (let d = 2; d <= span; d += 2) {
+    const by = nearer ? d : -d;
+    const dx = toward * by;
+    const there: ActorState = {
+      ...me,
+      x: me.x + dx,
+      verbs: me.verbs.map((v) => (v.to ? { ...v, to: [v.to[0] - dx / (s * facing), v.to[1]] } : v)),
+    };
+    if (dist(holdPoint(there, poseFor(there, t), far), target) <= ok) return by;
+  }
+  return undefined;
 }
 
 /**

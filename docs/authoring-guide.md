@@ -740,7 +740,8 @@ renders until each is fixed or waived.
 - `speech.mismatch`: no voiced take says the line ([Sound](#sound)).
 - `contact.reach`: a `strike`, `wipe`, `hold` or `pull` at `to` (or on a
   prop pulled free) cannot land (hand, swung prop or tool `tip` too far, or
-  a long stick too close); says where to stand. `give.reach`: a `give`'s
+  a long stick too close); says where to stand (sat, where to sit, or that
+  it is too high or low to reach from there at all). `give.reach`: a `give`'s
   two too far apart or facing away. `contact.catch`: a part caught at a
   point (`catch`) cannot reach it, or must fold up on itself to.
 - `posture.seat`: someone with a `skirt` part sits where none of their
@@ -1208,9 +1209,11 @@ carrier.
   same way, a few px lower in the frame so the arm draws across the other's
   back; both can then walk). The holder stands and reaches, leaning at most
   a little from the waist; only down to someone sitting or lying do they
-  bend lower. A seated holder leans forward from the hips, staying on the
-  seat, for something below or beyond the lap. Out of reach the arm stops short and `contact.reach` says how
-  close to stand (a hand from in front reaches about 0.45 of the holder's
+  bend lower. Anyone sat (`hold`, `wipe`, a `pickup` or `putdown` with
+  `to`) leans forward from the hips, staying on the seat, for something
+  below or beyond the lap: aim at the spot itself, a drawn `floor` or `sit`
+  posture included. Out of reach the arm stops short and `contact.reach` says how
+  close to stand or sit (a hand from in front reaches about 0.45 of the holder's
   height).
 - **Getting down low** (`pickup`, `putdown`, `hold`, `wipe`): a crouch,
   knees bent; `"stoop": "waist"` bends over from the hips, legs straight,

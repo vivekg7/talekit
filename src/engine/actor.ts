@@ -60,6 +60,11 @@ export function poseFor(actor: ActorState, t: number): Pose {
   else if (sat || climbs) applyVerb(rig, pose, 'sit', actor.sit, seat);
   if (sat && actor.perched) pose.dy -= seat * (1 - easeInOut(actor.sit));
   if (actor.lie > 0) applyVerb(rig, pose, 'lie', actor.lie, seat);
+  // The body brought to the height a drawn posture puts it at before any verb reaches from
+  // it: after, a hand sent to a spot is off by however far the drawing moved the shoulder.
+  // A kneel (a verb) and a drawing lying are placed last instead, where the body has got to.
+  if (seenFromBehind(rig, actor)) pose.back = true;
+  sitPosture(actor.character, rig, pose, actor.face);
   // Carrying: the arm that holds hangs a little forward and swings less, under the weight.
   // Climbing, both hands are on the rungs and what the near one holds goes up with it.
   if (actor.holding && rig.name === 'humanoid' && loco !== 'climb') {
@@ -112,11 +117,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
     pose.depth = 0.75 * Math.abs(actor.view);
     pose.dy += before - lowest();
   }
-  if (rig.turn && actor.view < 0) {
-    const away = -actor.view;
-    if (away < 0.5) pose.yaw += (2 - pose.yaw) * 2 * away;
-    else pose.back = true;
-  }
+  if (rig.turn && actor.view < 0 && !pose.back) pose.yaw += (2 - pose.yaw) * 2 * -actor.view;
   // An animal up a trunk is tipped up the slope, about its feet, which stay on the bark.
   if (!rig.turn && actor.ascent) {
     // Tipping up over the first stretch of the climb and back level over the last.
@@ -170,7 +171,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
     (actor.locoT * WINGBEAT.hz + actor.phase) % 1,
     actor.face
   );
-  takePosture(actor.character, rig, pose, actor.face);
+  if (!pose.posed) takePosture(actor.character, rig, pose, actor.face);
   // Last, once the body is where it will be drawn: what was let go of swinging back, and
   // the parts caught at a point bent to keep their tips there.
   for (const f of actor.freed ?? []) swingBack(rig, pose, f);
@@ -399,7 +400,16 @@ export function takePosture(
   pose: Pose,
   overrides: Record<string, string> = {}
 ): void {
-  if (lieDown(character, rig, pose, overrides)) return;
+  if (!lieDown(character, rig, pose, overrides)) sitPosture(character, rig, pose, overrides);
+}
+
+/** `takePosture` for sitting: the parts drawn sat take over, the body at their height. */
+function sitPosture(
+  character: Character,
+  rig: Rig,
+  pose: Pose,
+  overrides: Record<string, string>
+): void {
   const p = pose.posture;
   if (!p || pose.back || !rig.parts.legR) return;
   const drawn = (variant: Posture) => {
@@ -914,6 +924,9 @@ function chainedPart(
 
 /** Over this stretch of a turn toward the viewer, what hangs down the back goes behind. */
 const TOWARD = [0.2, 0.8];
+
+/** Turned more than half way into the screen: drawn from behind (`Pose.back`). */
+const seenFromBehind = (rig: Rig, actor: ActorState) => !!rig.turn && actor.view <= -0.5;
 
 /** A part hung behind the head: a plait, down the back. */
 function hungBehind(rig: Rig, name: string): boolean {
@@ -1533,6 +1546,17 @@ export function holdPoint(actor: ActorState, pose: Pose, far = false): { x: numb
   const rig = rigOf(actor.character);
   const hold = (far && rig.farHold) || rig.hold;
   return boxToScene(actor, pose, toRoot(rig, pose, hold.part, handIn(actor.character, hold, pose)));
+}
+
+/** Where the arm that holds (with `far`, the far one) joins the body, in the scene. */
+export function shoulderPoint(
+  actor: ActorState,
+  pose: Pose,
+  far = false
+): { x: number; y: number } {
+  const rig = rigOf(actor.character);
+  const { part } = (far && rig.farHold) || rig.hold;
+  return boxToScene(actor, pose, toRoot(rig, pose, part, rigPart(rig, part).pivot));
 }
 
 /** Where a hand is in its arm as drawn now: an arm pose's own (`Character.hands`), else the rig's. */
