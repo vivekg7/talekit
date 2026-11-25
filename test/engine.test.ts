@@ -12,7 +12,6 @@ import {
   constructionSheetSvg,
   contactSheetSvg,
   filmSheetSvg,
-  innerSvg,
   sheetTarget,
 } from '../src/render/sheets.js';
 import { poseFor } from '../src/engine/actor.js';
@@ -346,7 +345,7 @@ describe('pose sheet', () => {
     const svg = filmSheetSvg(p, p.shots);
     expect(svg).toContain('1. a · 4s');
     expect(svg).toContain('2. b · 6s');
-    expect(svg.match(/class='scene'/g)).toHaveLength(2);
+    expect(svg.match(/<image /g)).toHaveLength(2);
   });
 });
 
@@ -384,9 +383,7 @@ describe('frames in one picture', () => {
     // Each cell's pixels are its frame's, drawn alone at the cell's size.
     const all = rasterizePixels(sheet);
     [0.5, 1.5, 2.5, 3.5].forEach((t, i) => {
-      const alone = rasterizePixels(
-        `<svg xmlns='http://www.w3.org/2000/svg' width='630' height='315'><svg width='630' height='315' viewBox='0 0 1260 630'>${innerSvg(composeFrame(p, shot, t))}</svg></svg>`
-      );
+      const alone = rasterizePixels(composeFrame(p, shot, t), 630);
       const [x0, y0] = [10 + (i % 2) * 640, 10 + Math.floor(i / 2) * 347];
       let off = 0;
       for (let y = 0; y < 315; y++)

@@ -27,7 +27,9 @@ import { SWAY_FAR, swayMost, swayTip } from '../engine/sway.js';
 import { LOOK_LIMIT, sailLean } from '../engine/timeline.js';
 import { composeFrame, layerTransform, PARALLAX } from '../engine/compose.js';
 import { cullOffFrame, IDENTITY } from '../engine/cull.js';
-import { frameSvg } from './sketch.js';
+import { createHash } from 'node:crypto';
+import { frameSvg, keepPixels, PICTURE_HOST } from './sketch.js';
+import { rasterizePixels } from './raster.js';
 import { CAST_DEFS, castLights, floorMap, throwOf } from '../engine/cast.js';
 import { effectsSvg, fireLights, type EffectLayer } from '../engine/effects.js';
 import { strikeAt } from '../engine/weather.js';
@@ -766,22 +768,41 @@ export function sceneSheetSvg(project: Project, scene: Scene): string {
 }
 
 /**
- * A row of small labelled pictures, each a whole frame, starting at y = 0. `tag` keeps one
- * strip's ids apart from another's on the same sheet.
+ * A whole frame on a sheet: drawn on its own at the cell's size and placed as a picture.
+ * Nested as SVG it would be clipped to its cell, and resvg gives that clip a canvas as wide
+ * as all the frame draws (a floor line running far off it). The canvases inside are then
+ * bounded from that far corner, not the frame's as cull.ts assumes, and resvg aborts the
+ * whole process on one past them. Alone, the frame draws exactly as the film draws it.
  */
-function strip(
-  W: number,
-  H: number,
-  cells: [string, string][],
-  tag: string
-): { svg: string; height: number } {
+export function framePicture(svg: string, x: number, y: number, w: number, h: number): string {
+  const px = Math.round(w);
+  const key = createHash('sha1').update(svg).digest('hex').slice(0, 20);
+  const href = `${PICTURE_HOST}frame/${key}@${px}.png`;
+  const img = rasterizePixels(svg, px);
+  keepPixels(
+    href,
+    new Uint8ClampedArray(img.pixels.buffer, img.pixels.byteOffset, img.pixels.byteLength),
+    img.width,
+    img.height
+  );
+  return `<image x='${n(x)}' y='${n(y)}' width='${n(w)}' height='${n(h)}' preserveAspectRatio='none' href='${href}'/>`;
+}
+
+/** A row of small labelled pictures, each a whole frame, starting at y = 0. */
+function strip(W: number, H: number, cells: [string, string][]): { svg: string; height: number } {
   const gap = 10;
   const cw = (W - gap * (cells.length + 1)) / cells.length;
   const ch = (cw * H) / W;
   let svg = `<rect width='${W}' height='${n(ch + 2 * gap + 24)}' fill='#222'/>`;
   cells.forEach(([label, inner], i) => {
     const x = gap + i * (cw + gap);
-    svg += `<svg x='${n(x)}' y='${gap}' width='${n(cw)}' height='${n(ch)}' viewBox='0 0 ${W} ${H}'>${scopeIds(inner, `tk-${tag}${i}-`)}</svg>`;
+    svg += framePicture(
+      `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}'>${inner}</svg>`,
+      x,
+      gap,
+      cw,
+      ch
+    );
     svg += `<text x='${n(x + 4)}' y='${n(gap + ch + 18)}' font-family='${LABEL_FONT}' font-size='15' fill='#ddd'>${escapeXml(label)}</text>`;
   });
   return { svg, height: ch + 2 * gap + 24 };
@@ -807,7 +828,7 @@ function motionStrip(project: Project, scene: Scene): { svg: string; height: num
     `moving · t=${t}s`,
     innerSvg(composeFrame(withScene, shot, t)),
   ]);
-  return strip(W, H, cells, 'm');
+  return strip(W, H, cells);
 }
 
 /**
@@ -840,13 +861,13 @@ function layerStrip(project: Project, scene: Scene): { svg: string; height: numb
     [`camera ${zoom}× left`, view({ zoom, x: W / (2 * zoom), y }, ['far', 'stage', 'near'])],
     [`camera ${zoom}× right`, view({ zoom, x: W - W / (2 * zoom), y }, ['far', 'stage', 'near'])],
   ];
-  return strip(W, H, cells, 'l');
+  return strip(W, H, cells);
 }
 
 /**
  * Tile labelled frames. Two columns of 630px: wide enough to tell a thought bubble from a
  * speech bubble and read its text, and the sheet stays under the size at which image
- * models downscale it. Each frame keeps its own ids (svg.ts `scopeIds`).
+ * models downscale it. Each frame is its own picture (`framePicture`).
  */
 function tileFrames(
   project: Project,
@@ -867,7 +888,7 @@ function tileFrames(
   frames.forEach((f, i) => {
     const x = gap + (i % cols) * (cellW + gap);
     const y = gap + Math.floor(i / cols) * (cellH + gap + 22);
-    out += `<svg x='${x}' y='${y}' width='${cellW}' height='${cellH}' viewBox='0 0 ${W} ${H}'>${scopeIds(innerSvg(f.svg), `tk-f${i}-`)}</svg>`;
+    out += framePicture(f.svg, x, y, cellW, cellH);
     out += `<text x='${x + 4}' y='${y + cellH + 17}' font-family='${LABEL_FONT}' font-size='14' fill='#ddd'>${escapeXml(f.label)}</text>`;
   });
   if (foot) out += `<g transform='translate(${gap} ${top})'>${foot.svg}</g>`;

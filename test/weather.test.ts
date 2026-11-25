@@ -139,10 +139,9 @@ describe('weather', () => {
       scenes: { [fields.id]: fields },
       shots: [ShotSchema.parse({ id: 'a', scene: fields.id, duration: 14, cast: {} })],
     };
+    // Each moment is now drawn alone (sheets.ts `framePicture`), its filter with it.
     const sheet = contactSheetSvg(p, p.shots[0]);
-    const ids = [...sheet.matchAll(/<filter id='([^']*tk-heat[^']*)'/g)].map((m) => m[1]);
-    expect(ids).toHaveLength(6);
-    expect(new Set(ids).size).toBe(6);
+    expect(new Set(sheet.match(/href='[^']+'/g)).size).toBe(6);
     expect(rasterize(sheet).subarray(1, 4).toString()).toBe('PNG');
   });
 
@@ -350,8 +349,8 @@ describe('effects', () => {
     const p = project({ effects, weather: { rain: {} } });
     const sheet = sceneSheetSvg(p, p.scenes.wet);
     expect(sheet).toContain('moving · t=0.4s');
-    // Ids inside each moment are its own, so one moment's flash cannot light another.
-    expect(sheet).toContain("id='tk-m1-tk-fx-stage-0-glow'");
+    // Each moment is its own picture, so one moment's flash cannot light another.
+    expect(new Set(sheet.match(/href='[^']+frame[^']+'/g)).size).toBeGreaterThanOrEqual(4);
     const sheltered = project({ shelters: [{ x: 100, y: 400, width: 200 }] });
     expect(sceneSheetSvg(sheltered, sheltered.scenes.wet)).toContain('blue = shelters');
   });

@@ -216,7 +216,17 @@ let kept = 0;
 function keepPicture(href: string, sketch: Sketch): void {
   if (pictures.has(href)) return;
   const { width, height } = sketch.canvas;
-  const pixels = sketch.drawingContext.getImageData(0, 0, width, height).data;
+  keepPixels(href, sketch.drawingContext.getImageData(0, 0, width, height).data, width, height);
+}
+
+/** Keeps RGBA pixels as the picture at `href` (under PICTURE_HOST), dropping the oldest past the cap. */
+export function keepPixels(
+  href: string,
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number
+): void {
+  if (pictures.has(href)) return;
   pictures.set(href, { pixels, width, height });
   kept += pixels.byteLength;
   for (const [k, p] of pictures) {

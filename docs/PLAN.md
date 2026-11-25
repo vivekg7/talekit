@@ -275,7 +275,10 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   parent's corner). The whole frame is culled through every layer and filter;
   a lone shape's `opacity` folds into fill/stroke opacity so it needs no
   canvas (a line counts as stroke only: it has no area to fill); only an `id`
-  something points at is kept whole.
+  something points at is kept whole. Sheets draw each frame alone and place it
+  as a picture (`framePicture`): nested as SVG, a frame's clip got a canvas as
+  wide as all it draws, and the canvases inside were bounded from that far
+  corner, which the cull cannot know.
 - **Knees and elbows** (`Rig.bends`) are cut and turned by the composer, not
   drawn as shin parts, so every limb already drawn as one stroke bends.
 - **A person's arms and torso are skinned** (`skin.ts`), as the skirt is: the

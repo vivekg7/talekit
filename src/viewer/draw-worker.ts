@@ -123,7 +123,7 @@ async function draw(job: DrawJob): Promise<string | Stems> {
     return inlinePictures(frameSvg(project, shot, job.t, { debug: job.debug, lane }));
   }
   const target = sheetTarget(project, job.id, job.of);
-  if (target.kind === 'scene') return sceneSheetSvg(project, target.scene);
+  if (target.kind === 'scene') return inlinePictures(sceneSheetSvg(project, target.scene));
   const { character } = target;
   return job.construction ? constructionSheetSvg(character) : characterSheetSvg(character);
 }

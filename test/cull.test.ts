@@ -3,7 +3,7 @@ import { composeFrame, layerTransform } from '../src/engine/compose.js';
 import { cullOffFrame, parseTransform } from '../src/engine/cull.js';
 import { SceneSchema, ShotSchema, type Project } from '../src/engine/types.js';
 import { rasterize } from '../src/render/raster.js';
-import { sceneSheetSvg } from '../src/render/sheets.js';
+import { contactSheetSvg, sceneSheetSvg } from '../src/render/sheets.js';
 
 const W = 1280;
 const H = 720;
@@ -124,6 +124,24 @@ describe('what is drawn far off the frame', () => {
       { zoom: 4, x: 160, y: 630 }
     );
     expect(isPng(rasterize(composeFrame(p, p.shots[0], 0.5), 320))).toBe(true);
+  });
+
+  it('draws a contact sheet of a close-up on see-through floor lines running far off it', () => {
+    // A hall's perspective lines, no fill='none', each see-through: nested in a contact
+    // sheet at zoom 1.41, resvg aborted the whole process on the two outermost.
+    const lines = [
+      `<path d='M294.4 500 L-2816 720' stroke='#3a2f44' stroke-width='2' opacity='0.35'/>`,
+      `<path d='M985.6 500 L4096 720' stroke='#3a2f44' stroke-width='2' opacity='0.35'/>`,
+    ];
+    const p = closeUp(
+      {
+        id: 'hall',
+        name: 'Hall',
+        svg: `<rect width='1280' height='720' fill='#1a1420'/>${lines.join('')}`,
+      },
+      { zoom: 1.41, x: 700, y: 463 }
+    );
+    expect(isPng(rasterize(contactSheetSvg(p, p.shots[0], 2), 640))).toBe(true);
   });
 
   it('draws a close-up into a blurred, swaying crown with see-through leaves', () => {

@@ -66,7 +66,10 @@ export function rasterize(svg: string, width?: number): Buffer {
 }
 
 /** A frame as raw RGBA, for the encoder: no PNG to pack here and unpack in ffmpeg. */
-export function rasterizePixels(svg: string): { pixels: Buffer; width: number; height: number } {
-  const img = resvgOf(svg).render();
+export function rasterizePixels(
+  svg: string,
+  width?: number
+): { pixels: Buffer; width: number; height: number } {
+  const img = resvgOf(svg, width).render();
   return { pixels: img.pixels, width: img.width, height: img.height };
 }

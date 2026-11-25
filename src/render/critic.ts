@@ -1,7 +1,7 @@
 import { frameSvg } from './sketch.js';
 import { shotBefore, staged } from '../engine/stage.js';
 import { needsShaping, shapedText } from '../engine/glyphs.js';
-import { escapeXml, scopeIds } from '../engine/svg.js';
+import { escapeXml } from '../engine/svg.js';
 import {
   actionDuration,
   resolveActor,
@@ -10,7 +10,7 @@ import {
 } from '../engine/timeline.js';
 import { isMoveVerb, type Action, type Project, type Shot, type Verb } from '../engine/types.js';
 import { lineDuration, shorten, shownText } from '../engine/voice.js';
-import { innerSvg } from './sheets.js';
+import { framePicture } from './sheets.js';
 
 /**
  * What the critic looks at (docs/PLAN.md, phase 8.4): a shot's frames at its beats, each
@@ -288,7 +288,7 @@ export function criticSheetsSvg(project: Project, shot: Shot): string[] {
     page.forEach((c, i) => {
       const x = gap + (i % cols) * (cellW + gap);
       const y = gap + Math.floor(i / cols) * (cellH + capH + gap);
-      out += `<svg x='${x}' y='${y}' width='${cellW}' height='${cellH}' viewBox='0 0 ${W} ${H}'>${scopeIds(innerSvg(c.svg), `tk-f${i}-`)}</svg>`;
+      out += framePicture(c.svg, x, y, cellW, cellH);
       texts[i].forEach(({ l, bold }, k) => {
         const ty = y + cellH + 15 + k * lineH;
         const size = bold ? 13 : 11.5;
