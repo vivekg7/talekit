@@ -222,6 +222,16 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   `sit` shows only on a seat about as high as it is drawn on (up to half
   as high again, the feet dangling); on a lower one (a ledge, a step)
   the person sits cross-legged on it in `floor`. Not from behind.
+- **Lying drawn (`lie`)**: a person turned onto their back by `lie` is
+  their standing drawing on its side, flat as a paper cut-out. Give
+  `torso` a variant `lie`: the whole person lying on their back, head and
+  all, head toward the back (the left of the box, feet to the right),
+  crown to heel the standing height, the hips over x=100. As they lie
+  back it fades in and everything else fades out; its lowest point is
+  set on the floor (or the bed). A `lie.closed` variant, the same with the
+  eyes shut, shows once a `face` closes the eyes (a sleeper, a death).
+  Nothing moves in it, the mouth included: give the lines spoken lying to
+  someone else's close-up.
 - **Legs bend at y=330, arms at y=226**: a leg's lower half turns under a
   round joint as wide as the stroke; an arm bends point by point, the
   forearm turning and the stretch round the elbow curving, so a sleeve,
@@ -1075,7 +1085,9 @@ and back to drag the head under.
 back head behind, so face them where the feet should point; an animal lies
 on its belly, paws out. A cot is a seat anchor with `floor`: cast a sleeper
 on it; getting up steps onto the floor in front. Sleepers need
-`face: { "eyes": "closed" }` (maybe a `"Zzz..."` thought). `stand` rises,
+`face: { "eyes": "closed" }` (maybe a `"Zzz..."` thought). A person whose
+torso is drawn lying (`lie`, [Postures](#coordinate-boxes)) becomes that
+drawing. `stand` rises,
 `sit` sits back up. A `walk`, `run` or `jump` from sitting or lying
 rises first and ends 0.4 s or 1.3 s later; `stand` first for a slower rise.
 To open a shot already lying or sat, give the `lie` or `sit` at `t: 0` a

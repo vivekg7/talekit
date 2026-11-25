@@ -26,7 +26,10 @@ export interface Pose {
    * of the part's turn: the follow-through running down a tail.
    */
   curl?: Record<string, number[]>;
-  /** Lying down, 0..1 (`lie`): what is done lying (eating off the floor) reaches less far. */
+  /**
+   * Lying down, 0..1 (`lie`): what is done lying (eating off the floor) reaches less far, and
+   * a torso drawn in `lie` becomes the whole person (`posed` with `whole`).
+   */
   lying?: number;
   /** Pixel offsets per part in canonical units. */
   off: Record<string, [number, number]>;
@@ -122,15 +125,25 @@ export interface Pose {
    * Parts drawn in their posture variant (`posture`) instead of bent, by `f` (0..1): part way,
    * the bent part fades out as the drawn one fades in.
    */
-  posed?: { parts: string[]; variant: Posture; f: number };
+  posed?: {
+    parts: string[];
+    variant: Posture;
+    f: number;
+    /** The drawing is the whole person (`lie`): every other part fades out. */
+    whole?: boolean;
+    /** Where the drawing is moved to, box units, on top of the body's own offset. */
+    at?: [number, number];
+  };
 }
 
 /**
  * Variants a person's parts may be drawn in for a posture: `sit` sat on a seat, the feet on
  * the floor; `floor` sat on the ground. A long skirt or sari folds too much for a bent leg
- * to show; drawn, it looks right.
+ * to show; drawn, it looks right. `lie` (and `lie.closed`, the eyes shut) is the torso's
+ * only: the whole person lying on their back, which a body turned onto its back flattens
+ * into a paper cut-out.
  */
-export const POSTURES = ['sit', 'floor'] as const;
+export const POSTURES = ['sit', 'floor', 'lie', 'lie.closed'] as const;
 export type Posture = (typeof POSTURES)[number];
 export const isPosture = (k: string): boolean => (POSTURES as readonly string[]).includes(k);
 
@@ -2209,6 +2222,7 @@ export function applyVerb(
       if (humanoid) {
         // Lying back, the legs come out of the posture they were drawn sitting in.
         if (pose.posture) pose.posture.w *= 1 - l;
+        pose.lying = l;
         pose.dy -= (BACK_DEPTH - seatDepth(rig, seat)) * l;
         pose.rot.torso = (pose.rot.torso ?? 0) - 90 * l;
         pose.rot.head = (pose.rot.head ?? 0) + 20 * l;

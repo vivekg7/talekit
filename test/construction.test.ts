@@ -22,6 +22,18 @@ describe('construction linter', () => {
     expect(errors[0].message).toMatch(/sticks out of the 200×200 box \(20 units right\)/);
   });
 
+  it('lets a person drawn lying lie across the box', () => {
+    const kid = LIBRARY.characters.kid;
+    const torso =
+      typeof kid.parts.torso === 'string' ? { default: kid.parts.torso } : kid.parts.torso;
+    const lying = `<rect x='-100' y='340' width='400' height='60' fill='#c84'/>`;
+    const c = CharacterSchema.parse({
+      ...kid,
+      parts: { ...kid.parts, torso: { ...torso, lie: lying, 'lie.closed': lying } },
+    });
+    expect(validateCharacter(c).filter((p) => p.level === 'error')).toEqual([]);
+  });
+
   it('finds the leg that only touches the body, and the one that floats', () => {
     const c = blob({
       body:

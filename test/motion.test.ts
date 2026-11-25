@@ -812,6 +812,38 @@ describe('postures', () => {
     expect(on(200).posed).toBeUndefined();
   });
 
+  it('lies down as the drawn whole person, on the floor, its eyes shut by a face', () => {
+    const kid = LIBRARY.characters.kid;
+    const body = "<rect x='-100' y='330' width='300' height='60' fill='#123456'/>";
+    const shut = "<rect x='-100' y='330' width='300' height='60' fill='#654321'/>";
+    const lying = CharacterSchema.parse({
+      ...kid,
+      id: 'lying',
+      parts: {
+        ...kid.parts,
+        torso: {
+          ...(typeof kid.parts.torso === 'string' ? { default: kid.parts.torso } : kid.parts.torso),
+          lie: body,
+          'lie.closed': shut,
+        },
+      },
+    });
+    const p = project([{ t: 0.5, actor: 'kid', do: 'lie' }]);
+    p.characters.kid = lying;
+    const down = poseFor(actorAt(p, 'kid', 6), 6);
+    expect(down.posed).toMatchObject({ parts: ['torso'], variant: 'lie', f: 1, whole: true });
+    // Moved onto the floor, the body itself left where it lies (a hold finds its shoulder).
+    expect(down.dy + down.posed!.at![1]).toBeCloseTo(400 - 390, 0);
+    const svg = characterBody(lying, down);
+    expect(svg).toContain('#123456');
+    // Nothing else of the person is drawn: no head, arms or legs.
+    expect(svg).not.toMatch(/part-(head|armR|legR)/);
+    p.shots[0].actions.push({ t: 4, actor: 'kid', face: { eyes: 'closed' } } as never);
+    expect(characterBody(lying, poseFor(actorAt(p, 'kid', 6), 6))).toContain('#654321');
+    // Sitting up on the way down, the bent body is still drawn.
+    expect(poseFor(actorAt(p, 'kid', 0.7), 0.7).posed?.variant).not.toBe('lie');
+  });
+
   it('never picks a posture as a fallback variant', () => {
     const kid = skirted();
     const face = resolveFace(

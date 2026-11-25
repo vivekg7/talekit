@@ -399,6 +399,7 @@ export function takePosture(
   pose: Pose,
   overrides: Record<string, string> = {}
 ): void {
+  if (lieDown(character, rig, pose, overrides)) return;
   const p = pose.posture;
   if (!p || pose.back || !rig.parts.legR) return;
   const drawn = (variant: Posture) => {
@@ -428,6 +429,39 @@ export function takePosture(
   if (!f) return;
   if (variant === 'floor') pose.dy += (rig.height - got.bottom - p.drop) * f;
   pose.posed = { parts: got.names, variant, f };
+}
+
+/**
+ * Lying back (`Pose.lying`), a person whose torso is drawn in `lie` becomes that drawing as
+ * they get down: the whole person, every other part fading out. It is drawn with its hips
+ * over the box's middle, so it is moved (`posed.at`) to lie where the body turned onto its
+ * back has its hips, its lowest point on the floor (or the bed); the body itself stays put,
+ * so a hand held to a shoulder or a bubble finds it there. `lie.closed`, if drawn, once a
+ * `face` shuts the eyes. False when there is no such drawing or it has not started to show.
+ */
+function lieDown(
+  character: Character,
+  rig: Rig,
+  pose: Pose,
+  overrides: Record<string, string>
+): boolean {
+  const torso = character.parts.torso;
+  if (!pose.lying || pose.back || typeof torso !== 'object' || torso.lie === undefined)
+    return false;
+  const f = easeInOut(clamp01((pose.lying - POSTURE_FROM) / (1 - POSTURE_FROM)));
+  if (!f) return false;
+  const variant: Posture =
+    overrides.eyes === 'closed' && torso['lie.closed'] !== undefined ? 'lie.closed' : 'lie';
+  let bottom = -Infinity;
+  for (const piece of topLevelPieces(torso[variant])) {
+    const e = verticalExtent(piece);
+    if (e) bottom = Math.max(bottom, e[1]);
+  }
+  if (!Number.isFinite(bottom) || !rig.parts.legR) return false;
+  const [hx] = toRoot(rig, pose, 'torso', rig.parts.legR.pivot);
+  const at: [number, number] = [hx - rig.width / 2, rig.height - bottom - pose.dy];
+  pose.posed = { parts: ['torso'], variant, f, whole: true, at };
+  return true;
 }
 
 /** Verbs that take a hand somewhere (the near one, or the far one they name), and those that take both. */
@@ -839,7 +873,7 @@ export function characterBody(
   // A part going into a posture it is drawn in (`Pose.posed`): the bent one fades out over
   // the second half of the change as the drawn one, on top of it, fades in over the first.
   const posed = pose.posed;
-  const settled = (name: string) => (posed?.parts.includes(name) ? posed.f : 0);
+  const settled = (name: string) => (posed?.whole || posed?.parts.includes(name) ? posed.f : 0);
   const names: { name: string; z: number; fade: number; posed?: boolean }[] = [
     ...Object.keys(character.parts)
       .filter((name) => settled(name) < 1)
@@ -912,9 +946,15 @@ export function characterBody(
     const as = inPosture
       ? { ...pose, rot: { ...pose.rot, [name]: 0 }, bend: { ...pose.bend, [name]: 0 } }
       : pose;
+    // A whole lying drawing goes where the body lies (`posed.at`).
+    const at = inPosture ? posed!.at : undefined;
     const tf = draped
       ? ''
-      : [transformChain(rig, as, name), turnPart(rig, as, name, drawnViews)]
+      : [
+          at && `translate(${n(at[0])} ${n(at[1])})`,
+          transformChain(rig, as, name),
+          turnPart(rig, as, name, drawnViews),
+        ]
           .filter(Boolean)
           .join(' ');
     // A part fused into its parent (a quadruped's head into its body) shades with it.

@@ -250,11 +250,12 @@ export function lintCharacter(c: Character): Construction {
   };
 
   // 1. Everything inside the box, every variant: the box is what the engine scales and
-  // places, and bubbles hang from its top edge.
+  // places, and bubbles hang from its top edge. Not a person drawn lying (`lie`): as long as
+  // they are tall, they lie across the box.
   for (const [name, part] of Object.entries(c.parts)) {
     const variants = typeof part === 'string' ? { '': part } : part;
     for (const [variant, svg] of Object.entries(variants)) {
-      if (!svg.trim()) continue;
+      if (!svg.trim() || variant === 'lie' || variant === 'lie.closed') continue;
       const b = bounds(draw(svg));
       if (!b) continue;
       const sides = [
