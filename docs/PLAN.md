@@ -230,7 +230,9 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   picture; reading the seat off hips-to-feet, as for a side-on drawing,
   refused a throne half as high and fell back to bent legs, which turned the
   skirt's lap side-on below a body facing out (a king "broken in half"). With
-  `floor` drawn, a low seat is still sat cross-legged, as before.
+  `floor` drawn, a low seat is still sat cross-legged, as before. Where no
+  drawing fits at all, `posture.seat` flags it rather than the engine
+  stretching or squashing a drawing to fit.
 - **A hold on a person rests on their nearer shoulder and only leans** (15° at
   most) unless they sit or lie lower than the holder's hips: the old target, the
   neck on the body's middle line, reached by a crouching lean, put the hand on

@@ -30,7 +30,7 @@ import {
   shotBefore,
   sideOf,
 } from './stage.js';
-import { catchSpan, holdPoint, poseFor, tipPoint } from './actor.js';
+import { catchSpan, holdPoint, poseFor, takePosture, tipPoint } from './actor.js';
 import {
   actionDuration,
   atPlace,
@@ -45,7 +45,8 @@ import {
   wipeSpot,
   type ActorState,
 } from './timeline.js';
-import { STRIKE_HIT } from './motion.js';
+import { applyVerb, basePose, STRIKE_HIT } from './motion.js';
+import { rigOf } from './rigs.js';
 import { solidAt } from './route.js';
 import { depthOf, offPerspective } from './depth.js';
 import { lineEnd } from './voice.js';
@@ -95,6 +96,8 @@ export const CODES: Record<string, string> = {
   'sight.hidden': 'an actor meant to be out of sight (`hidden`) shows',
   'sight.caught':
     "a part caught at a point (`catch`) is out of sight, behind its owner's body or what is in front of it",
+  'posture.seat':
+    'someone in a long skirt sits where none of their drawn postures fits the seat, so the legs bend under the cloth and the lap turns side-on below a body facing out',
 };
 
 /** Moving at least this far, scene pixels, over a shot's first seconds is going somewhere. */
@@ -941,6 +944,7 @@ export function shotFindings(project: Project, shot: Shot): Finding[] {
     ...axisRule(project, shot),
     ...contactRule(project, shot),
     ...catchRule(project, shot),
+    ...seatRule(project, shot, samples),
   ];
 }
 
@@ -1016,6 +1020,86 @@ function catchRule(project: Project, shot: Shot): Finding[] {
       });
   });
   return out;
+}
+
+/**
+ * A long skirt bent by sitting legs turns the lap side-on below a body drawn facing out:
+ * the person reads as two halves. Its drawn postures are what it sits in, and each takes
+ * only some seats (`takePosture`), so sitting where none does is a mistake.
+ */
+function seatRule(project: Project, shot: Shot, samples: Sample[]): Finding[] {
+  const scene = project.scenes[shot.scene];
+  const allow = [shot.allow, scene.allow];
+  const out: Finding[] = [];
+  for (const id of Object.keys(shot.cast)) {
+    const character = project.characters[id];
+    if (!character?.parts.skirt || waived(allow, 'posture.seat', id)) continue;
+    // Drawing every pose reads megabytes of traced path: one look per seat and view.
+    const looked = new Map<string, boolean>();
+    let run: { t0: number; t1: number; seat: number; at: XY; k: number } | undefined;
+    const close = () => {
+      if (run) out.push(seatFinding(shot, id, character, run));
+      run = undefined;
+    };
+    for (const s of samples) {
+      const a = s.actors.find((x) => x.id === id)!;
+      const own = ['legL', 'legR', 'skirt'].some((part) => a.face[part]);
+      const key = `${a.seat}|${a.view < -0.5}`;
+      let bent = false;
+      if (a.sit >= 1 && !a.lie && !own) {
+        if (!looked.has(key)) {
+          const pose = poseFor(a, s.t);
+          looked.set(key, !!pose.posture && !pose.back && !pose.posed);
+        }
+        bent = looked.get(key)!;
+      }
+      if (bent && run?.seat === a.seat) run.t1 = s.t;
+      else {
+        close();
+        if (bent)
+          run = {
+            t0: s.t,
+            t1: s.t,
+            seat: a.seat,
+            at: restingPoint(a),
+            k: (a.character.height / rigOf(a.character).height) * a.scale,
+          };
+      }
+    }
+    close();
+  }
+  return out;
+}
+
+function seatFinding(
+  shot: Shot,
+  id: string,
+  character: Project['characters'][string],
+  run: { t0: number; t1: number; seat: number; at: XY; k: number }
+): Finding {
+  // The seats, floor to seat, the drawn postures take: tried every few units of the box.
+  const rig = rigOf(character);
+  const fits: number[] = [];
+  for (let seat = 0; seat <= rig.height; seat += 4) {
+    const pose = basePose(rig, 'idle', 0, 0);
+    applyVerb(rig, pose, 'sit', 1, seat);
+    takePosture(character, rig, pose);
+    if (pose.posed) fits.push(seat * run.k);
+  }
+  const on = run.seat > 0 ? `on a seat ${r(run.seat)} px high` : 'on the ground';
+  const lo = Math.min(...fits);
+  const hi = Math.max(...fits);
+  const how = !fits.length
+    ? 'It has no sitting drawn: keep it standing, or draw its `sit` and `floor`.'
+    : `At this size its drawings fit ${lo ? `a seat ${r(lo)} to ${r(hi)} px high` : `the ground or a seat up to ${r(hi)} px high`} (a seat anchor's \`floor\` less its \`y\`): set the seat to that, or sit it somewhere that high.`;
+  return {
+    code: 'posture.seat',
+    shot: shot.id,
+    t: [r1(run.t0), r1(run.t1)],
+    actors: [id],
+    at: run.at,
+    message: `'${id}' sits ${on} ${spanOf(run)}, which none of its drawn postures fits, so its legs bend under the skirt and the lap turns side-on below a body facing out: it reads as two halves. ${how}`,
+  };
 }
 
 /** When a run of samples was, for a message: `at 1.2s`, or `from 1.2s to 3s`. */

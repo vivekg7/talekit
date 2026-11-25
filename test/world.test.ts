@@ -368,3 +368,39 @@ describe('the jump rule', () => {
     expect(codes(hidden)).toEqual([]);
   });
 });
+
+describe('sitting in a long skirt', () => {
+  const kid = LIBRARY.characters.kid;
+  const sari = "<path d='M 70 260 L 130 260 L 130 390 L 70 390 Z' fill='#c80'/>";
+  // Drawn sitting on a seat 380 - 272 - 12 = 96 high (box units, 0.55 px each), no `floor`.
+  const chair = "<rect x='80' y='260' width='60' height='120' fill='#654321'/>";
+  const dressed = (sit: boolean) =>
+    CharacterSchema.parse({
+      ...kid,
+      parts: {
+        ...kid.parts,
+        skirt: sit ? { default: sari, sit: '' } : sari,
+        legR: sit ? { default: kid.parts.legR, sit: chair } : kid.parts.legR,
+        legL: sit ? { default: kid.parts.legL, sit: '' } : kid.parts.legL,
+      },
+    });
+  const onBench = (high: number, sit = true) => {
+    const p = project({ kid: { at: 'bench' } }, [{ t: 0, actor: 'kid', do: 'sit', to: 'bench' }]);
+    p.characters.kid = dressed(sit);
+    p.scenes.stage = SceneSchema.parse({
+      ...STAGE,
+      anchors: { ...STAGE.anchors, bench: { x: 300, y: 640 - high, floor: 640 } },
+    });
+    return shotFindings(p, p.shots[0]).filter((f) => f.code === 'posture.seat');
+  };
+
+  it('finds legs bent under the skirt where no drawn posture fits the seat', () => {
+    const [f] = onBench(10);
+    expect(f.actors).toEqual(['kid']);
+    expect(f.message).toMatch(/a seat 10 px high/);
+    // Down to a thigh (58) below the drawing's seat, up to half as high again.
+    expect(f.message).toMatch(/fit a seat 2[0-3] to 79 px high/);
+    expect(onBench(40)).toEqual([]);
+    expect(onBench(40, false)[0].message).toMatch(/no sitting drawn/);
+  });
+});

@@ -241,7 +241,10 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   over it: the engine reads how far the lap reaches in front of the
   front hip across the drawing at the hips' height, so draw the knees
   there (a three-quarter lap comes toward the viewer and is shorter than
-  the rig's level thighs; the hands would hang off it). Not from behind. A
+  the rig's level thighs; the hands would hang off it). Not from behind.
+  Where no drawing fits the seat the legs bend under the cloth and the lap
+  turns side-on below a body facing out, which the check flags
+  (`posture.seat`, with the seats that fit). A
   `kneel` variant (and `legL`, `skirt` `""`) is the lower body down on
   one knee: cloth skinned to a raised thigh juts out along it, drawn it
   drapes over the thigh and falls between the legs. Draw it hanging from
@@ -740,6 +743,9 @@ renders until each is fixed or waived.
   a long stick too close); says where to stand. `give.reach`: a `give`'s
   two too far apart or facing away. `contact.catch`: a part caught at a
   point (`catch`) cannot reach it, or must fold up on itself to.
+- `posture.seat`: someone with a `skirt` part sits where none of their
+  drawn postures fits (no `sit` for that seat height, no `floor` for the
+  ground), so the legs bend under the cloth; says the seat heights that fit.
 - `sight.face`: a speaker's face more than half behind `foreground`,
   `near` art, a `depth` solid or a stage fire's flames during its line
   (art under ~70% opacity, such as water, does not count; a peek round a
