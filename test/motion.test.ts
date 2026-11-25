@@ -812,6 +812,29 @@ describe('postures', () => {
     expect(on(200).posed).toBeUndefined();
   });
 
+  it('kneels as the drawn lower body, the hand still going to the knee', () => {
+    const kid = LIBRARY.characters.kid;
+    const knelt = "<rect x='40' y='260' width='120' height='140' fill='#123456'/>";
+    const p = project([{ t: 0.5, actor: 'kid', do: 'kneel', duration: 4 }]);
+    p.characters.kid = CharacterSchema.parse({
+      ...kid,
+      parts: {
+        ...kid.parts,
+        legR: { default: kid.parts.legR, kneel: knelt },
+        legL: { default: kid.parts.legL, kneel: '' },
+      },
+    });
+    const down = poseFor(actorAt(p, 'kid', 2.5), 2.5);
+    expect(down.posed).toEqual({ parts: ['legL', 'legR'], variant: 'kneel', f: 1 });
+    expect(characterBody(p.characters.kid, down)).toContain('#123456');
+    // The arms are still the body's own: the holding hand reaches down to the front knee.
+    expect(down.rot.armR ?? 0).not.toBe(0);
+    // Going down, the bent legs are still drawn; both knees down has no drawing.
+    expect(poseFor(actorAt(p, 'kid', 0.6), 0.6).posed).toBeUndefined();
+    p.shots[0].actions[0] = { t: 0.5, actor: 'kid', do: 'kneel', duration: 4, knees: 2 } as never;
+    expect(poseFor(actorAt(p, 'kid', 2.5), 2.5).posed).toBeUndefined();
+  });
+
   it('lies down as the drawn whole person, on the floor, its eyes shut by a face', () => {
     const kid = LIBRARY.characters.kid;
     const body = "<rect x='-100' y='330' width='300' height='60' fill='#123456'/>";

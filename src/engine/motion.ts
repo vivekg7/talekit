@@ -138,12 +138,13 @@ export interface Pose {
 
 /**
  * Variants a person's parts may be drawn in for a posture: `sit` sat on a seat, the feet on
- * the floor; `floor` sat on the ground. A long skirt or sari folds too much for a bent leg
- * to show; drawn, it looks right. `lie` (and `lie.closed`, the eyes shut) is the torso's
- * only: the whole person lying on their back, which a body turned onto its back flattens
- * into a paper cut-out.
+ * the floor; `floor` sat on the ground; `kneel` down on one knee (`kneel`). A long skirt or
+ * sari folds too much for a bent leg to show, and cloth skinned to a raised thigh juts out
+ * along it as a stiff sheet; drawn, it drapes. `lie` (and `lie.closed`, the eyes shut) is the
+ * torso's only: the whole person lying on their back, which a body turned onto its back
+ * flattens into a paper cut-out.
  */
-export const POSTURES = ['sit', 'floor', 'lie', 'lie.closed'] as const;
+export const POSTURES = ['sit', 'floor', 'kneel', 'lie', 'lie.closed'] as const;
 export type Posture = (typeof POSTURES)[number];
 export const isPosture = (k: string): boolean => (POSTURES as readonly string[]).includes(k);
 
@@ -1505,6 +1506,8 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
     }
     return;
   }
+  // Drawn kneeling, the legs and skirt give way to the drawing as the knee comes down.
+  pose.posture = { name: 'kneel', w: k, depth: 0, seat: 0, drop: 0 };
   // The front foot is lifted on its way forward, not slid along the floor.
   const [px] = rig.parts[front].pivot;
   const lift = 14 * Math.sin(Math.PI * k);
@@ -1758,7 +1761,7 @@ function pullPose(
   stagger: number,
   amount: number
 ): void {
-  const seated = (pose.posture?.w ?? 0) > 0.5;
+  const seated = pose.posture?.name !== 'kneel' && (pose.posture?.w ?? 0) > 0.5;
   const effort = amount * (0.6 + 0.4 * haul);
   const fling = Math.sin(Math.PI * stagger);
   // Below the hips, the hands get down to it by a squat.
@@ -1987,7 +1990,7 @@ export function applyVerb(
         const at = to ?? WIPE_AT;
         const low = at[1] > rig.parts.legR.pivot[1];
         // Sat, it leans forward from the hips, never crouching off the seat.
-        const seated = (pose.posture?.w ?? 0) > 0.5;
+        const seated = pose.posture?.name !== 'kneel' && (pose.posture?.w ?? 0) > 0.5;
         const stoop = seated ? 'seat' : how.shoulder && !low ? 'lean' : (how.stoop ?? 'knees');
         reachTo(rig, pose, at, k, stoop, far);
       } else pose.dx += 4 * k;

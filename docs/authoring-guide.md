@@ -221,7 +221,14 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   its lowest point is on the floor. On a seat the hips stay on it, so
   `sit` shows only on a seat about as high as it is drawn on (up to half
   as high again, the feet dangling); on a lower one (a ledge, a step)
-  the person sits cross-legged on it in `floor`. Not from behind.
+  the person sits cross-legged on it in `floor`. Not from behind. A
+  `kneel` variant (and `legL`, `skirt` `""`) is the lower body down on
+  one knee: cloth skinned to a raised thigh juts out along it, drawn it
+  drapes over the thigh and falls between the legs. Draw it on the
+  engine's kneeling skeleton (the back knee on the floor, the front
+  thigh level, the foot planted ahead), as the box is when kneeling
+  brings the hips down; the arms are still the body's, so the hand finds
+  the drawn knee. Both knees down (`knees: 2`) keeps the bent legs.
 - **Lying drawn (`lie`)**: a person turned onto their back by `lie` is
   their standing drawing on its side, flat as a paper cut-out. Give
   `torso` a variant `lie`: the whole person lying on their back, head and
@@ -1048,8 +1055,9 @@ Default durations in brackets.
 - `duck` (0.9 s): down fast on bent knees, back hunched, head tucked,
   forearms up over it, held, up slower (under a swinging stick). `amount`
   is how low (default 0.6).
-- `kneel` (2.5 s): down on the back knee, the front foot stepping out in
-  front and the holding hand on that knee, held, up again; `knees: 2` on
+- `kneel` (2.5 s): down on the back knee (drawn, if `legR` has a
+  `kneel` variant), the front foot stepping out in front and the holding
+  hand on that knee, held, up again; `knees: 2` on
   both, hands on the thighs. The back leg is the one whose hip is drawn
   further left: the far leg front-on, the near one (`legR`) of a body
   drawn three-quarters, so the legs never cross. Give the whole stay as `duration` (past the
