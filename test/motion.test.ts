@@ -676,6 +676,29 @@ describe('people', () => {
     expect(poseFor(actorAt(p, 'kid', 0.2), 0.2).bend.armR).toBeGreaterThan(-10);
   });
 
+  it('swings each arm against the leg drawn on its side, whatever the legs are named', () => {
+    // Drawn three-quarters, the near arm and the near leg are on the left: armL and legR.
+    const kid = LIBRARY.characters.kid;
+    const p = project([{ t: 0.5, actor: 'kid', do: 'walk', to: { x: 900, y: 640 }, duration: 3 }], {
+      kid: { at: { x: 200, y: 640 } },
+    });
+    p.characters.kid = CharacterSchema.parse({
+      ...kid,
+      nearArm: 'armL',
+      pivots: { legL: [114, 272], legR: [86, 272] },
+      bends: { legL: [114, 330], legR: [86, 330] },
+    });
+    let swung = 0;
+    for (let t = 1; t < 3; t += 0.05) {
+      const pose = poseFor(actorAt(p, 'kid', t), t);
+      if (Math.abs(pose.rot.legR) < 5) continue;
+      swung++;
+      expect(Math.sign(pose.rot.armL)).toBe(-Math.sign(pose.rot.legR));
+      expect(Math.sign(pose.rot.armR)).toBe(-Math.sign(pose.rot.legL));
+    }
+    expect(swung).toBeGreaterThan(10);
+  });
+
   it('turns the body with the face: narrower, the far shoulder and hip tucked in', () => {
     const p = project([]);
     const a = actorAt(p, 'kid', 1);

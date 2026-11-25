@@ -171,7 +171,11 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   shoulder, on the left of the picture, nearer the viewer: give it
   `"nearArm": "armL"` and the right-hand arm goes behind the body (under a
   pallu). `armR` still points, waves and holds, reaching out from behind
-  the chest; seen from behind the order is the default's.
+  the chest; seen from behind the order is the default's. Walking, each
+  arm swings against the leg whose hip is drawn on its side of the
+  picture, whatever the leg is named, so a body drawn with `legR` on the
+  left (its near leg, in front) still swings each arm with the opposite
+  leg.
 - **`hem`**: the torso ends about y=292; a kurta, coat or dress drawn lower
   gives its hem y (grandpa: 324) so sitting rests it on the floor or over
   a seat edge (the check flags > 5 out). A long skirt goes in `skirt`

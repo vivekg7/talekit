@@ -481,10 +481,14 @@ export function basePose(
         p.yaw = 1 + (run ? 0.5 : 0.35) * env;
         // Each arm swings against the leg on its side, from the shoulder, and bends at the
         // elbow as it comes forward; a runner holds the elbows bent and pumps them, from
-        // the first stride to the last.
+        // the first stride to the last. The leg on an arm's side is the one whose hip is
+        // drawn on that side, not the one of the same name: a body drawn three-quarters
+        // has armL and legR on the left, and paired by name each arm swung with its leg.
+        const [left, right] = sideways(rig, 'legL', 'legR');
+        const [leftArm, rightArm] = sideways(rig, 'armL', 'armR');
         for (const [arm, leg] of [
-          ['armL', 'legL'],
-          ['armR', 'legR'],
+          [leftArm, left],
+          [rightArm, right],
         ]) {
           const a = run ? 6 * env - p.rot[leg]! : -0.8 * p.rot[leg]!;
           p.rot[arm] = a;
@@ -1601,6 +1605,11 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   const [kx, ky] = toRoot(rig, pose, front, rig.bends[front]);
   const behind = turned && !drawn ? -8 : 4;
   reachTo(rig, pose, [kx + pose.dx + behind, ky + pose.dy - 16], k, 'none');
+}
+
+/** Two parts, the one whose pivot is drawn further left first. */
+function sideways(rig: Rig, a: string, b: string): [string, string] {
+  return rig.parts[a].pivot[0] <= rig.parts[b].pivot[0] ? [a, b] : [b, a];
 }
 
 /**
