@@ -2240,7 +2240,10 @@ function lookPitch(
       }
     }
     if (!o || !inFront(o)) return 0;
-    const them = eyePoint(o);
+    // Someone lying down is looked at where their head is now, down on the ground, not
+    // where it is standing: kneeling over a dying friend, a person looked over their head.
+    const pose = poseFor(o, t);
+    const them = (pose.lying ?? 0) > 0.5 ? actorHeadTop(o, pose) : eyePoint(o);
     // The head goes half way; eyes would do the rest, and a full turn reads as a glare.
     const deg = (0.5 * Math.atan2(them.y - me.y, Math.abs(them.x - me.x)) * 180) / Math.PI;
     const limit = LOOK_LIMIT[a.character.rig];

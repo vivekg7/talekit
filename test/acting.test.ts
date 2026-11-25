@@ -69,6 +69,19 @@ describe('looking', () => {
     expect(mid).toBeLessThan(at(p, 'kid', 5).look);
   });
 
+  it('looks down at someone lying where their head is now, not where it stood', () => {
+    // Across the park the grown-up looks a little down at the kid's eyes; lying on the
+    // ground, the kid's head is far lower and the look tips right down to it.
+    const said = (lie: boolean) =>
+      project({ kid: cast.kid, grownup: cast.grownup }, [
+        ...(lie ? [{ t: 0, actor: 'kid', do: 'lie', duration: 0.05 }] : []),
+        { t: 1, actor: 'kid', say: 'Help me up.', to: 'grownup' },
+      ]);
+    const stood = at(said(false), 'grownup', 2).look;
+    expect(stood).toBeLessThan(8);
+    expect(at(said(true), 'grownup', 2).look).toBeGreaterThan(stood + 2);
+  });
+
   it('a speaker looks at whoever `to` names, else the nearest actor in front', () => {
     const named = project(cast, [{ t: 1, actor: 'kid', say: 'Can we go?', to: 'grownup' }]);
     expect(at(named, 'kid', 2).look).toBeLessThan(-2);
