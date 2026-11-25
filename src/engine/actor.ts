@@ -647,10 +647,22 @@ export function jointRadius(svg: string, [kx, ky]: [number, number]): number {
   return (span ? (span[1] - span[0]) / 2 : limbWidth(svg) / 2 || 9) + 1.5;
 }
 
+/** Most degrees a bent limb turns between the copies drawn round the outside of its joint. */
+const JOINT_STEP = 10;
+/** Units each copy reaches back over the one before, so no hairline shows between them. */
+const JOINT_LAP = 0.8;
+/** How far the lower half's disc round the joint reaches, of the way to the limb's edge. */
+const JOINT_CORE = 0.75;
+
 /**
- * A limb bent at the knee or elbow: drawn twice, cut across the joint, the lower half turned
- * by `bend`, each with a disc round the joint so no gap opens; both outlines go down before
- * either fill, so no line crosses where the halves meet.
+ * A limb bent at the knee or elbow: cut across the joint, the lower half turned by `bend`.
+ * On the inside of the bend the halves overlap; on the outside they open a wedge, which is
+ * filled by copies of the limb turned part way, each clipped to its slice of the wedge: the
+ * limb's own edges meet slice to slice, so whatever line the art draws along them goes
+ * round the joint unbroken. Both outlines go down before either fill, so no line crosses
+ * where the halves overlap. A `round` joint (the waist) is instead two halves, each with a
+ * disc round the joint as wide as the part is drawn there: a body is wide, and swept round
+ * its slanting sides and the detail across them show as teeth and fans.
  */
 function bentLimb(
   id: string,
@@ -660,38 +672,98 @@ function bentLimb(
   under: string,
   line: number,
   shade: (frag: string, extra?: number) => string,
-  draw: 'all' | 'lines' | 'fills' = 'all'
+  draw: 'all' | 'lines' | 'fills' = 'all',
+  round = false
 ): string {
   const [kx, ky] = joint;
-  const r = jointRadius(svg, joint);
-  const clip = (key: string, lower: boolean, radius: number) =>
-    `<clipPath id='${id}-${key}'><rect x='-1000' y='${lower ? ky : -1000}' width='3000' height='${lower ? 2000 : ky + 1000}'/><circle cx='${kx}' cy='${ky}' r='${n(radius)}'/></clipPath>`;
-  const half = (key: string, inner: string) => `<g clip-path='url(#${id}-${key})'>${inner}</g>`;
-  const turned = (inner: string) => `<g transform='rotate(${n(bend)} ${kx} ${ky})'>${inner}</g>`;
+  const steps = round ? 1 : Math.max(1, Math.ceil(Math.abs(bend) / JOINT_STEP));
+  const step = bend / steps;
+  // Which way the wedge opens from the joint, in degrees as `rotate` turns.
+  const out = bend > 0 ? 0 : 180;
+  // How far a drawing reaches from the joint along the cut, inside and outside the bend.
+  const reach = (frag: string): [number, number] => {
+    const span = spanAt(frag, ky, kx);
+    if (!span) return [0, 0];
+    return bend > 0 ? [kx - span[0], span[1] - kx] : [span[1] - kx, kx - span[0]];
+  };
+  const at = (deg: number, r: number, [dx, dy] = [0, 0]) =>
+    `${n(kx + dx + r * Math.cos(deg * RAD))} ${n(ky + dy + r * Math.sin(deg * RAD))}`;
+  // The sweep round the joint from one ray to another, as one path: shapes in a clip that
+  // only meet along an edge leave a seam there. With `lap` it reaches back over the copy
+  // before, out to the drawing's edge: past it, the lap would stick out of the corner there.
+  const fan = (from: number, to: number, lap = 0) => {
+    const back = (from - Math.sign(step) * 90) * RAD;
+    const d: [number, number] = [JOINT_LAP * Math.cos(back), JOINT_LAP * Math.sin(back)];
+    let path = `M${kx} ${ky}`;
+    if (lap > 0) path += ` L${at(0, 0, d)} L${at(from, lap, d)} L${at(from, lap)}`;
+    const m = Math.ceil(Math.abs(to - from) / 60);
+    for (let i = 0; i <= m; i++) path += ` L${at(from + ((to - from) * i) / m, 3000)}`;
+    return `<path d='${path} Z'/>`;
+  };
+  const [inside, outside] = reach(svg);
+  // Detail drawn across the joint (a crease) would show cut in two, half of it turned: the
+  // lower half, drawn last, lays its own over it in a disc kept inside the limb.
+  const core = JOINT_CORE * Math.min(inside, outside);
+  // Copy k is turned k steps; its slice, in its own frame, is the half step either side of
+  // the cut. The upper half also keeps all above the cut, round to the inside of the bend,
+  // and the lower all below it.
+  const s = Math.sign(step);
+  const disc = (r: number) => `<circle cx='${kx}' cy='${ky}' r='${n(r)}'/>`;
+  const clip = (name: string, k: number, lap: number, pad: number) =>
+    `<clipPath id='${id}-${name}'>` +
+    (round
+      ? (k === 0
+          ? `<rect x='-1000' y='-1000' width='3000' height='${ky + 1000}'/>`
+          : `<rect x='-1000' y='${ky}' width='3000' height='2000'/>`) +
+        disc(jointRadius(svg, joint) + pad)
+      : k === 0
+        ? fan(out + 180 * s, out + 360 * s + step / 2)
+        : fan(out - step / 2, k === steps ? out + 180 * s : out + step / 2, lap) +
+          (k === steps && core > 0 ? disc(core) : '')) +
+    `</clipPath>`;
   // A shape wholly below the joint (a paw, a shoe) stays out of the upper half, and one
-  // wholly above it out of the lower: the disc round the joint would otherwise catch its
-  // edge and draw that sliver unturned, a spike beside the knee.
-  const side = (frag: string, lower: boolean) =>
+  // wholly above it out of the lower: a slice of the wedge would otherwise catch its edge
+  // and draw that sliver turned too little, a spike beside the knee. The copies between
+  // keep only what crosses the cut, less line work across it (a crease): each would draw
+  // its own stretch of the line, a fan of short strokes.
+  const lineWork = (p: string) =>
+    /\bfill='none'/.test(p) &&
+    Number(p.match(/\bstroke-width='([\d.]+)'/)?.[1] ?? 1) < (inside + outside) / 2;
+  const side = (frag: string, upper: boolean, lower: boolean) =>
     topLevelPieces(frag)
       .filter((p) => {
         const e = verticalExtent(p);
-        return !e || (lower ? e[1] > ky : e[0] < ky);
+        return !e || ((!upper || e[0] < ky) && (!lower || e[1] > ky));
       })
       .join('');
-  // Each half is shaded as it lies: the lower one turned by the bend as well.
-  const upper = side(svg, false);
-  const lower = side(svg, true);
-  const lines =
-    `<defs>${clip('ul', false, r + line)}${clip('ll', true, r + line)}</defs>` +
-    half('ul', side(under, false)) +
-    turned(half('ll', side(under, true)));
-  const fills =
-    `<defs>${clip('uf', false, r)}${clip('lf', true, r)}</defs>` +
-    half('uf', upper + shade(upper)) +
-    turned(half('lf', lower + shade(lower, bend)));
-  if (draw === 'lines') return under ? lines : '';
+  const piece = (k: number, frag: string) =>
+    k === 0
+      ? side(frag, true, false)
+      : k === steps
+        ? side(frag, false, true)
+        : topLevelPieces(side(frag, true, true))
+            .filter((p) => !lineWork(p))
+            .join('');
+  const copies = (key: string, frag: string, shaded: boolean, pad = 0) => {
+    const lap = reach(frag)[1];
+    let defs = '';
+    let body = '';
+    for (let k = 0; k <= steps; k++) {
+      const inner = piece(k, frag);
+      if (!inner) continue;
+      const name = k === 0 ? `u${key}` : k === steps ? `l${key}` : `${k}${key}`;
+      defs += clip(name, k, lap, pad);
+      // Each copy is shaded as it lies, turned with it.
+      const g = `<g clip-path='url(#${id}-${name})'>${inner}${shaded ? shade(inner, k * step) : ''}</g>`;
+      body += k ? `<g transform='rotate(${n(k * step)} ${kx} ${ky})'>${g}</g>` : g;
+    }
+    return `<defs>${defs}</defs>${body}`;
+  };
+  const lines = under ? copies('l', under, false, line) : '';
+  if (draw === 'lines') return lines;
+  const fills = copies('f', svg, true);
   if (draw === 'fills') return fills;
-  return (under ? lines : '') + fills;
+  return lines + fills;
 }
 
 /** Whether a part is bent point by point (skin.ts): a person's torso and arms. */
@@ -741,7 +813,8 @@ function skinShade(
 
 /**
  * A part that bends along its length (`Rig.links`): drawn once per link, cut square at its
- * joints and turned by the links up to its own, discs and outlines as for `bentLimb`.
+ * joints and turned by the links up to its own, with a disc round each joint; outlines go
+ * down before fills, as for `bentLimb`.
  */
 function chainedPart(
   id: string,
@@ -1004,7 +1077,7 @@ export function characterBody(
       const bend = f.bend;
       if (!joint || !bend) return '';
       const id = `tk-bend-${character.id}-${f.name}`;
-      return bentLimb(id, joint, bend, f.svg, f.under, width, f.shade, draw);
+      return bentLimb(id, joint, bend, f.svg, f.under, width, f.shade, draw, !rig.bends[f.name]);
     };
     for (const f of drawn)
       if (f.under && fuse(f.name) === d.name)

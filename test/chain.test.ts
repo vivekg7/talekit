@@ -161,6 +161,10 @@ describe('elbows', () => {
   it("finds a drawing's span across a line", () => {
     expect(spanAt(arm(100, 100, 30), 226, 100)).toEqual([85, 115]);
     expect(spanAt(`<circle cx='50' cy='50' r='10' fill='#000'/>`, 50, 0)).toEqual([40, 60]);
+    // A corner on the line counts once, not as an edge paired with itself.
+    expect(spanAt(`<path d='M0 0 L20 0 L20 40 L0 40 L-4 20 Z' fill='#000'/>`, 20, 10)).toEqual([
+      -4, 20,
+    ]);
     expect(spanAt(`<path d='M0 0 L10 0' stroke='#000' stroke-width='4' fill='none'/>`, 50, 0)).toBe(
       undefined
     );

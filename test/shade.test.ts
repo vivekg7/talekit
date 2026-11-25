@@ -65,6 +65,41 @@ describe('shading', () => {
     expect(at(120, 300)).toBeLessThan(at(108, 300));
   });
 
+  it("carries a limb's own ink round the outside of a bent knee", () => {
+    // Inked in the art, not by the engine; a corner of the drawing on the knee's line.
+    const shape = `d='M104 274 L124 274 L124 330 L124 390 L104 390 L104 330 Z'`;
+    const leg = CharacterSchema.parse({
+      id: 'l',
+      name: 'L',
+      parts: {
+        torso: `<rect x='0' y='0' width='1' height='1' fill='#fff' opacity='0'/>`,
+        legR: `<path ${shape} fill='#222' stroke='#222' stroke-width='4'/><path ${shape} fill='#c84'/>`,
+      },
+      bends: { legR: [114, 330] },
+      outline: false,
+      shade: false,
+    });
+    const pose = emptyPose();
+    pose.bend.legR = 90;
+    const body = characterBody(leg, pose);
+    // The bent leg is drawn across a little at the hip.
+    const dx = Number(body.match(/part-legR' transform='translate\(([-\d.]+) 0\)'/)?.[1] ?? 0);
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='800' height='1600' viewBox='0 0 200 400'><rect width='200' height='400' fill='#fff'/>${body}</svg>`;
+    const { pixels, width } = rasterizePixels(svg);
+    // Red, `r` units from the knee toward `deg` (as `rotate` turns): the shin turns to the
+    // left, so the outside of the knee is down and to the right.
+    const red = (deg: number, r: number) => {
+      const x = Math.round(4 * (114 + dx + r * Math.cos((deg * Math.PI) / 180)));
+      const y = Math.round(4 * (330 + r * Math.sin((deg * Math.PI) / 180)));
+      return pixels[(y * width + x) * 4];
+    };
+    for (const deg of [15, 45, 75]) {
+      expect(red(deg, 7)).toBe(0xcc);
+      expect(red(deg, 11)).toBeLessThan(0x40);
+      expect(red(deg, 14)).toBe(0xff);
+    }
+  });
+
   it('can be turned off, and draws nothing with no light', () => {
     expect(characterBody({ ...blob, shade: false }, emptyPose())).not.toContain('tk-shade-');
     expect(characterBody(blob, emptyPose(), null)).not.toContain('tk-shade-');
@@ -115,8 +150,9 @@ describe('bent limbs', () => {
   });
 
   it('shades the lower half as it lies, turned by the bend', () => {
-    // One shade mask per half; the lower half's light is turned 60° round from the upper's.
-    const [[ux, uy], [lx, ly]] = nudges(bent(60));
+    // One shade mask per copy; the lower half's light is turned 60° round from the upper's.
+    const all = nudges(bent(60));
+    const [[ux, uy], [lx, ly]] = [all[0], all[all.length - 1]];
     const angle = (x: number, y: number) => (Math.atan2(y, x) * 180) / Math.PI;
     expect(Math.abs(angle(ux, uy) - angle(lx, ly) - 60)).toBeLessThan(0.5);
   });

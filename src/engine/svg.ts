@@ -139,7 +139,9 @@ export function spanAt(svg: string, y: number, x: number): [number, number] | un
         for (let i = 1; i < ring.length; i++) {
           const [x0, y0] = ring[i - 1];
           const [x1, y1] = ring[i];
-          if (y0 === y1 || (y - y0) * (y - y1) > 0) continue;
+          // Half-open, so a vertex on the line counts once: twice would pair it with itself
+          // and lose the far edge, and the joint drawn at a vertex is the usual case.
+          if (y0 > y === y1 > y) continue;
           const cx = x0 + ((x1 - x0) * (y - y0)) / (y1 - y0);
           if (filled) xs.push(cx);
           if (stroked) {

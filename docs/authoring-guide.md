@@ -232,10 +232,11 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   eyes shut, shows once a `face` closes the eyes (a sleeper, a death).
   Nothing moves in it, the mouth included: give the lines spoken lying to
   someone else's close-up.
-- **Legs bend at y=330, arms at y=226**: a leg's lower half turns under a
-  round joint as wide as the stroke; an arm bends point by point, the
-  forearm turning and the stretch round the elbow curving, so a sleeve,
-  bangle or traced outline across it bends with it. Draw each limb as one
+- **Legs bend at y=330, arms at y=226**: a leg's lower half turns, and
+  the leg as drawn, its own line included, is swept round the outside of
+  the knee; an arm bends point by point, the forearm turning and the
+  stretch round the elbow curving, so a sleeve, bangle or traced outline
+  across it bends with it. Draw each limb as one
   straight stroke from its pivot ([Construction](#construction)), hand or
   shoe at the end, sock or shoe below the knee; a sleeve may cross the
   elbow. The hand holds what it carries in the fist as drawn, however long

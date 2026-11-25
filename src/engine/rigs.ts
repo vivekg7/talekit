@@ -56,9 +56,9 @@ export interface Rig {
   fuse: Record<string, string>;
   /**
    * Where each limb bends, in the limb's own coordinates: the knee on a leg, the elbow on
-   * an arm, a point on the line the limb hangs along. The composer cuts a bent limb here
-   * with a round joint as wide as the limb is drawn there and turns the lower half
-   * (`Pose.bend`), so every limb drawn as one straight stroke gets its joint for free.
+   * an arm, a point on the line the limb hangs along. The composer cuts a bent limb here,
+   * turns the lower half (`Pose.bend`) and sweeps the limb as drawn round the outside of the
+   * joint, so every limb drawn as one straight stroke gets a round joint for free.
    * A character's elbows move across to the middle of its arms as drawn (`rigOf`).
    */
   bends: Record<string, [number, number]>;
