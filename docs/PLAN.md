@@ -671,6 +671,13 @@ are a few lines of our own.
   (place, posture, sleep, held props, size) or it is `continuity.cut`.
   **Errors, not fixes**: the cast states starts explicitly, and the engine
   cannot tell a slip from a jump in time; a skip is one word.
+- **A stuck arrow does not carry** into the next shot of its target, like
+  everything else the cast must state: the check says so and gives the
+  opening line, a `shoot` at t 0 that lands within `ALREADY_IN` (0.05 s),
+  in from the first frame, unshivering and silent. Films had re-shot it off
+  frame at t 0, which whooshed and needed `support.air` and
+  `continuity.jump` waivers. A cast field was not added: the shoot already
+  says what it is in and, from where it is cast, which way it points.
 - **Facing carries** across a `next` cut as a visible 0.2 s turn at t 0, staged
   by the engine. An aimed archer's bow stays in the far hand down a chain of
   carry-on shots (it had jumped 40 px at each cut).

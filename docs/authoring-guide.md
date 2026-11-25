@@ -1338,6 +1338,13 @@ off the last bow (fading) first.
 - **Arrow off no bow**: `{ "actor": "baan", "do": "shoot", "to":
 "chidiya", "duration": 0.4 }` flies from where it is cast (just off the
   frame's edge, for the cut to the target); whoosh and thunk, no twang.
+- **Already in** (the next shot of what it hit): a stuck arrow stays only in
+  the shot that shot it; the next starts without it (`talekit check` warns,
+  and across a `next` cut it is `continuity.cut`). Cast it on the side it
+  came from, which sets the way it points, and open with `{ "t": 0,
+"actor": "baan", "do": "shoot", "to": "hans", "duration": 0.01 }`: a
+  shoot off no bow at t 0 landing within 0.05 s is in from the first
+  frame, still and silent.
 - **Props**: bow: simple rig, upright, no string, string side left, `grip`
   mid-stave, `bowstring: [[x, y], [x, y]]` (string ends at the tips, top
   first; the engine draws and bends it), `nock` (default on the string

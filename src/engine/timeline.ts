@@ -2498,6 +2498,11 @@ export const ARROW_SPEED = 2400;
 const ARROW_MIN = 0.12;
 /** The share of an arrow, from the head back, that goes into what it hits. */
 const ARROW_BURY = 0.14;
+/**
+ * A shoot off no bow at t 0 that lands sooner than this is an arrow already in when the
+ * shot opens (carrying on from the shot it hit in): stuck from the first frame, silent, still.
+ */
+export const ALREADY_IN = 0.05;
 /** Seconds an arrow that has just gone in shivers, and how far either way (degrees). */
 const QUIVER = { time: 0.6, deg: 4.5, hz: 14, decay: 0.15 };
 /** Seconds an arrow put on the string takes to fade in. */
@@ -2764,6 +2769,8 @@ interface Flight {
   scale: number;
   /** The actor it went into, if it hit one. */
   target?: string;
+  /** In before the shot opens (`ALREADY_IN`): never seen flying or going in. */
+  already: boolean;
 }
 
 /** How an arrow loosed in `release` flies. */
@@ -2805,7 +2812,8 @@ export function flightOf(
   const inside = ARROW_BURY * len;
   const end = { x: hit.x + dir.x * (inside - len), y: hit.y + dir.y * (inside - len) };
   const target = typeof to === 'string' && shot.cast[to] && project.characters[to] ? to : undefined;
-  return { release, from, end, dir, hit, at, scale, target };
+  const already = release.t === 0 && !nocked && time < ALREADY_IN;
+  return { release, from, end, dir, hit, at, scale, target, already };
 }
 
 /**
@@ -2861,7 +2869,7 @@ function arrowAt(
     const f = flightOf(project, scene, shot, shotOff, depth);
     if (!f) return undefined;
     const len = arrowLength(arrow, f.scale);
-    if (t < f.at) {
+    if (t < f.at && !f.already) {
       // In flight, head first, a streak behind it.
       const e = (t - f.release.t) / (f.at - f.release.t);
       const g = { x: lerp(f.from.x, f.end.x, e), y: lerp(f.from.y, f.end.y, e) };
@@ -2905,7 +2913,7 @@ function arrowAt(
     let dir = unit({ x: hit.x - g.x, y: hit.y - g.y });
     // The shiver as it goes in, about where it went in.
     const age = t - f.at;
-    if (age < QUIVER.time) {
+    if (age < QUIVER.time && !f.already) {
       const q =
         (QUIVER.deg *
           Math.exp(-age / QUIVER.decay) *

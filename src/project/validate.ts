@@ -41,6 +41,7 @@ import { sketchAt } from '../render/sketch.js';
 import { SOUNDS } from '../library/sounds.js';
 import { waived } from '../engine/allow.js';
 import {
+  alreadyIn,
   CODES,
   sceneFindings,
   shotFindings,
@@ -851,7 +852,7 @@ function stepsOff(shot: Shot, project: Project): Problem[] {
 
 /**
  * Whoever ends a shot carrying something should start the next with it in hand, or it
- * vanishes at the cut.
+ * vanishes at the cut; so should whatever ends it with an arrow stuck in it.
  */
 function carriedAcrossCuts(project: Project): Problem[] {
   const out: Problem[] = [];
@@ -859,12 +860,26 @@ function carriedAcrossCuts(project: Project): Problem[] {
     const [prev, next] = [project.shots[i - 1], project.shots[i]];
     // Carrying straight on in the same place, the world check holds it (continuity.cut).
     if (follows(project, next)) continue;
+    const scene = project.scenes[prev.scene];
+    const sceneB = project.scenes[next.scene];
+    if (!scene || !sceneB) continue;
     for (const prop of Object.keys(prev.cast)) {
       const carrier = holderAt(prev, prop, prev.duration);
-      if (!carrier || !next.cast[carrier]) continue;
-      const scene = project.scenes[prev.scene];
-      if (!scene || !project.characters[prop] || !project.characters[carrier]) continue;
-      if (!resolveActor(project, scene, prev, prop, prev.duration).visible) continue;
+      const shot = releases(prev).some((r) => r.arrow === prop);
+      if (!project.characters[prop] || (!carrier && !shot)) continue;
+      const left = resolveActor(project, scene, prev, prop, prev.duration);
+      if (!left.visible) continue;
+      const target = left.bury !== undefined ? left.on : undefined;
+      if (target && next.cast[target]) {
+        const now = next.cast[prop] && resolveActor(project, sceneB, next, prop, 0);
+        if (!now || now.on !== target || now.bury === undefined)
+          out.push({
+            level: 'warning',
+            where: `shot '${next.id}'`,
+            message: `'${prop}' ends '${prev.id}' stuck in '${target}' but '${next.id}' starts without it in; to carry it on, cast '${prop}' on the side it came from and open with ${alreadyIn(prop, target)}, or have it pulled out in '${prev.id}'`,
+          });
+      }
+      if (!carrier || !next.cast[carrier] || !project.characters[carrier]) continue;
       const held = Object.keys(next.cast).some((p) => holderAt(next, p, 0) === carrier);
       if (!held)
         out.push({

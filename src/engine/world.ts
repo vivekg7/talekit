@@ -167,6 +167,13 @@ function restingPoint(a: ActorState): XY {
   return { x: a.x, y: a.y };
 }
 
+/**
+ * The opening action that starts a shot with `arrow` already in `target`: a shoot at t 0
+ * quicker than `ALREADY_IN`, from where the arrow is cast, which sets the way it points.
+ */
+export const alreadyIn = (arrow: string, target: string) =>
+  `{ "t": 0, "actor": "${arrow}", "do": "shoot", "to": "${target}", "duration": 0.01 }`;
+
 /** Where an actor was left, as a cast `at`: with the perspective scale it had there. */
 function spotOf(a: ActorState): { x: number; y: number; scale?: number } {
   const k = r2(a.perspective);
@@ -606,7 +613,13 @@ function cutRule(project: Project, shot: Shot): Finding[] {
     const b = shot.cast[id] ? resolveActor(project, scene, shot, id, 0) : undefined;
     const what: string[] = [];
     let fix: Finding['fix'];
-    if (a && b) {
+    // An arrow stays in what it hit only in the shot that shot it.
+    const stuckIn = a && a.bury !== undefined && seen(a) ? a.on : undefined;
+    if (stuckIn && !(b && b.bury !== undefined && b.on === stuckIn)) {
+      what.push(
+        `was left stuck in '${stuckIn}' and ${b ? 'is not in it' : 'is not in the cast'}: cast it on the side it came from and open with ${alreadyIn(id, stuckIn)}, so it is in from the first frame`
+      );
+    } else if (a && b) {
       if (shows(a) !== shows(b)) {
         if (seen(a) || seen(b))
           what.push(shows(a) ? 'is hidden at the start' : 'shows, though it was hidden');

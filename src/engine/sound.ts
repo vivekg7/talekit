@@ -336,11 +336,13 @@ function verbSounds(project: Project, shot: Shot, at0: number): Cue[] {
       for (const r of releases(shot).filter(
         (r) => r.t === a.t && (r.archer ?? r.arrow) === a.actor
       )) {
+        // Already in as the shot opens: it went in in the shot before.
+        const f = flightOf(project, scene, shot, r, 0);
+        if (f?.already) continue;
         if (r.archer && bowOf(project, shot, r.archer, r.t))
           push('bow-twang', r.t, 0.8, r.archer, `${k}:twang`);
         push('whoosh', r.t + 0.02, 0.25, r.arrow, `${k}:whoosh`);
         // Where it goes in, a wooden thunk: if that is in the picture.
-        const f = flightOf(project, scene, shot, r, 0);
         const { width: W, height: H } = project.meta;
         if (f && f.hit.x >= 0 && f.hit.x <= W && f.hit.y >= 0 && f.hit.y <= H)
           push('arrow-thunk', f.at, 0.75, r.arrow, `${k}:thunk`);

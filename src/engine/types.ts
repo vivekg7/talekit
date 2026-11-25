@@ -928,7 +928,7 @@ export const ActionSchema = z
       .positive()
       .optional()
       .describe(
-        'Seconds the action lasts; each verb has a default. On an aim, the whole aim: the draw, the hold and the lowering (a shoot ends it sooner). On a shoot, how long the arrow takes to get there (default: as fast as an arrow flies)'
+        'Seconds the action lasts; each verb has a default. On an aim, the whole aim: the draw, the hold and the lowering (a shoot ends it sooner). On a shoot, how long the arrow takes to get there (default: as fast as an arrow flies); a shoot off no bow at t 0 that lands within 0.05 s is an arrow already in when the shot opens (carrying on from the shot it hit in)'
       ),
     actor: IdSchema.optional(),
     do: VerbSchema.optional(),

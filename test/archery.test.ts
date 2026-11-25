@@ -10,7 +10,7 @@ import { JUMP_SPEED, shotFindings } from '../src/engine/world.js';
 import { CharacterSchema, ShotSchema, type Project } from '../src/engine/types.js';
 import { LIBRARY } from '../src/library/index.js';
 import { characterSheetSvg } from '../src/render/sheets.js';
-import { validateShot } from '../src/project/validate.js';
+import { validateProject, validateShot } from '../src/project/validate.js';
 
 // A bow drawn upright, string side left, held at the middle; an arrow level, pointing right.
 const BOW = CharacterSchema.parse({
@@ -447,5 +447,61 @@ describe('a bow across a cut', () => {
         dist(near(kid, t), inB(p, 'bow', t)) + 1
       );
     }
+  });
+});
+
+describe('an arrow stuck across a cut', () => {
+  const bird = { at: { x: 900, y: 380 }, facing: 'left' };
+  const arrow = { arrow: { at: { x: -40, y: 700 } } };
+  const opener = { t: 0, actor: 'arrow', do: 'shoot', to: 'bird', duration: 0.01 };
+  /** An arrow sent into the bird; a second shot of the bird, with `b` cast and done. */
+  const film = (cut: 'next' | 'later', b: Record<string, unknown>, actions: unknown[]) => {
+    const p = project({ ...arrow, bird }, [
+      { t: 1, actor: 'arrow', do: 'shoot', to: 'bird', duration: 0.5 },
+    ]);
+    p.shots[0].duration = 3;
+    p.shots.push(
+      ShotSchema.parse({ id: 's2', scene: 'park', duration: 3, cut, cast: { bird, ...b }, actions })
+    );
+    return p;
+  };
+  const inB = (p: Project, id: string, t: number) =>
+    resolveFrame(p, p.shots[1], t).actors.find((a) => a.id === id)!;
+  const stuck = (p: Project) => validateProject(p).filter((m) => /stuck in 'bird'/.test(m.message));
+
+  it('starts in, from the first frame, silent and still, with a shoot at t 0 that lands at once', () => {
+    const p = film('later', arrow, [opener]);
+    const first = inB(p, 'arrow', 0);
+    expect(first.on).toBe('bird');
+    expect(first.bury).toBeGreaterThan(0);
+    expect(first.loosed).toBeUndefined();
+    // Pointing the way it came, from the cast spot: up and to the right, and not shivering.
+    expect(ends(first).deg).toBeGreaterThan(10);
+    expect(Math.abs(ends(inB(p, 'arrow', 0.05)).deg - ends(first).deg)).toBeLessThan(0.5);
+    const cues = cueSheet(p)
+      .filter((c) => c.at >= 3)
+      .map((c) => c.label);
+    expect(cues).not.toContain('whoosh');
+    expect(cues).not.toContain('arrow-thunk');
+    expect(shotFindings(p, p.shots[1])).toEqual([]);
+    expect(stuck(p)).toEqual([]);
+  });
+
+  it('says how to carry it on when the next shot of its target starts without it', () => {
+    for (const p of [film('later', {}, []), film('later', arrow, [])]) {
+      const [w] = stuck(p);
+      expect(w.level).toBe('warning');
+      expect(w.message).toContain(`"do": "shoot", "to": "bird", "duration": 0.01`);
+    }
+    // Straight on in the same place it is a continuity error, with no fix that casts it loose.
+    const next = film('next', {}, []);
+    const cut = shotFindings(next, next.shots[1]).filter(
+      (f) => f.code === 'continuity.cut' && f.actors[0] === 'arrow'
+    );
+    expect(cut).toHaveLength(1);
+    expect(cut[0].message).toMatch(/stuck in 'bird'.*"duration": 0\.01/);
+    expect(cut[0].fix).toBeUndefined();
+    const on = film('next', arrow, [opener]);
+    expect(shotFindings(on, on.shots[1]).filter((f) => f.actors[0] === 'arrow')).toEqual([]);
   });
 });
