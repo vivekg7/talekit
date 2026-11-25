@@ -815,17 +815,24 @@ describe('wings', () => {
 describe('postures', () => {
   const lap = "<rect x='70' y='260' width='110' height='100' fill='#123456'/>";
   const chair = "<rect x='80' y='260' width='60' height='120' fill='#654321'/>";
-  const skirted = () => {
+  const skirted = (floor = true) => {
     const kid = LIBRARY.characters.kid;
     return CharacterSchema.parse({
       ...kid,
       id: 'skirted',
       parts: {
         ...kid.parts,
-        legR: { default: kid.parts.legR, floor: lap, sit: chair },
-        legL: { default: kid.parts.legL, floor: '', sit: '' },
+        legR: { default: kid.parts.legR, ...(floor ? { floor: lap } : {}), sit: chair },
+        legL: { default: kid.parts.legL, ...(floor ? { floor: '' } : {}), sit: '' },
       },
     });
+  };
+  const sitOn = (character: ReturnType<typeof skirted>, seat: number) => {
+    const rig = rigOf(character);
+    const p = basePose(rig, 'idle', 0, 0);
+    applyVerb(rig, p, 'sit', 1, seat);
+    takePosture(character, rig, p);
+    return p;
   };
   const doing = (action: Record<string, unknown>): Project => {
     const p = project([{ t: 0.5, actor: 'kid', ...action }]);
@@ -847,13 +854,7 @@ describe('postures', () => {
 
   it('sits on a seat about as high as the drawing, cross-legged on a low one', () => {
     const kid = skirted();
-    const rig = rigOf(kid);
-    const on = (seat: number) => {
-      const p = basePose(rig, 'idle', 0, 0);
-      applyVerb(rig, p, 'sit', 1, seat);
-      takePosture(kid, rig, p);
-      return p;
-    };
+    const on = (seat: number) => sitOn(kid, seat);
     // Drawn with the feet 380 down the box: a seat 380 - 272 - 12 = 96 high.
     expect(on(100).posed?.variant).toBe('sit');
     // On a ledge the lap's lowest point is on it; on a high stool the legs stay bent.
@@ -1032,6 +1033,13 @@ describe('postures', () => {
     expect(characterBody(lying, poseFor(actorAt(p, 'kid', 6), 6))).toContain('#654321');
     // Sitting up on the way down, the bent body is still drawn.
     expect(poseFor(actorAt(p, 'kid', 0.7), 0.7).posed?.variant).not.toBe('lie');
+  });
+
+  it('with no floor drawn, sits as drawn on a seat lower by up to a thigh, the feet forward', () => {
+    const kid = skirted(false);
+    // The drawing fits a seat 96 high and the thigh is 330 - 272 = 58: down to a seat 38 high.
+    expect(sitOn(kid, 40).posed?.variant).toBe('sit');
+    expect(sitOn(kid, 30).posed).toBeUndefined();
   });
 
   it('never picks a posture as a fallback variant', () => {

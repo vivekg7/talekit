@@ -224,6 +224,13 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   the hand not reaching hangs toward the floor as a bow's do: kept at its angle
   to the body, it lay along the bent back, drawn over it on a three-quarter body
   (`nearArm: 'armL'`), where that arm is in front.
+- **A drawn `sit` takes a seat lower than its feet say, by up to a thigh,
+  when there is no `floor`.** Traced characters draw it facing out, knees
+  toward the viewer, so the feet stand in front of the seat and lower in the
+  picture; reading the seat off hips-to-feet, as for a side-on drawing,
+  refused a throne half as high and fell back to bent legs, which turned the
+  skirt's lap side-on below a body facing out (a king "broken in half"). With
+  `floor` drawn, a low seat is still sat cross-legged, as before.
 - **A hold on a person rests on their nearer shoulder and only leans** (15° at
   most) unless they sit or lie lower than the holder's hips: the old target, the
   neck on the body's middle line, reached by a crouching lean, put the hand on

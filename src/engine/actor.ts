@@ -420,9 +420,16 @@ export function takePosture(
   if (p.name === 'sit') {
     // The seat height the drawing sits on, or with none the knee's height off the floor.
     const fits = got ? got.bottom - rig.parts.legR.pivot[1] - p.depth : undefined;
-    const low = fits ?? rig.height - (rig.bends.legR?.[1] ?? rig.height);
-    if (p.seat < 0.9 * low) [variant, got] = ['floor', drawn('floor')];
-    else if (fits === undefined || p.seat > 1.5 * fits) return;
+    const knee = rig.bends.legR?.[1] ?? rig.height;
+    const low = fits ?? rig.height - knee;
+    // Drawn facing out, the knees come toward the viewer and the feet stand in front of the
+    // seat, lower in the picture by up to a thigh. With no `floor`, `sit` takes a seat that
+    // much lower: bent under the cloth instead, the lap goes side-on below a body that isn't.
+    const near = fits !== undefined && p.seat >= fits - (knee - rig.parts.legR.pivot[1]);
+    if (p.seat < 0.9 * low) {
+      const floor = drawn('floor');
+      if (floor || !near) [variant, got] = ['floor', floor];
+    } else if (fits === undefined || p.seat > 1.5 * fits) return;
   }
   if (!got) return;
   const f = easeInOut(clamp01((p.w - POSTURE_FROM) / (1 - POSTURE_FROM)));

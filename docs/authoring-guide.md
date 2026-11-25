@@ -233,7 +233,10 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   its lowest point is on the floor. On a seat the hips stay on it, so
   `sit` shows only on a seat about as high as it is drawn on (up to half
   as high again, the feet dangling); on a lower one (a ledge, a step)
-  the person sits cross-legged on it in `floor`. Sat in `sit`, both hands
+  the person sits cross-legged on it in `floor`. With no `floor` drawn,
+  `sit` takes a seat lower than it is drawn on by up to a thigh (hips to
+  knees): drawn facing out, the knees come toward the viewer, so the feet
+  stand in front of the seat, lower in the picture. Sat in `sit`, both hands
   rest on the lap as drawn, most of the way to the knees, the far one
   over it: the engine reads how far the lap reaches in front of the
   front hip across the drawing at the hips' height, so draw the knees
