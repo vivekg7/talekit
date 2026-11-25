@@ -1449,7 +1449,7 @@ function smoothHold(u: number, a: number, b: number): number {
 
 /** Where a kneeling knee's middle is above the floor (box units): half the joint. */
 const KNEE_UP = 9;
-/** How far in front of the hip the near foot is planted, kneeling on the far knee (box units). */
+/** How far in front of the hip the front foot is planted, kneeling (box units). */
 const KNEEL_STEP = 66;
 /** How far forward of upright the thigh of a knee on the floor leans, degrees. */
 const KNEEL_LEAN = 8;
@@ -1457,23 +1457,28 @@ const KNEEL_LEAN = 8;
 const TOES_UP = 30;
 
 /**
- * Down onto the far knee (`knees` 1: the near foot steps out in front, the near hand comes
- * to rest on that knee) or both (2: hands on the thighs), `k` of the way. The shin of a knee
- * on the floor lies back along it.
+ * Down onto the back knee (`knees` 1: the front foot steps out in front, the holding hand
+ * comes to rest on that knee) or both (2: hands on the thighs), `k` of the way. The shin of
+ * a knee on the floor lies back along it.
  */
 function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
-  const hip = rig.parts.legR.pivot[1];
-  const thigh = rig.bends.legR[1] - hip;
-  const shin = rig.height - rig.bends.legR[1];
+  // The leg whose hip is drawn further back kneels and the other steps out, so the legs never
+  // cross: the far leg of a body drawn front-on, the near one of a body drawn three-quarters
+  // (its near hip on the left of the box).
+  const [back, front] =
+    rig.parts.legL.pivot[0] <= rig.parts.legR.pivot[0] ? ['legL', 'legR'] : ['legR', 'legL'];
+  const hip = rig.parts[front].pivot[1];
+  const thigh = rig.bends[front][1] - hip;
+  const shin = rig.height - rig.bends[front][1];
   const lean = KNEEL_LEAN / DEG;
   pose.dy += (rig.height - KNEE_UP - thigh * Math.cos(lean) - hip) * k;
   const floor = rig.height - pose.dy;
   // A foot going down onto its knee slides back until the shin lies back along the floor,
   // rising a little to the heel so the toes, turned down, rest on the floor rather than in it.
-  for (const leg of knees === 2 ? ['legL', 'legR'] : ['legL']) {
+  for (const leg of knees === 2 ? ['legL', 'legR'] : [back]) {
     const [px] = rig.parts[leg].pivot;
-    const back = px + thigh * Math.sin(lean) - Math.sqrt(shin ** 2 - (TOES_UP - KNEE_UP) ** 2);
-    footTo(rig, pose, leg, [lerp(px, back, k), floor - TOES_UP * k]);
+    const heel = px + thigh * Math.sin(lean) - Math.sqrt(shin ** 2 - (TOES_UP - KNEE_UP) ** 2);
+    footTo(rig, pose, leg, [lerp(px, heel, k), floor - TOES_UP * k]);
   }
   if (knees === 2) {
     for (const arm of ['armL', 'armR']) {
@@ -1482,11 +1487,11 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
     }
     return;
   }
-  // The near foot is lifted on its way forward, not slid along the floor.
-  const [px] = rig.parts.legR.pivot;
+  // The front foot is lifted on its way forward, not slid along the floor.
+  const [px] = rig.parts[front].pivot;
   const lift = 14 * Math.sin(Math.PI * k);
-  footTo(rig, pose, 'legR', [px + KNEEL_STEP * k, rig.height - pose.dy - lift]);
-  const [kx, ky] = toRoot(rig, pose, 'legR', rig.bends.legR);
+  footTo(rig, pose, front, [px + KNEEL_STEP * k, rig.height - pose.dy - lift]);
+  const [kx, ky] = toRoot(rig, pose, front, rig.bends[front]);
   reachTo(rig, pose, [kx + pose.dx + 4, ky + pose.dy - 16], k, 'none');
 }
 
@@ -2007,8 +2012,8 @@ export function applyVerb(
       break;
     }
     case 'kneel': {
-      // Down onto one knee (the far one, the near foot planted in front, the near hand on
-      // that knee) or both, held, and up again.
+      // Down onto one knee (the back one, the front foot planted ahead, a hand on that
+      // knee) or both, held, and up again.
       const ease = Math.min(0.3, 0.5 / Math.max(span, 0.5));
       const k = smoothHold(u, ease, ease);
       if (humanoid) kneel(rig, pose, k, how.knees ?? 1);

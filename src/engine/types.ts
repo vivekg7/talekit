@@ -1005,7 +1005,7 @@ export const ActionSchema = z
       .union([z.literal(1), z.literal(2)])
       .optional()
       .describe(
-        'kneel: down on one knee, the near foot planted in front (1, default), or on both (2)'
+        'kneel: down on the back knee, the front foot planted ahead (1, default), or on both (2)'
       ),
     stoop: z
       .enum(['knees', 'waist'])

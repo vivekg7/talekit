@@ -1045,9 +1045,11 @@ Default durations in brackets.
 - `duck` (0.9 s): down fast on bent knees, back hunched, head tucked,
   forearms up over it, held, up slower (under a swinging stick). `amount`
   is how low (default 0.6).
-- `kneel` (2.5 s): down on the far knee, the near foot stepping out in
-  front and the near hand on that knee, held, up again; `knees: 2` on
-  both, hands on the thighs. Give the whole stay as `duration` (past the
+- `kneel` (2.5 s): down on the back knee, the front foot stepping out in
+  front and the holding hand on that knee, held, up again; `knees: 2` on
+  both, hands on the thighs. The back leg is the one whose hip is drawn
+  further left: the far leg front-on, the near one (`legR`) of a body
+  drawn three-quarters, so the legs never cross. Give the whole stay as `duration` (past the
   shot's end it stays down).
 - `laugh` (1.5 s): the head thrown back, the shoulders shaking on each
   "ha"; the mouth opens on them (`laugh` variant, else `open`, between

@@ -434,7 +434,7 @@ describe('bow, duck, kneel, laugh', () => {
     expect(how('duck', 1, {}, 0.9).dy).toBeCloseTo(0, 3);
   });
 
-  it('kneels on the far knee with the near foot planted in front, or on both', () => {
+  it('kneels on the back knee with the front foot planted ahead, or on both', () => {
     const one = how('kneel', 0.5);
     expect(at(one, 'legL', rig.bends.legL)[1]).toBeGreaterThan(385);
     expect(floor(one, 'legR')).toBeCloseTo(400, 0);
@@ -446,6 +446,23 @@ describe('bow, duck, kneel, laugh', () => {
     const [kx, ky] = at(one, 'legR', rig.bends.legR);
     const [hx, hy] = at(one, 'armR', rig.hold.point);
     expect(Math.hypot(hx - kx - 4, hy - ky + 16)).toBeLessThan(3);
+    // A body drawn three-quarters (its near hip, legR, on the left of the box) kneels on that
+    // leg and steps out with the other, so the legs don't cross.
+    const turned: Rig = {
+      ...rig,
+      parts: {
+        ...rig.parts,
+        legL: { ...rig.parts.legL, pivot: [114, 272] },
+        legR: { ...rig.parts.legR, pivot: [86, 272] },
+      },
+      bends: { ...rig.bends, legL: [114, 330], legR: [86, 330] },
+    };
+    const p3 = basePose(turned, 'idle', 0, 0);
+    applyVerb(turned, p3, 'kneel', 0.5, 0, undefined, 2);
+    const [, kneeR] = toRoot(turned, p3, 'legR', turned.bends.legR);
+    expect(kneeR + p3.dy).toBeGreaterThan(385);
+    expect(footPoint(turned, p3, 'legL')[0]).toBeGreaterThan(160);
+    expect(footPoint(turned, p3, 'legR')[0]).toBeLessThan(footPoint(turned, p3, 'legL')[0]);
     const both = how('kneel', 0.5, { knees: 2 });
     for (const leg of ['legL', 'legR'])
       expect(at(both, leg, rig.bends[leg])[1]).toBeGreaterThan(385);
