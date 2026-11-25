@@ -392,3 +392,36 @@ describe('bow, duck, kneel, laugh', () => {
     }
   });
 });
+
+describe('project text: titles', () => {
+  it('draws title cards but no bubbles or narration strips', () => {
+    const shot = ShotSchema.parse({
+      id: 's',
+      scene: 'park',
+      duration: 8,
+      cast: { kid: { at: { x: 400, y: 640 } } },
+      actions: [
+        { t: 0, caption: 'The Title', captionStyle: 'title', duration: 2 },
+        { t: 3, caption: 'Once upon a time.', duration: 2 },
+        { t: 6, actor: 'kid', say: 'Hello there.' },
+      ],
+    });
+    const base = {
+      meta: { title: 't', width: 1280, height: 720, fps: 24, font: 'sans-serif' },
+      characters: { kid: LIBRARY.characters.kid },
+      scenes: { park: LIBRARY.scenes.park },
+      shots: [shot],
+    };
+    const all: Project = base;
+    const titles: Project = { ...base, meta: { ...base.meta, text: 'titles' } };
+    for (const t of [1, 4, 6.5])
+      expect(composeFrame(titles, shot, t).length).toBeLessThanOrEqual(
+        composeFrame(all, shot, t).length
+      );
+    expect(composeFrame(titles, shot, 1)).toContain('The Title');
+    expect(composeFrame(all, shot, 4)).toContain('Once upon a time.');
+    expect(composeFrame(titles, shot, 4)).not.toContain('Once upon a time.');
+    expect(composeFrame(all, shot, 6.5)).toContain('Hello there.');
+    expect(composeFrame(titles, shot, 6.5)).not.toContain('Hello there.');
+  });
+});

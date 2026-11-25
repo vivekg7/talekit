@@ -720,7 +720,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     if (wake && wake.water === undefined) world += renderWake(wake, 'surface');
     world += renderImpacts(impacts, 'front', scene.surface);
     onWater += overForeground(scene, impacts, actor.id, wake);
-    if (actor.bubble && actor.visible && !opts.quiet) {
+    if (actor.bubble && actor.visible && !opts.quiet && project.meta.text !== 'titles') {
       const b = actor.bubble;
       bubbles.push(
         bubbleSvg({
@@ -750,6 +750,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
 
   const vignette = clamp01((c.zoom - VIGNETTE_FROM) / (VIGNETTE_FULL - VIGNETTE_FROM));
   const captions = (opts.quiet ? [] : frame.captions)
+    .filter((cp) => project.meta.text !== 'titles' || cp.style === 'title')
     .map((cp) => captionSvg(cp.text, cp.style, cp.opacity, cp.slide, W, H, font, k, cp.top))
     .join('');
   const fade =

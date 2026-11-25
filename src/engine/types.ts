@@ -1245,6 +1245,12 @@ export const ProjectMetaSchema = z.object({
     'The voice that reads the captions, narration and titles (list_voices). Without one they are silent'
   ),
   mix: MixSchema.optional(),
+  text: z
+    .enum(['all', 'titles'])
+    .optional()
+    .describe(
+      "What is written on the picture. 'all' (default): bubbles for the lines and the narration strips, burnt in. 'titles': only title cards (`captionStyle: 'title'`); every line is still spoken and goes to the .mkv's subtitles and the .srt, like a feature film's, for a film whose viewers turn captions on themselves"
+    ),
 });
 export type ProjectMeta = z.infer<typeof ProjectMetaSchema>;
 

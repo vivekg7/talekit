@@ -1431,7 +1431,10 @@ engine added, and why.
   card (`"title"`), for 3 s or the narrator's time. A film's narration
   strip moves to the top for the whole line when at the bottom it would
   cover a face; a reel's is always at the top. Captions ignore the camera;
-  nobody talks over a title card.
+  nobody talks over a title card. `"text": "titles"` in `talekit.json`
+  leaves only title cards on the picture: no bubbles, no narration strips,
+  every line still spoken and in the .mkv's subtitles and the .srt (a film
+  for grown-ups, who switch captions on themselves).
 - `camera: { zoom, x, y }` tweens over `duration` (default 1 s; `0.05` is
   a cut); `x, y` is the frame-centre world point. Zoom 1–2 for stories
   (finer work like `draw` closer); below 1 is raised to 1 and the view
