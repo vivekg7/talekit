@@ -1,5 +1,5 @@
 import { rotate, type Pt } from './chain.js';
-import { bodyWidth, partOffset, swingOf } from './gait.js';
+import { bodyWidth, foreshorten, partOffset, swingOf } from './gait.js';
 import type { Pose } from './motion.js';
 import { rigPart, type Rig } from './rigs.js';
 import { mapPoints, pointsOf, smooth, spineTurn } from './skin.js';
@@ -45,8 +45,8 @@ function byLeg(rig: Rig, pose: Pose, leg: string, p: Pt): Pt {
   // forward without tipping it, and a run's kick never folds the cloth over itself.
   const bend = pose.bend[leg] ?? 0;
   const below = smooth(-KNEE_SPREAD, KNEE_SPREAD, q[1] - knee[1]);
-  const onShin = carry(rotate(q, bend * below, knee));
-  const k2 = carry(knee);
+  const onShin = carry(foreshorten(rig, pose, leg, rotate(q, bend * below, knee), q, below));
+  const k2 = carry(foreshorten(rig, pose, leg, knee, knee, 0));
   const hung = rotate(
     [k2[0] + q[0] - knee[0], k2[1] + (q[1] - knee[1]) * len],
     HANG * (rot + bend),

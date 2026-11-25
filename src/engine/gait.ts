@@ -193,6 +193,37 @@ export function swingOf(rig: Rig, pose: Pose, part: string): [number, number] {
   return [Math.atan2(x, y) / RAD, Math.hypot(x, y)];
 }
 
+/**
+ * A point drawn in a leg, foreshortened (`Pose.fore`) in the leg's own frame, after its
+ * knee has bent: above the knee it closes toward the hip, below it toward the knee (`along`,
+ * the point before the bend) and then follows the knee up. `below` (0..1) blends the two
+ * for what straddles the knee, a skirt.
+ */
+export function foreshorten(
+  rig: Rig,
+  pose: Pose,
+  leg: string,
+  p: Pt,
+  along: Pt,
+  below?: number
+): Pt {
+  const fore = pose.fore?.[leg];
+  const knee = rig.bends[leg];
+  if (!fore || !knee) return p;
+  below ??= along[1] > knee[1] ? 1 : 0;
+  const [thigh, shin] = fore;
+  const py = rigPart(rig, leg).pivot[1];
+  const upper = py + (p[1] - py) * thigh;
+  // The shin shortens along itself, toward the knee, as it lies after the bend.
+  const bend = (pose.bend[leg] ?? 0) * RAD;
+  const out = along[1] - knee[1];
+  const lower: Pt = [
+    p[0] + out * (1 - shin) * Math.sin(bend),
+    p[1] - out * (1 - shin) * Math.cos(bend) - (knee[1] - py) * (1 - thigh),
+  ];
+  return [p[0] + (lower[0] - p[0]) * below, upper + (lower[1] - upper) * below];
+}
+
 /** A part's offset: the pose's, plus a limb's step in with the body's turn. */
 export function partOffset(rig: Rig, pose: Pose, part: string): Pt {
   const [x, y] = pose.off[part] ?? [0, 0];
@@ -204,6 +235,7 @@ export function toRoot(rig: Rig, pose: Pose, part: string, point: Pt): Pt {
   let p = point;
   const knee = rig.bends[part];
   if (knee && pose.bend[part] && point[1] > knee[1]) p = rotate(p, pose.bend[part], knee);
+  p = foreshorten(rig, pose, part, p, point);
   const seen = new Set<string>();
   for (let cur: string | undefined = part; cur && !seen.has(cur); cur = rigPart(rig, cur).parent) {
     seen.add(cur);
@@ -465,10 +497,14 @@ export function footTo(rig: Rig, pose: Pose, leg: string, to: Pt): void {
   const pivot = rigPart(rig, leg).pivot;
   // As drawn, hip to knee and knee to foot, either of which may slant (a reptile's knee
   // out in front of its hip): their rest angles come off the turns worked out below.
-  const thigh = Math.hypot(knee[0] - pivot[0], knee[1] - pivot[1]);
-  const shin = Math.hypot(pivot[0] - knee[0], rig.height - knee[1]);
-  const restUp = restAngle(rig, leg);
-  const restDown = Math.atan2(-(pivot[0] - knee[0]), rig.height - knee[1]);
+  // Foreshortened (`Pose.fore`), each half as long down the leg as it shows.
+  const [upper, lower] = pose.fore?.[leg] ?? [1, 1];
+  const [ux, uy] = [knee[0] - pivot[0], (knee[1] - pivot[1]) * upper];
+  const [lx, ly] = [pivot[0] - knee[0], (rig.height - knee[1]) * lower];
+  const thigh = Math.hypot(ux, uy);
+  const shin = Math.hypot(lx, ly);
+  const restUp = Math.atan2(-ux, uy);
+  const restDown = Math.atan2(-lx, ly);
   const hip = toRoot(rig, pose, leg, pivot);
   const vx = to[0] - hip[0];
   const vy = to[1] - hip[1];

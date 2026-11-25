@@ -673,9 +673,18 @@ function bentLimb(
   line: number,
   shade: (frag: string, extra?: number) => string,
   draw: 'all' | 'lines' | 'fills' = 'all',
-  round = false
+  round = false,
+  fore?: { share: [number, number]; hip: number }
 ): string {
   const [kx, ky] = joint;
+  // Foreshortened (`Pose.fore`): the upper half closes toward the hip, the lower toward the
+  // knee, and then goes up with the knee.
+  const [upper, lower] = fore?.share ?? [1, 1];
+  const rise = fore ? (ky - fore.hip) * (1 - upper) : 0;
+  const thigh =
+    upper === 1 ? '' : `translate(0 ${n(fore!.hip * (1 - upper))}) scale(1 ${n(upper)})`;
+  const shin = lower === 1 ? '' : `translate(0 ${n(ky * (1 - lower))}) scale(1 ${n(lower)})`;
+  const wrap = (tf: string, inner: string) => (tf ? `<g transform='${tf}'>${inner}</g>` : inner);
   const steps = round ? 1 : Math.max(1, Math.ceil(Math.abs(bend) / JOINT_STEP));
   const step = bend / steps;
   // Which way the wedge opens from the joint, in degrees as `rotate` turns.
@@ -754,8 +763,13 @@ function bentLimb(
       const name = k === 0 ? `u${key}` : k === steps ? `l${key}` : `${k}${key}`;
       defs += clip(name, k, lap, pad);
       // Each copy is shaded as it lies, turned with it.
-      const g = `<g clip-path='url(#${id}-${name})'>${inner}${shaded ? shade(inner, k * step) : ''}</g>`;
-      body += k ? `<g transform='rotate(${n(k * step)} ${kx} ${ky})'>${g}</g>` : g;
+      // A shin shortens inside its slice, which keeps to the joint's wedge.
+      const drawn = `${inner}${shaded ? shade(inner, k * step) : ''}`;
+      const g = `<g clip-path='url(#${id}-${name})'>${k ? wrap(shin, drawn) : drawn}</g>`;
+      const up = rise ? `translate(0 ${n(-rise)}) ` : '';
+      body += k
+        ? `<g transform='${up}rotate(${n(k * step)} ${kx} ${ky})'>${g}</g>`
+        : wrap(thigh, g);
     }
     return `<defs>${defs}</defs>${body}`;
   };
@@ -913,10 +927,11 @@ function zOf(rig: Rig, pose: Pose, name: string, nearArm = 'armR'): number {
     nearArm === 'armL' && !pose.back && (name === 'armL' || name === 'armR')
       ? rigPart(rig, name === 'armL' ? 'armR' : 'armL').z
       : rigPart(rig, name).z;
-  // Sat in a drawn lap, the far hand rests on it: over the drawing, still behind the torso.
+  // Sat in a drawn lap or knelt in a drawn kneel, the far hand rests on the lap or the knee:
+  // over the drawing, still behind the torso.
   const { torso } = rig.parts;
   if (
-    pose.posed?.variant === 'sit' &&
+    (pose.posed?.variant === 'sit' || pose.posed?.variant === 'kneel') &&
     pose.posed.f >= 0.5 &&
     name.startsWith('arm') &&
     torso &&
@@ -992,6 +1007,8 @@ export function characterBody(
     fade: number;
     /** How far it is bent at its knee or elbow: none, drawn in a posture. */
     bend?: number;
+    /** A leg's halves foreshortened (`Pose.fore`): none, drawn in a posture. */
+    fore?: [number, number];
   }[] = [];
   for (const { name, fade, posed: inPosture } of names) {
     if (only && !only(name)) continue;
@@ -1065,7 +1082,16 @@ export function characterBody(
             shadeAs
           )
       : shadeAs;
-    drawn.push({ name, tf, svg: coloured, under, shade, fade, bend: skinned ? 0 : as.bend[name] });
+    drawn.push({
+      name,
+      tf,
+      svg: coloured,
+      under,
+      shade,
+      fade,
+      bend: skinned ? 0 : as.bend[name],
+      fore: inPosture ? undefined : pose.fore?.[name],
+    });
   }
   const group = (name: string, tf: string, inner: string, fade = 0) =>
     `<g class='part-${name}'${tf ? ` transform='${tf}'` : ''}${fade ? ` opacity='${n(1 - fade)}'` : ''}>${inner}</g>`;
@@ -1084,10 +1110,23 @@ export function characterBody(
         return chainedPart(id, link, angles, f.svg, f.under, width, f.shade, draw);
       }
       const joint = rig.bends[f.name] ?? (f.name === 'torso' ? rig.waist : undefined);
-      const bend = f.bend;
+      // A foreshortened leg is cut at the knee even held straight: a hair of a bend.
+      const bend = f.bend || (f.fore ? 1e-3 : 0);
       if (!joint || !bend) return '';
       const id = `tk-bend-${character.id}-${f.name}`;
-      return bentLimb(id, joint, bend, f.svg, f.under, width, f.shade, draw, !rig.bends[f.name]);
+      const fore = f.fore && { share: f.fore, hip: rigPart(rig, f.name).pivot[1] };
+      return bentLimb(
+        id,
+        joint,
+        bend,
+        f.svg,
+        f.under,
+        width,
+        f.shade,
+        draw,
+        !rig.bends[f.name],
+        fore
+      );
     };
     for (const f of drawn)
       if (f.under && fuse(f.name) === d.name)

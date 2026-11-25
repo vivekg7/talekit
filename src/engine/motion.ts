@@ -72,6 +72,12 @@ export interface Pose {
    */
   flat?: string[];
   /**
+   * Legs pointing into or out of the screen, foreshortened half by half: the share of its
+   * drawn length the thigh and the shin each show, [thigh, shin]. The shin goes with the
+   * knee wherever the shortened thigh leaves it.
+   */
+  fore?: Record<string, [number, number]>;
+  /**
    * The ground shadow when the body is not standing over its feet (lying down): its centre
    * moved by `dx` canonical units and its width times `scale`.
    */
@@ -1509,6 +1515,14 @@ const KNEEL_STEP = 66;
 const KNEEL_LEAN = 8;
 /** How far off the floor the sole of a foot behind a knee on the floor is: the toes go under. */
 const TOES_UP = 30;
+/**
+ * A body drawn three-quarters kneels toward the way it faces, partly out of the screen: the
+ * share of their length the front thigh and the back shin show (about 45° off the screen),
+ * and how much nearer the viewer, so lower on screen, the front foot is planted than the
+ * knee on the floor (box units).
+ */
+const KNEEL_TURNED = 0.7;
+const KNEEL_NEAR = 12;
 
 /**
  * Down onto the back knee (`knees` 1: the front foot steps out in front, the holding hand
@@ -1521,9 +1535,13 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   // (its near hip on the left of the box).
   const [back, front] =
     rig.parts.legL.pivot[0] <= rig.parts.legR.pivot[0] ? ['legL', 'legR'] : ['legR', 'legL'];
+  // Kneeling on the near knee, the body is drawn three-quarters: the front leg steps out
+  // toward the viewer and the back shin lies back away, both foreshortened.
+  const turned = knees === 1 && back === 'legR';
+  const share = turned ? lerp(1, KNEEL_TURNED, k) : 1;
   const hip = rig.parts[front].pivot[1];
   const thigh = rig.bends[front][1] - hip;
-  const shin = rig.height - rig.bends[front][1];
+  const shin = (rig.height - rig.bends[front][1]) * share;
   const lean = KNEEL_LEAN / DEG;
   pose.dy += (rig.height - KNEE_UP - thigh * Math.cos(lean) - hip) * k;
   const floor = rig.height - pose.dy;
@@ -1531,6 +1549,7 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   // rising a little to the heel so the toes, turned down, rest on the floor rather than in it.
   for (const leg of knees === 2 ? ['legL', 'legR'] : [back]) {
     const [px] = rig.parts[leg].pivot;
+    if (turned) (pose.fore ??= {})[leg] = [1, share];
     const heel = px + thigh * Math.sin(lean) - Math.sqrt(shin ** 2 - (TOES_UP - KNEE_UP) ** 2);
     footTo(rig, pose, leg, [lerp(px, heel, k), floor - TOES_UP * k]);
   }
@@ -1546,9 +1565,13 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   // The front foot is lifted on its way forward, not slid along the floor.
   const [px] = rig.parts[front].pivot;
   const lift = 14 * Math.sin(Math.PI * k);
-  footTo(rig, pose, front, [px + KNEEL_STEP * k, rig.height - pose.dy - lift]);
+  if (turned) (pose.fore ??= {})[front] = [share, 1];
+  const near = turned ? KNEEL_NEAR * k : 0;
+  footTo(rig, pose, front, [px + KNEEL_STEP * share * k, floor + near - lift]);
+  // The hand rests on top of the knee; coming toward the viewer, the knee's top is seen
+  // behind its front.
   const [kx, ky] = toRoot(rig, pose, front, rig.bends[front]);
-  reachTo(rig, pose, [kx + pose.dx + 4, ky + pose.dy - 16], k, 'none');
+  reachTo(rig, pose, [kx + pose.dx + (turned ? -8 : 4), ky + pose.dy - 16], k, 'none');
 }
 
 /**

@@ -235,9 +235,11 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   one knee: cloth skinned to a raised thigh juts out along it, drawn it
   drapes over the thigh and falls between the legs. Draw it on the
   engine's kneeling skeleton (the back knee on the floor, the front
-  thigh level, the foot planted ahead), as the box is when kneeling
-  brings the hips down; the arms are still the body's, so the hand finds
-  the drawn knee. Both knees down (`knees: 2`) keeps the bent legs.
+  thigh level, the foot planted ahead; drawn three-quarters, the front
+  thigh and back shin foreshortened and the front foot lower, as
+  `kneel` below), as the box is when kneeling brings the hips down; the
+  arms are still the body's, so the hand finds the drawn knee. Both
+  knees down (`knees: 2`) keeps the bent legs.
 - **Lying drawn (`lie`)**: a person turned onto their back by `lie` is
   their standing drawing on its side, flat as a paper cut-out. Give
   `torso` a variant `lie`: the whole person lying on their back, head and
@@ -1069,8 +1071,12 @@ Default durations in brackets.
   hand on that knee, held, up again; `knees: 2` on
   both, hands on the thighs. The back leg is the one whose hip is drawn
   further left: the far leg front-on, the near one (`legR`) of a body
-  drawn three-quarters, so the legs never cross. Give the whole stay as `duration` (past the
-  shot's end it stays down).
+  drawn three-quarters, so the legs never cross. Drawn three-quarters,
+  the body kneels the way it faces, partly toward the viewer: the front
+  thigh and the back shin show about 0.7 of their length and the front
+  foot is planted a little lower than the knee on the floor (nearer the
+  viewer). Give the whole stay as `duration` (past the shot's end it
+  stays down).
 - `laugh` (1.5 s): the head thrown back, the shoulders shaking on each
   "ha"; the mouth opens on them (`laugh` variant, else `open`, between
   them `smile`) and the eyes go `happy`, where drawn and not forced by a

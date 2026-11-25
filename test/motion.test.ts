@@ -905,6 +905,26 @@ describe('postures', () => {
     expect(poseFor(actorAt(p, 'kid', 2.5), 2.5).posed).toBeUndefined();
   });
 
+  it('draws a three-quarter kneel with the front thigh and the back shin foreshortened', () => {
+    const kid = LIBRARY.characters.kid;
+    const p = project([{ t: 0.5, actor: 'kid', do: 'kneel', duration: 4 }]);
+    // Hips swapped: the near hip (legR) on the left of the box, as a three-quarter body has it.
+    p.characters.kid = CharacterSchema.parse({
+      ...kid,
+      pivots: { legL: [114, 272], legR: [86, 272] },
+      bends: { legL: [114, 330], legR: [86, 330] },
+    });
+    const down = poseFor(actorAt(p, 'kid', 2.5), 2.5);
+    expect(down.fore).toEqual({ legR: [1, 0.7], legL: [0.7, 1] });
+    const svg = characterBody(p.characters.kid, down);
+    const leg = (name: string) => svg.slice(svg.indexOf(`class='part-${name}'`)).split('part-')[1];
+    // The front thigh closes toward the hip, its shin rises with the knee; the back shin
+    // closes toward the knee.
+    expect(leg('legL')).toContain('scale(1 0.7)');
+    expect(leg('legL')).toContain(`translate(0 ${-(330 - 272) * 0.3}`);
+    expect(leg('legR')).toContain('scale(1 0.7)');
+  });
+
   it('lies down as the drawn whole person, on the floor, its eyes shut by a face', () => {
     const kid = LIBRARY.characters.kid;
     const body = "<rect x='-100' y='330' width='300' height='60' fill='#123456'/>";

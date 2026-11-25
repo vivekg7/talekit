@@ -466,6 +466,19 @@ describe('bow, duck, kneel, laugh', () => {
     expect(kneeR + p3.dy).toBeGreaterThan(385);
     expect(footPoint(turned, p3, 'legL')[0]).toBeGreaterThan(160);
     expect(footPoint(turned, p3, 'legR')[0]).toBeLessThan(footPoint(turned, p3, 'legL')[0]);
+    // It kneels toward the way it faces, partly out of the screen: the front thigh and the
+    // back shin show shorter than drawn, and the front foot is planted nearer the viewer,
+    // lower than the floor under the knee. Front-on, nothing is foreshortened.
+    const [hx3, hy3] = toRoot(turned, p3, 'legL', turned.parts.legL.pivot);
+    const [kx3, ky3] = toRoot(turned, p3, 'legL', turned.bends.legL);
+    expect(Math.hypot(kx3 - hx3, ky3 - hy3)).toBeCloseTo(0.7 * 58, 0);
+    expect(footPoint(turned, p3, 'legL')[1]).toBeCloseTo(412, 0);
+    const knee3 = toRoot(turned, p3, 'legR', turned.bends.legR);
+    const sole = toRoot(turned, p3, 'legR', [86, 400]);
+    expect(Math.hypot(sole[0] - knee3[0], sole[1] - knee3[1])).toBeCloseTo(0.7 * 70, 0);
+    expect(one.fore).toBeUndefined();
+    const hand = toRoot(turned, p3, 'armR', turned.hold.point);
+    expect(Math.hypot(hand[0] - kx3 + 8, hand[1] - ky3 + 16)).toBeLessThan(3);
     const both = how('kneel', 0.5, { knees: 2 });
     for (const leg of ['legL', 'legR'])
       expect(at(both, leg, rig.bends[leg])[1]).toBeGreaterThan(385);
