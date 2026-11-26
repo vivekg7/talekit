@@ -365,8 +365,10 @@ def say(t, actor, text, en=None, **more):
 
 
 def cap(t, text, en=None, style="narration", **more):
-    """A caption: narration (read by the narrator), or style='title'. `more`: duration."""
-    if en in ("title", "narration"):
+    """A caption: narration (read by the narrator), style='title' (a centred card), or
+    style='verse' (a poem's lines, joined by \\n, large on the picture and lit one by one as
+    the narrator reads them). `more`: duration."""
+    if en in ("title", "narration", "verse"):
         raise ValueError(f"cap({text!r}): the third argument is the English; write style={en!r}")
     tr = {"translation": {"en": en}} if en else {}
     return _act({**_when(t), "caption": text, "captionStyle": style, **tr, **more})

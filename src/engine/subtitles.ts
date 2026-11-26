@@ -50,10 +50,10 @@ export function subtitles(
   const starts = shotStarts(shots);
   const out: Subtitle[] = [];
   shots.forEach((shot, i) => {
-    // Seconds of this shot that a narration caption is up, and whether it is up at the
-    // top (a film's, moved off the faces): then the subtitle goes at the bottom instead.
+    // Seconds of this shot that a narration or verse caption is up, and whether it is up at
+    // the top (a film's, moved off the faces): then the subtitle goes at the bottom instead.
     const narration = shot.actions
-      .filter((a) => a.caption && (a.captionStyle ?? 'narration') === 'narration')
+      .filter((a) => a.caption && a.captionStyle !== 'title')
       .map(
         (a) =>
           [a.t, a.t + lineDuration(project, shot, a), narrationOnTop(project, shot, a)] as const

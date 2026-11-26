@@ -22,6 +22,8 @@ export const uiScale = ({ width, height }: Size): number => Math.min(width, heig
 
 /** The longest reel the apps take: three minutes. */
 export const REEL_SECONDS = 180;
+/** A verse caption's letter size at a 720-pixel short side: big enough to read along. */
+export const VERSE_SIZE = 52;
 
 /**
  * What the reel apps cover, in pixels from each edge: the account name and caption along the

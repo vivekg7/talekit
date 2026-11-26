@@ -15,6 +15,7 @@ import {
   shownText,
   spokenText,
   timeActions,
+  verseLine,
   voiceLines,
 } from '../src/engine/voice.js';
 import { resolveFrame } from '../src/engine/timeline.js';
@@ -586,5 +587,31 @@ describe('subtitles and the .mkv', () => {
     expect((await mkv()).audio).toEqual(['Full mix', 'Music and effects']);
     p.shots[0].actions = [];
     expect(await mkv()).toEqual({ audio: ['Full mix'], subtitles: [] });
+  });
+});
+
+describe('verse', () => {
+  it('lights each line as the narrator reaches it, breaking at the breath between lines', () => {
+    const p = voiced(
+      [
+        shot('a', {
+          duration: 6,
+          actions: [{ t: 0.5, caption: 'aaaa\nbbbbbb', captionStyle: 'verse' }],
+        }),
+      ],
+      dir
+    );
+    // A 4 s take with a breath at 2.2-2.4 s: later than the letters' even share (1.6 s).
+    const envelope = Array.from({ length: 200 }, (_, i) => (i >= 110 && i < 120 ? 0 : 0.8));
+    const key = voiceLines(p)[0].key;
+    p.audio!.voices[key] = { file: 'x.wav', duration: 4, envelope };
+    const a = p.shots[0].actions[0];
+    expect(verseLine(p, p.shots[0], a, 0.2)).toBe(-1);
+    expect(verseLine(p, p.shots[0], a, 0.5 + 2.1)).toBe(0);
+    expect(verseLine(p, p.shots[0], a, 0.5 + 2.3)).toBe(1);
+    // Read through: no line is lit any more.
+    expect(verseLine(p, p.shots[0], a, 0.5 + 4.1)).toBe(2);
+    const cap = resolveFrame(p, p.shots[0], 3).captions[0];
+    expect(cap).toMatchObject({ style: 'verse', line: 1 });
   });
 });

@@ -98,6 +98,7 @@ const STYLE_GAIN: Record<Line['style'], number> = {
   thought: 0.8,
   narration: 0.95,
   title: 0.95,
+  verse: 0.95,
 };
 /** How far a sound at the frame's edge sits toward that side. */
 const PAN_WIDTH = 0.6;

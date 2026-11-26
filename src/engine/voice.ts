@@ -59,7 +59,7 @@ export interface Line {
   action: number;
   /** The speaker; none for the narrator. */
   actor?: string;
-  style: 'speech' | 'thought' | 'shout' | 'narration' | 'title';
+  style: 'speech' | 'thought' | 'shout' | 'narration' | 'title' | 'verse';
   /** How the speaker feels as they say it: their emotion then, so face and voice agree. */
   emotion: Emotion;
   /** Seconds after the action's t that the voice starts (a growl first, then the words). */
@@ -224,4 +224,53 @@ export function mouthOpen(clip: VoiceClip, u: number): boolean {
   const i = Math.floor(u * ENVELOPE_RATE);
   if (i < 0 || i >= clip.envelope.length) return false;
   return clip.envelope[i] > OPEN_AT;
+}
+
+const verseBreaks = new WeakMap<Action, { clip?: VoiceClip; breaks: number[] }>();
+
+/**
+ * Which line of a verse caption is being read `t` seconds into the shot: 0, 1, …; -1
+ * before the voice starts, and the number of lines once it has finished (all read). The
+ * take is shared out by letters, then each break moves to the quietest moment within half a
+ * line of it, the breath the reader takes between lines.
+ */
+export function verseLine(project: Project, shot: Shot, a: Action, t: number): number {
+  const lines = shownText(a.caption ?? '')
+    .split('\n')
+    .filter((l) => l.trim());
+  const start = a.t + lineLead(project, shot, a);
+  if (t < start) return -1;
+  const clip = clipFor(project, shot, a);
+  let known = verseBreaks.get(a);
+  if (!known || known.clip !== clip) {
+    const len = clip ? clip.duration : lineDuration(project, shot, a) - LINGER;
+    const weight = lines.map((l) => Math.max(1, l.replace(/\s/g, '').length));
+    const total = weight.reduce((x, y) => x + y, 0);
+    let acc = 0;
+    const breaks = weight.slice(0, -1).map((w) => {
+      acc += w;
+      const at = (acc / total) * len;
+      if (!clip?.envelope.length) return at;
+      const env = clip.envelope;
+      const mid = at * ENVELOPE_RATE;
+      const reach = (len / lines.length / 2) * ENVELOPE_RATE;
+      let best = -1;
+      let score = Infinity;
+      // Quietest first; between equally quiet moments, the one nearest the even share.
+      for (
+        let i = Math.max(0, Math.ceil(mid - reach));
+        i <= Math.min(env.length - 1, mid + reach);
+        i++
+      ) {
+        const s = env[i] + (1e-3 * Math.abs(i - mid)) / Math.max(1, reach);
+        if (s < score) [best, score] = [i, s];
+      }
+      return best < 0 ? at : best / ENVELOPE_RATE;
+    });
+    known = { clip, breaks };
+    verseBreaks.set(a, known);
+  }
+  if (clip && t - start >= clip.duration) return lines.length;
+  const i = known.breaks.findIndex((b) => t - start < b);
+  return i < 0 ? lines.length - 1 : i;
 }

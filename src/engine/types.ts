@@ -969,7 +969,12 @@ export const ActionSchema = z
       .describe(
         "Narration at the bottom or a title card, read by the project's narrator. As in `say`, *marked* text is shown and not read"
       ),
-    captionStyle: z.enum(['title', 'narration']).optional(),
+    captionStyle: z
+      .enum(['title', 'narration', 'verse'])
+      .optional()
+      .describe(
+        "'narration' (default): a strip at the bottom (the top when it would cover a face). 'title': a centred card. 'verse': a poem's lines, one per \\n, large across the bottom (or top) of the picture, each lit as the narrator reaches it, for a film of a poem read over pictures"
+      ),
     translation: z
       .record(z.string().regex(/^[a-z]{2,3}$/), z.string().min(1))
       .optional()
@@ -1256,7 +1261,7 @@ export const ProjectMetaSchema = z.object({
     .enum(['all', 'titles'])
     .optional()
     .describe(
-      "What is written on the picture. 'all' (default): bubbles for the lines and the narration strips, burnt in. 'titles': only title cards (`captionStyle: 'title'`); every line is still spoken and goes to the .mkv's subtitles and the .srt, like a feature film's, for a film whose viewers turn captions on themselves"
+      "What is written on the picture. 'all' (default): bubbles for the lines and the narration strips, burnt in. 'titles': only title cards and verse (`captionStyle: 'title'` or `'verse'`); every line is still spoken and goes to the .mkv's subtitles and the .srt, like a feature film's, for a film whose viewers turn captions on themselves"
     ),
 });
 export type ProjectMeta = z.infer<typeof ProjectMetaSchema>;

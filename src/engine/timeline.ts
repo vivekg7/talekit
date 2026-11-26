@@ -31,12 +31,20 @@ import {
   type Pose,
   type VerbHow,
 } from './motion.js';
-import { defaultGround, isPortrait, stageSides, uiScale } from './format.js';
+import { VERSE_SIZE, defaultGround, isPortrait, stageSides, uiScale } from './format.js';
 import { textWidth, wrapText } from './bubble.js';
 import { rigOf } from './rigs.js';
 import { follows, leftAs, staged } from './stage.js';
 import { groundOf, habitatOf, landing, snapDown } from './area.js';
-import { clipFor, lineDuration, lineLead, mouthOpen, sayDuration, shownText } from './voice.js';
+import {
+  clipFor,
+  lineDuration,
+  lineLead,
+  mouthOpen,
+  sayDuration,
+  shownText,
+  verseLine,
+} from './voice.js';
 import type {
   Action,
   Anchor,
@@ -248,12 +256,14 @@ type XY = { x: number; y: number };
 
 interface CaptionState {
   text: string;
-  style: 'title' | 'narration';
+  style: 'title' | 'narration' | 'verse';
   opacity: number;
   /** 0 in place; positive while it slides up into place or drifts down on the way out. */
   slide: number;
-  /** A film's narration moved to the top of the frame, off the faces it would cover. */
+  /** A film's narration or verse moved to the top of the frame, off the faces it would cover. */
   top?: boolean;
+  /** Verse: the line being read: -1 before the voice starts, the line count once all are read. */
+  line?: number;
 }
 
 export interface FrameState {
@@ -2375,8 +2385,16 @@ function resolveCaptions(project: Project, shot: Shot, t: number): CaptionState[
     const opacity = Math.min(1, (t - a.t) / fadeLen, outU);
     const slide = 1 - easeOut(inU) + 0.5 * (1 - outU);
     const style = a.captionStyle ?? 'narration';
-    const top = style === 'narration' && narrationOnTop(project, shot, a);
-    out.push({ text: shownText(a.caption), style, opacity, slide, ...(top && { top }) });
+    const top = style !== 'title' && narrationOnTop(project, shot, a);
+    const line = style === 'verse' ? verseLine(project, shot, a, t) : undefined;
+    out.push({
+      text: shownText(a.caption),
+      style,
+      opacity,
+      slide,
+      ...(top && { top }),
+      ...(line !== undefined && { line }),
+    });
   }
   return out;
 }
@@ -2388,12 +2406,15 @@ function resolveCaptions(project: Project, shot: Shot, t: number): CaptionState[
 function narrationBox(
   project: Project,
   text: string,
-  top: boolean
+  top: boolean,
+  verse = false
 ): [number, number, number, number] {
   const { width: W, height: H } = project.meta;
   const k = uiScale(project.meta);
-  const fontSize = 28 * k;
-  const lines = wrapText(text, W * 0.8, fontSize, true);
+  const fontSize = (verse ? VERSE_SIZE : 28) * k;
+  const lines = text
+    .split('\n')
+    .flatMap((l) => wrapText(l, W * (verse ? 0.9 : 0.8), fontSize, true));
   const w = Math.max(...lines.map((l) => textWidth(l, fontSize, true))) + 40 * k;
   const h = lines.length * fontSize * 1.25 + 20 * k;
   const y0 = top ? 18 * k : H - 18 * k - h;
@@ -2413,7 +2434,11 @@ export function narrationOnTop(project: Project, shot: Shot, a: Action): boolean
   if (known !== undefined) return known;
   const { width: W, height: H } = project.meta;
   const text = shownText(a.caption);
-  const strips = [narrationBox(project, text, false), narrationBox(project, text, true)];
+  const verse = a.captionStyle === 'verse';
+  const strips = [
+    narrationBox(project, text, false, verse),
+    narrationBox(project, text, true, verse),
+  ];
   const scene = project.scenes[shot.scene];
   const covered = [0, 0];
   const d = lineDuration(project, shot, a);

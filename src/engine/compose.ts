@@ -34,7 +34,7 @@ import { needsShaping, shapedText } from './glyphs.js';
 import { clamp01, easeInOut } from './easing.js';
 import { cullOffFrame, IDENTITY, type Affine } from './cull.js';
 import { escapeXml, liftGroups, n, scopeIds } from './svg.js';
-import { defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
+import { VERSE_SIZE, defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
 import { floorY, resolveFrame, turnBy, type FrameState } from './timeline.js';
 import type { Character, Project, Scene, Shot, View, Weather } from './types.js';
 import {
@@ -146,6 +146,70 @@ function captionSvg(
   const dy = slide * (style === 'title' ? 10 : 18) * k;
   const tf = dy ? ` transform='translate(0 ${n(dy)})'` : '';
   return `<g opacity='${n(opacity)}'${tf}>${bg}${texts}</g>`;
+}
+
+/**
+ * A poem's lines across the bottom of the picture (the top in a reel, or where the bottom
+ * would cover a face), over a shade that fades into the picture, so the scene still reads
+ * behind it. Lines read are white, the line being read gold, those to come dimmed: a child
+ * can follow along.
+ */
+function verseSvg(
+  text: string,
+  opacity: number,
+  slide: number,
+  line: number,
+  W: number,
+  H: number,
+  font: string,
+  k: number,
+  top = false
+): string {
+  const fontSize = VERSE_SIZE * k;
+  const lineHeight = fontSize * 1.3;
+  const safe = safeInsets({ width: W, height: H });
+  const side = Math.max(safe.left, safe.right);
+  const width = Math.min(W * 0.9, W - 2 * side);
+  const rows = text
+    .split('\n')
+    .filter((l) => l.trim())
+    .flatMap((l, i) => wrapText(l.trim(), width, fontSize, true).map((r) => [r, i] as const));
+  const blockH = rows.length * lineHeight;
+  const up = top || isPortrait({ width: W, height: H });
+  const y0 = up ? safe.top + 24 * k : H - safe.bottom - 30 * k - blockH;
+  const pad = 46 * k;
+  const [b0, b1] = up ? [0, y0 + blockH + pad] : [y0 - pad, H];
+  const id = `tk-verse-${up ? 'up' : 'down'}`;
+  const [g0, g1] = up ? ['0.62', '0'] : ['0', '0.62'];
+  const shade =
+    `<defs><linearGradient id='${id}' x1='0' y1='0' x2='0' y2='1'>` +
+    `<stop offset='0' stop-color='#000' stop-opacity='${g0}'/>` +
+    `<stop offset='0.5' stop-color='#000' stop-opacity='0.5'/>` +
+    `<stop offset='1' stop-color='#000' stop-opacity='${g1}'/></linearGradient></defs>` +
+    `<rect x='0' y='${n(b0)}' width='${W}' height='${n(b1 - b0)}' fill='url(#${id})'/>`;
+  const ink = '#1b1206';
+  const texts = rows
+    .map(([l, i], r) => {
+      const y = y0 + lineHeight * (r + 0.8);
+      const fill = i === line ? '#ffd54a' : '#fff';
+      // Dimmed, not greyed: on bright grass or sand a grey line all but vanishes.
+      const dim = line >= 0 && i > line ? 0.78 : 1;
+      const drawn = needsShaping(l)
+        ? shapedText(l, {
+            x: W / 2,
+            y,
+            fontSize,
+            fill,
+            bold: true,
+            stroke: { color: ink, width: fontSize * 0.1 },
+          })
+        : `<text x='${W / 2}' y='${n(y)}' text-anchor='middle' font-family="${escapeXml(font)}" font-size='${n(fontSize)}' font-weight='bold' fill='${fill}' stroke='${ink}' stroke-width='${n(fontSize * 0.1)}' paint-order='stroke'>${escapeXml(l)}</text>`;
+      return dim < 1 ? `<g opacity='${dim}'>${drawn}</g>` : drawn;
+    })
+    .join('');
+  const dy = slide * 14 * k * (up ? -1 : 1);
+  const tf = dy ? ` transform='translate(0 ${n(dy)})'` : '';
+  return `<g opacity='${n(opacity)}'>${shade}<g${tf}>${texts}</g></g>`;
 }
 
 /** Compose one frame of a shot as a complete SVG document. */
@@ -778,8 +842,12 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
 
   const vignette = clamp01((c.zoom - VIGNETTE_FROM) / (VIGNETTE_FULL - VIGNETTE_FROM));
   const captions = (opts.quiet ? [] : frame.captions)
-    .filter((cp) => project.meta.text !== 'titles' || cp.style === 'title')
-    .map((cp) => captionSvg(cp.text, cp.style, cp.opacity, cp.slide, W, H, font, k, cp.top))
+    .filter((cp) => project.meta.text !== 'titles' || cp.style !== 'narration')
+    .map((cp) =>
+      cp.style === 'verse'
+        ? verseSvg(cp.text, cp.opacity, cp.slide, cp.line ?? -1, W, H, font, k, cp.top)
+        : captionSvg(cp.text, cp.style, cp.opacity, cp.slide, W, H, font, k, cp.top)
+    )
     .join('');
   const fade =
     frame.fade > 0
