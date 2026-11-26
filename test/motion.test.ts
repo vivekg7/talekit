@@ -667,7 +667,7 @@ describe('people', () => {
         if (pose.rot[arm] > 10) back = Math.min(back, pose.bend[arm]);
       }
     }
-    expect(forward).toBeLessThan(-20);
+    expect(forward).toBeLessThan(back - 5);
     expect(back).toBeGreaterThan(-15);
     const run = poseFor(actorAt(p, 'kid', 4.75), 4.75);
     expect(run.bend.armL).toBeLessThan(-60);

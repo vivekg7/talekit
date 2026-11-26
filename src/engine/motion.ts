@@ -484,15 +484,19 @@ export function basePose(
         // the first stride to the last. The leg on an arm's side is the one whose hip is
         // drawn on that side, not the one of the same name: a body drawn three-quarters
         // has armL and legR on the left, and paired by name each arm swung with its leg.
+        // A walking arm swings about 0.6 of its leg's angle and keeps the idle elbow at the
+        // back, folding only half as far again as it comes forward: at 0.8 of the leg, with
+        // the forearm folding 0.9 of the swing, the arms flailed out wide at each step, the
+        // front hand a forearm's length ahead of where a walker's (Gemini's) hangs.
         const [left, right] = sideways(rig, 'legL', 'legR');
         const [leftArm, rightArm] = sideways(rig, 'armL', 'armR');
         for (const [arm, leg] of [
           [leftArm, left],
           [rightArm, right],
         ]) {
-          const a = run ? 6 * env - p.rot[leg]! : -0.8 * p.rot[leg]!;
+          const a = run ? 6 * env - p.rot[leg]! : -0.6 * p.rot[leg]!;
           p.rot[arm] = a;
-          p.bend[arm] = run ? -8 + (-72 + 0.4 * a) * env : -10 - 0.9 * Math.max(0, -a);
+          p.bend[arm] = run ? -8 + (-72 + 0.4 * a) * env : -8 - 0.5 * Math.max(0, -a);
         }
         p.rot.torso = (run ? 9 : 3) + (run ? 2 : 1) * Math.cos(2 * phi);
         p.rot.head = -(run ? 6 : 2) - (run ? 2 : 1) * Math.cos(2 * phi);
