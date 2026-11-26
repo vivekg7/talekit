@@ -443,3 +443,49 @@ describe('a sketch told more', () => {
     });
   }, 30_000);
 });
+
+describe('a still', () => {
+  /** A reel over a picture half the frame's size: red on the left, blue on the right. */
+  async function stillProject(shot: object = {}): Promise<string> {
+    const root = await sketchProject(WALKER, { sketch: undefined, still: 'page', ...shot });
+    await mkdir(path.join(root, 'stills'));
+    const page =
+      "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='200'>" +
+      "<rect width='50' height='200' fill='#f00'/><rect x='50' width='50' height='200' fill='#00f'/></svg>";
+    await writeFile(path.join(root, 'stills/page.png'), new Resvg(page).render().asPng());
+    return root;
+  }
+
+  it('covers the frame under the stage, from its file', async () => {
+    const p = await loadProject(await stillProject());
+    expect(p.stills?.page.file).toMatch(/stills\/page\.png$/);
+    const { pixels, width } = rasterizePixels(frameSvg(p, p.shots[0], 0.5, { density: 1 }));
+    expect(px(pixels, width, 20, 300)).toEqual([255, 0, 0]);
+    expect(px(pixels, width, 180, 20)).toEqual([0, 0, 255]);
+    expect(validateProject(p).filter((x) => x.level === 'error')).toEqual([]);
+  });
+
+  it('moves with the camera like the stage', async () => {
+    const p = await loadProject(await stillProject({ camera: { zoom: 2, x: 120, y: 200 } }));
+    const { pixels, width } = rasterizePixels(frameSvg(p, p.shots[0], 0.5, { density: 1 }));
+    // Doubled about (120, 200): the frame's left edge is x 70, the red half ends at 100.
+    expect(px(pixels, width, 40, 200)).toEqual([255, 0, 0]);
+    expect(px(pixels, width, 80, 200)).toEqual([0, 0, 255]);
+  });
+
+  it('goes inline for a page that cannot ask for it', async () => {
+    const p = await loadProject(await stillProject());
+    const svg = inlinePictures(frameSvg(p, p.shots[0], 0.5));
+    expect(svg).toContain('data:image/png;base64,');
+    expect(svg).not.toContain('still.talekit.invalid');
+  });
+
+  it('is a check error when its picture is missing', async () => {
+    const p = await loadProject(await stillProject({ still: 'nope' }));
+    expect(
+      validateProject(p)
+        .map((x) => x.message)
+        .join('\n')
+    ).toContain("unknown still 'nope': put the picture at stills/nope.png (have: page)");
+  });
+});

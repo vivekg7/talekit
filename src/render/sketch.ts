@@ -1,7 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import { composeFrame, type ComposeOptions } from '../engine/compose.js';
+import { composeFrame, STILL_HOST, type ComposeOptions } from '../engine/compose.js';
 import { resolveCamera } from '../engine/timeline.js';
 import type { Project, Shot, SketchFile } from '../engine/types.js';
 import { Sketch, type SketchCamera, type SketchView } from '../sketch/p5.js';
@@ -275,17 +276,38 @@ export function frameSvg(
   return composeFrame(project, shot, t, { ...rest, canvas: sketchCanvas(project, density, lane) });
 }
 
-/** A kept picture as PNG: stored, not squeezed, for resvg; level 1 for a browser. */
+/**
+ * A kept picture as PNG: stored, not squeezed, for resvg; level 1 for a browser. A still's
+ * file (compose.ts stillHref) comes as it is on disk, PNG or JPEG.
+ */
 export function picturePng(href: string, level = 0): Buffer | undefined {
+  if (href.startsWith(STILL_HOST)) return stillBytes(href);
   const p = pictures.get(href);
   return p && png(p.pixels, p.width, p.height, level);
 }
 
+/** Stills read from disk, by href: a shot holds one for its whole length. */
+const stills = new Map<string, Buffer>();
+const KEEP_STILLS = 4;
+
+function stillBytes(href: string): Buffer | undefined {
+  let bytes = stills.get(href);
+  if (!bytes) {
+    const file = decodeURI(href.slice(STILL_HOST.length).replace(/\?v=\d+$/, ''));
+    if (!existsSync(file)) return undefined;
+    bytes = readFileSync(file);
+    stills.set(href, bytes);
+    if (stills.size > KEEP_STILLS) stills.delete(stills.keys().next().value!);
+  }
+  return bytes;
+}
+
 /** The frame with its pictures inline, for a page that cannot ask this process for them. */
 export function inlinePictures(svg: string): string {
-  return svg.replace(new RegExp(`${PICTURE_HOST}[^'"]+`, 'g'), (href) => {
+  return svg.replace(new RegExp(`(?:${PICTURE_HOST}|${STILL_HOST})[^'"]+`, 'g'), (href) => {
     const data = picturePng(href, 1);
-    return data ? `data:image/png;base64,${data.toString('base64')}` : href;
+    const type = data?.[0] === 0xff ? 'jpeg' : 'png';
+    return data ? `data:image/${type};base64,${data.toString('base64')}` : href;
   });
 }
 

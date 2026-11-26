@@ -1697,6 +1697,25 @@ voices; scenes and shots are new.
 - `render` writes only `out/movie.mp4` (one track, text burnt in; no
   .mkv).
 
+## Stills: a film told in pictures
+
+A film can be told over painted pictures instead of acted scenes: a
+poem's verses over a picture-book page each, say. A shot's `still: "<id>"`
+draws `stills/<id>.png` (or `.jpg`) under everything else, scaled to cover
+the frame with its middle kept, moving with the camera like the stage.
+
+- **Paint it at the frame's shape** (9:16 for a reel), with the room the
+  text needs left plain: a reel's verse sits at the top, below the apps'
+  icons, so leave the top third open sky; keep faces out of the bottom
+  fifth, which the apps cover.
+- **Give it gentle movement**: a slow `camera` zoom (1 to about 1.08 over
+  the shot) or a pan, eased; a cut or `crossfade` between pictures. The
+  picture never moves by itself.
+- **The scene underneath** is a blank one (no `svg`, no anchors) that
+  carries the shot's `ambience` and `music`; a still's shot needs no cast.
+- One picture may carry several shots (a stanza and the refrain after it):
+  name the same `still` in each, the camera going on from where it was.
+
 ## Sketches: the open canvas
 
 For what shapes and SVG cannot draw (ink swirling in water, glowing smoke,

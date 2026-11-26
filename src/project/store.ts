@@ -13,6 +13,7 @@ import {
   type Scene,
   type Shot,
   type SketchFile,
+  type StillFile,
   type VoiceClip,
 } from '../engine/types.js';
 import { badTake, matchTake, type TakeMatch } from '../engine/speech.js';
@@ -29,6 +30,8 @@ export interface ProjectPaths {
   shots: string;
   /** Code drawn on the stage (render/sketch.ts), sketches/<id>.js. */
   sketches: string;
+  /** Painted pictures a shot is told over, stills/<id>.png. */
+  stills: string;
   /** The project's own sounds and music, named by file name without the extension. */
   audio: string;
   out: string;
@@ -45,6 +48,7 @@ export function projectPaths(root: string): ProjectPaths {
     scenes: path.join(root, 'scenes'),
     shots: path.join(root, 'shots'),
     sketches: path.join(root, 'sketches'),
+    stills: path.join(root, 'stills'),
     audio: path.join(root, 'audio'),
     out: path.join(root, 'out'),
     movie: path.join(root, 'out', 'movie.mp4'),
@@ -113,6 +117,7 @@ export async function loadProject(root: string, over: string[] = []): Promise<Pr
   const scenes: Record<string, Scene> = {};
   const shotFiles: { file: string; shot: Shot }[] = [];
   const sketches: Record<string, SketchFile> = {};
+  const stills: Record<string, StillFile> = {};
   const layers = [p.root, ...over.map((o) => path.resolve(o))];
 
   for (const [i, dir] of layers.entries()) {
@@ -141,6 +146,12 @@ export async function loadProject(root: string, over: string[] = []): Promise<Pr
     for (const f of existsSync(code) ? (await readdir(code)).sort() : [])
       if (f.endsWith('.js') && !f.startsWith('.'))
         sketches[f.slice(0, -3)] = await sketchFile(path.join(code, f));
+    const pictures = path.join(dir, 'stills');
+    for (const f of existsSync(pictures) ? (await readdir(pictures)).sort() : []) {
+      const ext = path.extname(f).toLowerCase();
+      if (STILL_EXT.has(ext) && !f.startsWith('.'))
+        stills[f.slice(0, -ext.length)] = await sketchFile(path.join(pictures, f));
+    }
     if (i && existsSync(path.join(dir, META_FILE))) {
       const extra = JSON.parse(await readFile(path.join(dir, META_FILE), 'utf8')) as object;
       meta = ProjectMetaSchema.parse({ ...meta, ...extra });
@@ -162,9 +173,13 @@ export async function loadProject(root: string, over: string[] = []): Promise<Pr
     project.sketches = sketches;
     await loadSketches(project);
   }
+  if (Object.keys(stills).length) project.stills = stills;
   for (const shot of shots) timeActions(project, shot);
   return project;
 }
+
+/** Pictures a still may be: what resvg decodes. */
+const STILL_EXT = new Set(['.png', '.jpg', '.jpeg']);
 
 /** Formats ffmpeg decodes that a project's audio/ folder may hold. */
 const AUDIO_EXT = new Set(['.ogg', '.opus', '.wav', '.mp3', '.flac', '.m4a', '.aac']);

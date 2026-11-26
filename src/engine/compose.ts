@@ -36,7 +36,7 @@ import { cullOffFrame, IDENTITY, type Affine } from './cull.js';
 import { escapeXml, liftGroups, n, scopeIds } from './svg.js';
 import { defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
 import { floorY, resolveFrame, turnBy, verseRows, verseTop, type FrameState } from './timeline.js';
-import type { Character, Project, Scene, Shot, View, Weather } from './types.js';
+import type { Character, Project, Scene, Shot, StillFile, View, Weather } from './types.js';
 import {
   effectsSvg,
   fireLights,
@@ -63,6 +63,16 @@ export interface ComposeOptions {
    */
   canvas?: (shot: Shot, t: number) => { href: string; screen: boolean } | undefined;
 }
+
+/**
+ * Where a still's picture is: its file, with its version so a repainted picture is not
+ * taken from a cache, under a host that never resolves. render/sketch.ts reads the file for
+ * resvg; the engine never does. (resvg loads a file:// href itself, and quietly draws
+ * nothing when it cannot.)
+ */
+export const STILL_HOST = 'https://still.talekit.invalid';
+export const stillHref = (f: StillFile): string =>
+  `${STILL_HOST}${encodeURI(f.file)}?v=${f.version}`;
 
 /** How fast the far and near layers move with the camera, the stage being 1. */
 export const PARALLAX = { far: 0.5, near: 1.4 };
@@ -164,7 +174,8 @@ function verseSvg(
   H: number,
   font: string,
   k: number,
-  top = false
+  top = false,
+  paper = false
 ): string {
   const size = { width: W, height: H };
   const { rows, height } = verseRows(text, meaning, size);
@@ -174,20 +185,33 @@ function verseSvg(
   const [b0, b1] = up ? [0, y0 + height + pad] : [y0 - pad, H];
   const id = `tk-verse-${up ? 'up' : 'down'}`;
   const [g0, g1] = up ? ['0.62', '0'] : ['0', '0.62'];
-  const shade =
-    `<defs><linearGradient id='${id}' x1='0' y1='0' x2='0' y2='1'>` +
-    `<stop offset='0' stop-color='#000' stop-opacity='${g0}'/>` +
-    `<stop offset='0.5' stop-color='#000' stop-opacity='0.5'/>` +
-    `<stop offset='1' stop-color='#000' stop-opacity='${g1}'/></linearGradient></defs>` +
-    `<rect x='0' y='${n(b0)}' width='${W}' height='${n(b1 - b0)}' fill='url(#${id})'/>`;
-  const ink = '#1b1206';
+  // On a still the verse is ink on the page: the picture leaves it pale room, which a dark
+  // shade would only turn stormy. Elsewhere the words are light over a shade.
+  const shade = paper
+    ? ''
+    : `<defs><linearGradient id='${id}' x1='0' y1='0' x2='0' y2='1'>` +
+      `<stop offset='0' stop-color='#000' stop-opacity='${g0}'/>` +
+      `<stop offset='0.5' stop-color='#000' stop-opacity='0.5'/>` +
+      `<stop offset='1' stop-color='#000' stop-opacity='${g1}'/></linearGradient></defs>` +
+      `<rect x='0' y='${n(b0)}' width='${W}' height='${n(b1 - b0)}' fill='url(#${id})'/>`;
+  const ink = paper ? '#fbf3e2' : '#1b1206';
   const texts = rows
     .map((r) => {
       const y = y0 + r.y;
       const verse = r.line >= 0;
-      // The meaning: a soft cream, not bold, a little see-through, so the verse leads.
-      const fill = !verse ? '#f4ecd8' : r.line === line ? '#ffd54a' : '#fff';
-      const width = r.size * (verse ? 0.1 : 0.16);
+      // The meaning: softer than the verse, not bold, a little see-through, so the verse leads.
+      const fill = paper
+        ? !verse
+          ? '#4a3420'
+          : r.line === line
+            ? '#c0480f'
+            : '#2e1d0e'
+        : !verse
+          ? '#f4ecd8'
+          : r.line === line
+            ? '#ffd54a'
+            : '#fff';
+      const width = r.size * (verse ? 0.1 : 0.16) * (paper ? 1.6 : 1);
       const drawn = needsShaping(r.text)
         ? shapedText(r.text, {
             x: W / 2,
@@ -676,7 +700,11 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
   const sketch = canvas
     ? `<image class='sketch' width='${W}' height='${H}' preserveAspectRatio='none' href='${canvas.href}'/>`
     : '';
+  const still = frame.shot.still && project.stills?.[frame.shot.still];
   let world =
+    (still
+      ? `<image class='still' width='${W}' height='${H}' preserveAspectRatio='xMidYMid slice' href='${stillHref(still)}'/>`
+      : '') +
     (canvas?.screen ? '' : sketch) +
     `<g class='scene'>${sway(stageOf(scene).stage)}</g>` +
     fx('stage') +
@@ -863,7 +891,19 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     .filter((cp) => project.meta.text !== 'titles' || cp.style !== 'narration')
     .map((cp) =>
       cp.style === 'verse'
-        ? verseSvg(cp.text, cp.meaning, cp.opacity, cp.slide, cp.line ?? -1, W, H, font, k, cp.top)
+        ? verseSvg(
+            cp.text,
+            cp.meaning,
+            cp.opacity,
+            cp.slide,
+            cp.line ?? -1,
+            W,
+            H,
+            font,
+            k,
+            cp.top,
+            !!frame.shot.still
+          )
         : captionSvg(cp.text, cp.style, cp.opacity, cp.slide, W, H, font, k, cp.top)
     )
     .join('');

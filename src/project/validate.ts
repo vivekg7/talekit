@@ -264,10 +264,10 @@ function needsFar(where: string, weather: Weather | undefined, effects: Effect[]
   ];
 }
 
-/** Every shot in this scene draws a sketch over it (and at least one does). */
+/** Every shot in this scene draws a sketch or a still over it (and at least one does). */
 export function onlySketched(project: Project, scene: string): boolean {
   const shots = project.shots.filter((s) => s.scene === scene);
-  return shots.length > 0 && shots.every((s) => s.sketch);
+  return shots.length > 0 && shots.every((s) => s.sketch || s.still);
 }
 
 /** `sketched`: only sketches are drawn over this scene ({@link onlySketched}). */
@@ -523,6 +523,12 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
     const err = sketchProblem(project, shot);
     if (err) error(where, err);
   }
+  // Not loaded from disk (a test's project in memory): nothing to look in.
+  if (shot.still && project.audio && !project.stills?.[shot.still])
+    error(
+      where,
+      `unknown still '${shot.still}': put the picture at stills/${shot.still}.png (have: ${Object.keys(project.stills ?? {}).join(', ') || 'none'})`
+    );
   const scene = project.scenes[shot.scene];
   if (!scene) {
     error(where, `unknown scene '${shot.scene}'`);
@@ -691,7 +697,12 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
   }
   out.push(...pickupReach(shot, project));
   out.push(...stepsOff(shot, project));
-  if (!shot.sketch && shot.actions.length === 0 && Object.keys(shot.cast).length === 0)
+  if (
+    !shot.sketch &&
+    !shot.still &&
+    shot.actions.length === 0 &&
+    Object.keys(shot.cast).length === 0
+  )
     warn(where, 'empty shot: no cast and no actions');
   if (!shot.sketch && shot.sketchParams)
     warn(where, 'sketchParams without a sketch: nothing reads them');

@@ -1223,6 +1223,9 @@ export const ShotSchema = z.object({
   music: MusicSchema.optional().describe(
     "This shot's music instead of the project's: a track name, { track, volume }, or false for silence"
   ),
+  still: IdSchema.optional().describe(
+    "A painted picture as the shot's backdrop, under everything else: the id of stills/<id>.png (or .jpg), a painting or illustration made elsewhere, for a film told in still pictures. It is scaled to cover the frame, its middle kept, and moves with the camera like the stage: a slow camera zoom or pan over it is the gentle movement such a film needs. Paint the picture at the frame's shape, with the space the captions will use (a reel's verse: the top third) left plain"
+  ),
   sketch: IdSchema.optional().describe(
     "A sketch drawn on the stage under the scene's svg and the cast: the id of sketches/<id>.js, p5-style code for what shapes and SVG cannot draw (ink in water, glowing smoke, particles, generative patterns). It runs from the shot's start, one draw() per frame, and moves with the camera like the stage (or, with p.screen, draws what the camera shows, sharp at any zoom)"
   ),
@@ -1288,6 +1291,8 @@ export interface Project {
   shots: Shot[];
   /** The sketches/ folder's code, by id; absent when the project was not loaded from disk. */
   sketches?: Record<string, SketchFile>;
+  /** The stills/ folder's pictures, by id (a shot's `still`). */
+  stills?: Record<string, StillFile>;
   /** What the project's audio/ folder holds; absent when the project was not loaded from disk. */
   audio?: ProjectAudio;
 }
@@ -1296,6 +1301,13 @@ export interface SketchFile {
   /** Absolute path of sketches/<id>.js. */
   file: string;
   /** Its modification time: an edited sketch is run afresh. */
+  version: number;
+}
+
+export interface StillFile {
+  /** Absolute path of stills/<id>.png (or .jpg). */
+  file: string;
+  /** Its modification time: a repainted picture is not taken from a cache. */
   version: number;
 }
 
