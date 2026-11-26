@@ -1264,6 +1264,8 @@ export function resolveActor(
   let holder: string | undefined;
   /** Taken up mid-shot: how far it was from the hand that took it, when it did. */
   let lift: { at: number; dx: number; dy: number } | undefined;
+  /** A creature taken up facing the other way from its carrier: when, and which way it faced. */
+  let taken: { at: number; from: Facing } | undefined;
   let takeAt = -Infinity;
   // The take a blow gives, whatever the face shows.
   let takeEmotion: Emotion | undefined;
@@ -1393,12 +1395,16 @@ export function resolveActor(
           // From across the stage it would fly: that is a cut in all but name, so it jumps.
           const far = Math.hypot(dx, dy) > project.characters[a.attach].height;
           lift = a.do === 'pickup' || !far ? { at, dx, dy } : undefined;
-        } else lift = undefined;
+          taken = character.parts.eyes ? { at, from: facing } : undefined;
+        } else lift = taken = undefined;
         holder = a.attach;
       } else if (holder && depth < MAX_DEPTH) {
-        // Let go: from where the hand was just before (the arm relaxes after).
+        // Let go: from where the hand was just before (the arm relaxes after), still facing
+        // the way it was carried, not back to how it was cast.
         const before = Math.max(0, at - 1e-6);
-        point = heldPoint(project, scene, shot, character, scale, holder, before, depth, id).point;
+        const held = heldPoint(project, scene, shot, character, scale, holder, before, depth, id);
+        point = held.point;
+        facing = turnFrom = held.facing;
         if (a.do !== 'putdown' && !a.set?.at) {
           // Dropped, it falls straight down to the floor its carrier stands on, or past the
           // perch a carrier up a tree stands on, to the ground.
@@ -1805,7 +1811,13 @@ export function resolveActor(
     opacity *= held.holder.opacity;
     const burst = soilBursts(project, scene, shot, character, id, scale, heldBy, t, depth);
     if (burst.length) soil = burst;
-    turn = held.turn;
+    // Taken up facing the other way, a creature turns round in the hands rather than
+    // flipping at once.
+    turn =
+      held.turn ??
+      (taken && taken.from !== facing && t - taken.at < turnTime
+        ? { from: taken.from, u: (t - taken.at) / turnTime }
+        : undefined);
     locomotion = 'idle';
   }
   const hopping = (m: Move | undefined) => {
@@ -1938,9 +1950,9 @@ export function resolveActor(
     // From the floor a person stoops for a prop; one standing knee high or more (on a
     // table, a shelf) is reached for.
     const knee = rig.bends.legR?.[1] ?? 0;
-    // Bent from the waist, the hand goes down to it there instead.
+    // Bent from the waist, or sat (leaning from the hips), the hand goes down to it there instead.
     const floor = at.stands !== undefined && rig.height + (at.stands - state.y) / s > knee;
-    if (floor && v.stoop !== 'waist') continue;
+    if (floor && v.stoop !== 'waist' && state.sit < 0.5) continue;
     v.to = [(at.x - state.x) / (s * side) + rig.width / 2, (at.y - state.y) / s + rig.height];
     if (v.verb === 'strike') v.reach = swungLength(project, shot, id, t, state.perspective) / s;
     else if (v.tool) v.reach = swungLength(project, shot, id, t, state.perspective, true) / s;

@@ -373,7 +373,10 @@ draws the outline; downloads are reference only.
   painter's shadows.
 - **`pickup` / `putdown`**: props appeared in hands from nowhere. Any attach
   eases, unless from further than the carrier's height, which reads as a
-  cut.
+  cut. Let go, a carried thing keeps the carrier's facing: it had flipped back
+  to how it was cast, so a swan set down off a seated lap faced away and films
+  used `attach: false` with a `set` instead. A creature taken up facing the
+  other way turns round over a turn's time rather than mirroring at once.
 
 ### 7.8 Audio
 

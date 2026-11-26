@@ -1186,12 +1186,15 @@ carrier.
   grip, and the other hand on them.
 - **Let go**: `"attach": false`; it falls to its carrier's floor (past the
   branch of someone up a tree) and bounces once. Use `putdown` to place it
-  (never `move`); `set.at` places it instantly.
+  (never `move`); `set.at` places it instantly. Let go or put down, it
+  keeps facing the way it was carried (its carrier's way); a creature
+  taken up facing the other way turns round in the hands.
 - **From the floor**: `{ "t": 5, "actor": "basket", "attach": "pip", "do":
 "pickup" }`; stand the carrier facing it about ⅓ of their height in front
   of the feet (240 px person: 75 px); the validator says where when the
   hand would miss. `"attach": false, "do": "putdown", "to": "table-end"`
-  reverses it (no `to`: the floor under the hand).
+  reverses it (no `to`: the floor under the hand). Sat (a swan on the
+  lap), the carrier leans from the hips and sets it right on `to`.
 - **Table or shelf** (prop knee-high or more): the same `pickup` or a
   `putdown` with `to` reaches out; the arm is ~¼ of the person's height,
   so a grip at shoulder height needs them ~⅕ of their height away. Never

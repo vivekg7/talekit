@@ -2040,10 +2040,11 @@ export function applyVerb(
     case 'putdown': {
       // A stoop to the floor; off a table or a shelf (`to`), the hand goes out to it and the
       // body leans only as far as it must.
-      // Bent from the waist (`stoop`), the hand goes to the floor in front if nothing says where.
+      // Bent from the waist (`stoop`), or sat, the hand goes to the floor in front if nothing
+      // says where.
       const k = stoopDepth(u);
-      const waist = how.stoop === 'waist';
-      if (humanoid && (to || waist))
+      const low = how.stoop === 'waist' || stoopOf(pose) === 'seat';
+      if (humanoid && (to || low))
         reachTo(rig, pose, to ?? FLOOR_AT, k, stoopOf(pose, how.stoop), far);
       else if (humanoid) {
         const [hand, other] = far ? ['armL', 'armR'] : ['armR', 'armL'];

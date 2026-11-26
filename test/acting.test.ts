@@ -358,6 +358,46 @@ describe('picking up and putting down', () => {
     expect(at(p, 'kid', 2.5).holding).toBe(false);
   });
 
+  it('sets a creature down from a seated lap facing the way it was carried, where `to` says', () => {
+    // Cast facing left, carried facing the sitter's way (right).
+    const p = project(
+      {
+        grownup: { at: { x: 300, y: 640 }, facing: 'right' },
+        dog: { at: { x: 330, y: 640 }, facing: 'left', scale: 0.5 },
+      },
+      [
+        { t: 0, actor: 'grownup', do: 'sit', duration: 0.05 },
+        { t: 0, actor: 'dog', attach: 'grownup' },
+        { t: 1, actor: 'dog', attach: false, do: 'putdown', to: { x: 360, y: 640 } },
+      ]
+    );
+    expect(at(p, 'dog', 0.5).facing).toBe('right');
+    for (const t of [1.6, 2, 3]) {
+      const dog = at(p, 'dog', t);
+      expect([dog.heldBy, dog.facing, dog.turn]).toEqual([undefined, 'right', undefined]);
+    }
+    // Sat, the hand reaches down to where it goes: set there, not slid to it after.
+    const down = at(p, 'dog', 1.55);
+    expect(Math.hypot(down.x - 360, down.y - 640)).toBeLessThan(4);
+    // Leaning from the hips, the sitter stays on the ground.
+    const sat = poseFor(at(p, 'grownup', 0.5), 0.5).dy;
+    expect(poseFor(at(p, 'grownup', 1.4), 1.4).dy).toBeCloseTo(sat, 5);
+  });
+
+  it('turns a creature taken up facing the other way round in the hands, not at once', () => {
+    const p = project(
+      {
+        kid: { at: { x: 300, y: 640 }, facing: 'right' },
+        dog: { at: { x: 360, y: 640 }, facing: 'left', scale: 0.5 },
+      },
+      [{ t: 1, actor: 'dog', attach: 'kid', do: 'pickup' }]
+    );
+    const taken = at(p, 'dog', 1.62);
+    expect(taken.heldBy).toBe('kid');
+    expect(taken.turn?.from).toBe('left');
+    expect([at(p, 'dog', 2.5).facing, at(p, 'dog', 2.5).turn]).toEqual(['right', undefined]);
+  });
+
   it('passes a prop from hand to hand without a jump', () => {
     const p = project(cast, [
       { t: 0, actor: 'lantern', attach: 'kid' },
