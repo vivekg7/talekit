@@ -9,7 +9,7 @@ import {
   type Pt,
   type Travel,
 } from './gait.js';
-import { HUMANOID, QUADRUPED, type Rig } from './rigs.js';
+import { HUMANOID, QUADRUPED, SEAT_DEPTH, type Rig } from './rigs.js';
 import type { Emotion, Verb } from './types.js';
 
 /** Everything the composer needs to draw one actor at one instant. */
@@ -645,15 +645,17 @@ function tuckUnder(rig: Rig, leg: string, h: number): [number, number] {
   return [turn, 80 - turn];
 }
 
-/** How far below the hips a person sits: on the seat of the trousers. */
-const SEAT_DEPTH = 12;
 /**
  * How far above the seat a person's hips are, with the floor `seat` below it: on the seat
  * of their trousers, unless a kurta or a coat drawn longer (`Rig.hem`) would reach through
- * the floor. Then on that, as cloth bunched on the ground; over a seat it just hangs.
+ * the floor. Then on that, as cloth bunched on the ground; over a seat it just hangs. Sat
+ * in a lap drawn meeting the seat lower (`Rig.lap.seat`), as low as it is drawn there.
  */
-const seatDepth = (rig: Rig, seat: number): number =>
-  Math.max(SEAT_DEPTH, (rig.hem ?? 0) - rig.parts.legR.pivot[1] - seat);
+const seatDepth = (rig: Rig, seat: number): number => {
+  const drawn = rig.lap?.seat;
+  if (drawn !== undefined && lapShows(rig, seat, drawn)) return drawn;
+  return Math.max(SEAT_DEPTH, (rig.hem ?? 0) - rig.parts.legR.pivot[1] - seat);
+};
 
 /**
  * Whether a person sat `depth` above a seat `seat` high is drawn in their `sit` lap
@@ -672,9 +674,11 @@ const LAP_REST = 0.7;
  * Both hands down onto a lap drawn sitting (`Rig.lap`), by `k`: each on the thigh under its
  * shoulder, most of the way to the knee, the knees as far in front of the hips as the
  * drawing reaches. The rig's own thighs, level and full length, reach further than a
- * three-quarter lap drawn coming toward the viewer, and the hands would hang off it.
+ * three-quarter lap drawn coming toward the viewer, and the hands would hang off it. Sat
+ * `depth` above the seat, deeper than on the seat of the trousers, the lap is drawn that
+ * much lower than the hips, and so are the hands.
  */
-function restOnLap(rig: Rig, pose: Pose, k: number): void {
+function restOnLap(rig: Rig, pose: Pose, k: number, depth: number): void {
   const { reach } = rig.lap!;
   for (const far of [false, true]) {
     const grip = (far && rig.farHold) || rig.hold;
@@ -685,7 +689,10 @@ function restOnLap(rig: Rig, pose: Pose, k: number): void {
     // The lap is drawn hanging from the hips unturned, as the posture shows it.
     const as = { ...pose, rot: { ...pose.rot, [leg]: 0 }, bend: { ...pose.bend, [leg]: 0 } };
     const [hx, hy] = rig.parts[leg].pivot;
-    const [x, y] = toRoot(rig, as, leg, [hx + LAP_REST * reach, hy]);
+    const [x, y] = toRoot(rig, as, leg, [
+      hx + LAP_REST * reach,
+      hy + Math.max(0, depth - SEAT_DEPTH),
+    ]);
     reachTo(rig, pose, [x + pose.dx, y + pose.dy], k, 'none', far);
   }
 }
@@ -2350,7 +2357,7 @@ export function applyVerb(
         pose.dy += fall * k + seat * (1 - k);
         pose.rot.torso = 0;
         pose.posture = { name: seat > 0 ? 'sit' : 'floor', w: k, depth, seat, drop: fall };
-        if (lapShows(rig, seat, depth)) restOnLap(rig, pose, k);
+        if (lapShows(rig, seat, depth)) restOnLap(rig, pose, k, depth);
       }
       break;
     case 'lie': {

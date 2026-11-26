@@ -889,6 +889,26 @@ describe('postures', () => {
     expect(bent.rot.armR).toBe(-10);
   });
 
+  it('sits a lap drawn meeting the seat lower down to it, the hands that much lower', () => {
+    // Drawn meeting the seat 18 under the hips (272), not 12: 380 - 272 - 18 = 90 high.
+    const kid = CharacterSchema.parse({ ...skirted(false), lapSeat: 290 });
+    const rig = rigOf(kid);
+    const hip = rig.parts.legR.pivot[1];
+    expect(rig.lap).toEqual({
+      reach: 140 - Math.max(rig.parts.legL.pivot[0], rig.parts.legR.pivot[0]),
+      bottom: 380,
+      seat: 18,
+    });
+    const p = sitOn(kid, 90);
+    expect(p.posed?.variant).toBe('sit');
+    // The hips 18 over the seat, where 12 would put them 6 lower in the picture.
+    expect(p.dy).toBeCloseTo(400 - hip - 18, 5);
+    for (const grip of [rig.hold, rig.farHold!]) {
+      const [, y] = toRoot(rig, p, grip.part, grip.point);
+      expect(Math.abs(y - (hip + 6))).toBeLessThan(2);
+    }
+  });
+
   it('swaps the bent legs for the drawn lap halfway, never both at once', () => {
     const kid = skirted();
     const body = (f: number) =>

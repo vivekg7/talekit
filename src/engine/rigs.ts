@@ -50,9 +50,11 @@ export interface Rig {
    * A person's lower body drawn sitting (`legR.sit`): how far in front of the front hip the
    * drawn thighs reach, read across the drawing at the hips, and how far down the drawings
    * for the posture go. A lap drawn as seen (a three-quarter body's thighs come toward the
-   * viewer, so they are shorter than the rig's) is where the hands rest. Set by `rigOf`.
+   * viewer, so they are shorter than the rig's) is where the hands rest. `seat`: how far
+   * under the hips the drawing meets the seat, when the character says (`lapSeat`). Set
+   * by `rigOf`.
    */
-  lap?: { reach: number; bottom: number };
+  lap?: { reach: number; bottom: number; seat?: number };
   /**
    * A person's lower body drawn down on one knee (`legR.kneel`): where its front knee is,
    * as the joint (`knee`, box units), and how far down the drawings for the posture go. A
@@ -305,7 +307,10 @@ export function rigOf(character: RigSource): Rig {
   return rig;
 }
 
-type RigSource = Pick<Character, 'rig' | 'hangs' | 'belly' | 'hem' | 'hooves' | 'muzzle'> &
+type RigSource = Pick<
+  Character,
+  'rig' | 'hangs' | 'belly' | 'hem' | 'lapSeat' | 'hooves' | 'muzzle'
+> &
   Partial<Pick<Character, 'pivots' | 'bends' | 'chains' | 'sprawl' | 'parts'>>;
 
 const JOINTED = new WeakMap<object, Rig>();
@@ -424,10 +429,15 @@ function handed(rig: Rig, character: RigSource): Rig {
   return { ...rig, hold, farHold, fingers };
 }
 
+/** How far below the hips a person sits: on the seat of the trousers. */
+export const SEAT_DEPTH = 12;
+
 /**
  * The rig with the lap a person is drawn sitting in (`Rig.lap`), when `legR.sit` can be
- * read across at the hips: the run of it there in front of the front hip. The bottom is
- * every part's `sit` drawing's lowest point, as `takePosture` measures it.
+ * read across at the hips: the run of it there in front of the front hip. A lap drawn
+ * meeting the seat lower (`lapSeat`) is drawn that much lower than the hips, and read
+ * there. The bottom is every part's `sit` drawing's lowest point, as `takePosture`
+ * measures it.
  */
 function lapped(rig: Rig, character: RigSource): Rig {
   const sit = character.parts?.legR;
@@ -435,11 +445,12 @@ function lapped(rig: Rig, character: RigSource): Rig {
   const [lx] = rig.parts.legL.pivot;
   const [rx, hip] = rig.parts.legR.pivot;
   const front = Math.max(lx, rx);
-  const span = spanAt(sit.sit, hip, front);
+  const seat = character.lapSeat === undefined ? undefined : character.lapSeat - hip;
+  const span = spanAt(sit.sit, hip + Math.max(0, (seat ?? SEAT_DEPTH) - SEAT_DEPTH), front);
   if (!span || span[1] <= front) return rig;
   const bottom = drawnBottom(character, 'sit');
   if (bottom === undefined) return rig;
-  return { ...rig, lap: { reach: span[1] - front, bottom } };
+  return { ...rig, lap: { reach: span[1] - front, bottom, seat } };
 }
 
 /**

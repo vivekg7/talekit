@@ -285,6 +285,12 @@ export const CharacterSchema = z.object({
     .describe(
       'Humanoid only: y of the bottom of the torso in the box (default 292, a little under the hips at 272), which sit rests on the seat or the floor. Set it for a kurta or a long coat drawn lower (a grandpa in a knee-length kurta: 324); the construction check measures it'
     ),
+  lapSeat: z
+    .number()
+    .optional()
+    .describe(
+      'Humanoid only, with `legR.sit` drawn: y in the box where that drawing meets the seat (default 12 under the hips, on the seat of the trousers). A lap drawn three-quarters, the thighs coming toward the viewer, meets the seat lower in the picture than a body seen side-on: set it there, and sat in `sit` the body comes down that much further, so the drawing is on the seat as drawn and the hands rest on the lap where it is drawn'
+    ),
   nearArm: z
     .enum(['armL', 'armR'])
     .optional()

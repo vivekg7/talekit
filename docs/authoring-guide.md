@@ -242,7 +242,12 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   over it: the engine reads how far the lap reaches in front of the
   front hip across the drawing at the hips' height, so draw the knees
   there (a three-quarter lap comes toward the viewer and is shorter than
-  the rig's level thighs; the hands would hang off it). Not from behind.
+  the rig's level thighs; the hands would hang off it). The body sits 12
+  under the hips; a three-quarter lap drawn meeting the seat lower (seen a
+  little from above) sets `lapSeat`, the y where it does: the body comes
+  down to it, and the lap is read and the hands rest that much lower. Don't
+  squash the drawing up to the hips instead: the lap comes out short and
+  the hands high on it. Not from behind.
   Where no drawing fits the seat the legs bend under the cloth and the lap
   turns side-on below a body facing out, which the check flags
   (`posture.seat`, with the seats that fit). A
