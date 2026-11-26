@@ -251,17 +251,20 @@ export function lintCharacter(c: Character): Construction {
 
   // 1. Everything inside the box, every variant: the box is what the engine scales and
   // places, and bubbles hang from its top edge. Not a person drawn lying (`lie`): as long as
-  // they are tall, they lie across the box.
+  // they are tall, they lie across the box. A held posture (sit, kneel) may spill out to the
+  // sides: a body folded up is wider than the standing one the box was sized for, and the
+  // width scales and places nothing, so shrinking the drawing to fit would only make it wrong.
   for (const [name, part] of Object.entries(c.parts)) {
     const variants = typeof part === 'string' ? { '': part } : part;
     for (const [variant, svg] of Object.entries(variants)) {
       if (!svg.trim() || variant === 'lie' || variant === 'lie.closed') continue;
       const b = bounds(draw(svg));
       if (!b) continue;
+      const sideways = !isPosture(variant);
       const sides = [
-        ['left', -b.x0],
+        ['left', sideways ? -b.x0 : 0],
         ['top', -b.y0],
-        ['right', b.x1 - rig.width],
+        ['right', sideways ? b.x1 - rig.width : 0],
         ['bottom', b.y1 - rig.height],
       ].filter(([, over]) => (over as number) > 2) as [string, number][];
       if (sides.length)

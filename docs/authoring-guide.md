@@ -560,7 +560,9 @@ The library characters are the bar; read one before drawing.
 
 `write_character` checks these and returns the construction sheet.
 
-- **Nothing outside the box** (an error). Head near the top.
+- **Nothing outside the box** (an error). Head near the top. A held posture
+  (`sit`, `kneel`, `floor`) may spill out to the sides, never over the top or
+  under the feet line: a folded body is wider than a standing one.
 - **Feet on the line**: humanoid shoes at y=400, all four quadruped feet at
   y=200, simple rig's lowest point y=200 unless it flies.
 - **Limbs are strokes from their pivot**: `<path d='M124 170 L130 280'

@@ -34,6 +34,19 @@ describe('construction linter', () => {
     expect(validateCharacter(c).filter((p) => p.level === 'error')).toEqual([]);
   });
 
+  it('lets a held posture spill out of the box sideways, not over the top', () => {
+    const kid = LIBRARY.characters.kid;
+    const leg = typeof kid.parts.legR === 'string' ? { default: kid.parts.legR } : kid.parts.legR;
+    const wide = `<rect x='-20' y='300' width='240' height='100' fill='#c84'/>`;
+    const errors = (kneel: string) =>
+      validateCharacter(
+        CharacterSchema.parse({ ...kid, parts: { ...kid.parts, legR: { ...leg, kneel } } })
+      ).filter((p) => p.level === 'error');
+    expect(errors(wide)).toEqual([]);
+    const tall = `<rect x='60' y='-30' width='80' height='430' fill='#c84'/>`;
+    expect(errors(tall)[0].message).toMatch(/variant 'kneel' sticks out .*30 units top/);
+  });
+
   it('finds the leg that only touches the body, and the one that floats', () => {
     const c = blob({
       body:
