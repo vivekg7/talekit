@@ -31,7 +31,15 @@ import {
   type Pose,
   type VerbHow,
 } from './motion.js';
-import { VERSE_SIZE, defaultGround, isPortrait, stageSides, uiScale } from './format.js';
+import {
+  MEANING_SIZE,
+  VERSE_SIZE,
+  defaultGround,
+  isPortrait,
+  safeInsets,
+  stageSides,
+  uiScale,
+} from './format.js';
 import { textWidth, wrapText } from './bubble.js';
 import { rigOf } from './rigs.js';
 import { follows, leftAs, staged } from './stage.js';
@@ -264,6 +272,8 @@ interface CaptionState {
   top?: boolean;
   /** Verse: the line being read: -1 before the voice starts, the line count once all are read. */
   line?: number;
+  /** Verse: what it means, drawn small under it. */
+  meaning?: string;
 }
 
 export interface FrameState {
@@ -273,6 +283,8 @@ export interface FrameState {
   actors: ActorState[];
   camera: View;
   captions: CaptionState[];
+  /** How far the picture is raised off a verse at the bottom, in frame pixels (`shotLift`). */
+  lift: number;
   /** 0 = clear, 1 = fully black. */
   fade: number;
 }
@@ -2394,31 +2406,123 @@ function resolveCaptions(project: Project, shot: Shot, t: number): CaptionState[
       slide,
       ...(top && { top }),
       ...(line !== undefined && { line }),
+      ...(style === 'verse' && a.meaning && { meaning: shownText(a.meaning) }),
     });
   }
   return out;
 }
 
 /**
+ * A verse caption's rows as compose.ts draws them: each verse line, wrapped, then the meaning
+ * in smaller letters; `line` is the verse line a row belongs to (-1 for the meaning), `y` its
+ * baseline below the block's top.
+ */
+export function verseRows(
+  text: string,
+  meaning: string | undefined,
+  size: { width: number; height: number }
+): { rows: { text: string; line: number; size: number; y: number }[]; height: number } {
+  const k = uiScale(size);
+  const safe = safeInsets(size);
+  const width = Math.min(size.width * 0.9, size.width - 2 * Math.max(safe.left, safe.right));
+  const vs = VERSE_SIZE * k;
+  const ms = MEANING_SIZE * k;
+  const rows: { text: string; line: number; size: number; y: number }[] = [];
+  text
+    .split('\n')
+    .filter((l) => l.trim())
+    .forEach((l, i) => {
+      for (const r of wrapText(l.trim(), width, vs, true))
+        rows.push({ text: r, line: i, size: vs, y: 1.3 * vs * (rows.length + 0.8) });
+    });
+  let height = rows.length * 1.3 * vs;
+  if (meaning?.trim()) {
+    const top = height + 0.25 * ms;
+    const lines = wrapText(`(${meaning.trim()})`, width, ms, false);
+    lines.forEach((r, m) =>
+      rows.push({ text: r, line: -1, size: ms, y: top + 1.3 * ms * (m + 0.8) })
+    );
+    height = top + lines.length * 1.3 * ms;
+  }
+  return { rows, height };
+}
+
+/** Where a verse block starts, its top: along the bottom, or the top (always in a reel). */
+export function verseTop(
+  size: { width: number; height: number },
+  height: number,
+  top: boolean
+): number {
+  const k = uiScale(size);
+  const safe = safeInsets(size);
+  return top || isPortrait(size) ? safe.top + 24 * k : size.height - safe.bottom - 30 * k - height;
+}
+
+/**
  * About where a film's narration strip lies, [left, top, right, bottom] in frame pixels:
  * along the bottom, or along the top (compose.ts draws the strip itself).
  */
-function narrationBox(
-  project: Project,
-  text: string,
-  top: boolean,
-  verse = false
-): [number, number, number, number] {
+function narrationBox(project: Project, a: Action, top: boolean): [number, number, number, number] {
   const { width: W, height: H } = project.meta;
   const k = uiScale(project.meta);
-  const fontSize = (verse ? VERSE_SIZE : 28) * k;
-  const lines = text
-    .split('\n')
-    .flatMap((l) => wrapText(l, W * (verse ? 0.9 : 0.8), fontSize, true));
+  const text = shownText(a.caption ?? '');
+  if (a.captionStyle === 'verse') {
+    const { rows, height } = verseRows(text, a.meaning, project.meta);
+    const w = Math.max(...rows.map((r) => textWidth(r.text, r.size, r.line >= 0))) + 40 * k;
+    const y0 = verseTop(project.meta, height, top);
+    return [W / 2 - w / 2, y0, W / 2 + w / 2, y0 + height];
+  }
+  const fontSize = 28 * k;
+  const lines = text.split('\n').flatMap((l) => wrapText(l, W * 0.8, fontSize, true));
   const w = Math.max(...lines.map((l) => textWidth(l, fontSize, true))) + 40 * k;
   const h = lines.length * fontSize * 1.25 + 20 * k;
   const y0 = top ? 18 * k : H - 18 * k - h;
   return [W / 2 - w / 2, y0, W / 2 + w / 2, y0 + h];
+}
+
+const lifts = new WeakMap<Shot, number>();
+
+/**
+ * How far a film's picture is raised in a shot with a verse, in frame pixels: just enough
+ * that everyone stands clear of the verse along the bottom, at each verse's start, middle and
+ * end, with the ground carried on below them (compose.ts). The whole shot is raised alike,
+ * so nothing moves when the verse comes up. Nothing is raised in a reel (its verse is at the
+ * top), nor when it cannot clear them all: a close shot, where someone runs off the bottom
+ * of the frame and would be cut off at the band, or one where raising them would take a
+ * head off the top. Then the verse goes to the top if it would cover a face (narrationOnTop).
+ */
+export function shotLift(project: Project, shot: Shot): number {
+  if (isPortrait(project.meta)) return 0;
+  const known = lifts.get(shot);
+  if (known !== undefined) return known;
+  const verses = shot.actions.filter((a) => a.caption && a.captionStyle === 'verse');
+  const { width: W, height: H } = project.meta;
+  const k = uiScale(project.meta);
+  const scene = project.scenes[shot.scene];
+  let need = 0;
+  let room = Infinity;
+  for (const a of scene ? verses : []) {
+    const [, y0] = narrationBox(project, a, false);
+    const d = lineDuration(project, shot, a);
+    for (const u of [0.05, 0.5, 0.95]) {
+      const t = Math.min(a.t + d * u, Math.max(0, shot.duration - 1e-3));
+      const cam = resolveCamera(project, scene, shot, t);
+      for (const id of Object.keys(shot.cast)) {
+        const actor = resolveActor(project, scene, shot, id, t);
+        if (!actor.visible || actor.opacity < 0.3 || actor.heldBy) continue;
+        const head = actorHeadTop(actor, poseFor(actor, t));
+        const x = (head.x - cam.x) * cam.zoom + W / 2;
+        if (x < 0 || x > W) continue;
+        const feet = (actor.y - cam.y) * cam.zoom + H / 2;
+        if (feet > H) need = Infinity;
+        need = Math.max(need, feet - (y0 - 8 * k));
+        room = Math.min(room, (head.y - cam.y) * cam.zoom + H / 2 - 12 * k);
+      }
+    }
+  }
+  const lift = need > 0 && need <= room ? Math.round(need) : 0;
+  lifts.set(shot, lift);
+  return lift;
 }
 
 const onTop = new WeakMap<Action, boolean>();
@@ -2433,12 +2537,9 @@ export function narrationOnTop(project: Project, shot: Shot, a: Action): boolean
   const known = onTop.get(a);
   if (known !== undefined) return known;
   const { width: W, height: H } = project.meta;
-  const text = shownText(a.caption);
-  const verse = a.captionStyle === 'verse';
-  const strips = [
-    narrationBox(project, text, false, verse),
-    narrationBox(project, text, true, verse),
-  ];
+  const strips = [narrationBox(project, a, false), narrationBox(project, a, true)];
+  // A verse's picture may be raised off it (shotLift): the faces with it.
+  const lift = a.captionStyle === 'verse' ? shotLift(project, shot) : 0;
   const scene = project.scenes[shot.scene];
   const covered = [0, 0];
   const d = lineDuration(project, shot, a);
@@ -2453,7 +2554,7 @@ export function narrationOnTop(project: Project, shot: Shot, a: Action): boolean
       const s = (actor.character.height / rig.height) * actor.scale * cam.zoom;
       const head = actorHeadTop(actor, poseFor(actor, t));
       const ex = (head.x - cam.x) * cam.zoom + W / 2;
-      const ey = (head.y - cam.y) * cam.zoom + H / 2 + (rig.eye[1] - rig.speaker[1]) * s;
+      const ey = (head.y - cam.y) * cam.zoom + H / 2 + (rig.eye[1] - rig.speaker[1]) * s - lift;
       const r = Math.max(0.1 * rig.height, 45) * s;
       if (ex + r < 0 || ex - r > W) continue;
       strips.forEach(([l, y0, rt, y1], i) => {
@@ -2518,6 +2619,7 @@ export function resolveFrame(project: Project, shot: Shot, t: number): FrameStat
     actors,
     camera: resolveCamera(project, scene, shot, t),
     captions: resolveCaptions(project, shot, t),
+    lift: shotLift(project, shot),
     fade: clamp01(fade),
   };
 }

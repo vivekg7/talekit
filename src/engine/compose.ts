@@ -34,8 +34,8 @@ import { needsShaping, shapedText } from './glyphs.js';
 import { clamp01, easeInOut } from './easing.js';
 import { cullOffFrame, IDENTITY, type Affine } from './cull.js';
 import { escapeXml, liftGroups, n, scopeIds } from './svg.js';
-import { VERSE_SIZE, defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
-import { floorY, resolveFrame, turnBy, type FrameState } from './timeline.js';
+import { defaultGround, isPortrait, safeInsets, uiScale } from './format.js';
+import { floorY, resolveFrame, turnBy, verseRows, verseTop, type FrameState } from './timeline.js';
 import type { Character, Project, Scene, Shot, View, Weather } from './types.js';
 import {
   effectsSvg,
@@ -156,6 +156,7 @@ function captionSvg(
  */
 function verseSvg(
   text: string,
+  meaning: string | undefined,
   opacity: number,
   slide: number,
   line: number,
@@ -165,20 +166,12 @@ function verseSvg(
   k: number,
   top = false
 ): string {
-  const fontSize = VERSE_SIZE * k;
-  const lineHeight = fontSize * 1.3;
-  const safe = safeInsets({ width: W, height: H });
-  const side = Math.max(safe.left, safe.right);
-  const width = Math.min(W * 0.9, W - 2 * side);
-  const rows = text
-    .split('\n')
-    .filter((l) => l.trim())
-    .flatMap((l, i) => wrapText(l.trim(), width, fontSize, true).map((r) => [r, i] as const));
-  const blockH = rows.length * lineHeight;
-  const up = top || isPortrait({ width: W, height: H });
-  const y0 = up ? safe.top + 24 * k : H - safe.bottom - 30 * k - blockH;
+  const size = { width: W, height: H };
+  const { rows, height } = verseRows(text, meaning, size);
+  const y0 = verseTop(size, height, top);
+  const up = top || isPortrait(size);
   const pad = 46 * k;
-  const [b0, b1] = up ? [0, y0 + blockH + pad] : [y0 - pad, H];
+  const [b0, b1] = up ? [0, y0 + height + pad] : [y0 - pad, H];
   const id = `tk-verse-${up ? 'up' : 'down'}`;
   const [g0, g1] = up ? ['0.62', '0'] : ['0', '0.62'];
   const shade =
@@ -189,27 +182,52 @@ function verseSvg(
     `<rect x='0' y='${n(b0)}' width='${W}' height='${n(b1 - b0)}' fill='url(#${id})'/>`;
   const ink = '#1b1206';
   const texts = rows
-    .map(([l, i], r) => {
-      const y = y0 + lineHeight * (r + 0.8);
-      const fill = i === line ? '#ffd54a' : '#fff';
-      // Dimmed, not greyed: on bright grass or sand a grey line all but vanishes.
-      const dim = line >= 0 && i > line ? 0.78 : 1;
-      const drawn = needsShaping(l)
-        ? shapedText(l, {
+    .map((r) => {
+      const y = y0 + r.y;
+      const verse = r.line >= 0;
+      // The meaning: a soft cream, not bold, a little see-through, so the verse leads.
+      const fill = !verse ? '#f4ecd8' : r.line === line ? '#ffd54a' : '#fff';
+      const width = r.size * (verse ? 0.1 : 0.16);
+      const drawn = needsShaping(r.text)
+        ? shapedText(r.text, {
             x: W / 2,
             y,
-            fontSize,
+            fontSize: r.size,
             fill,
-            bold: true,
-            stroke: { color: ink, width: fontSize * 0.1 },
+            bold: verse,
+            stroke: { color: ink, width },
           })
-        : `<text x='${W / 2}' y='${n(y)}' text-anchor='middle' font-family="${escapeXml(font)}" font-size='${n(fontSize)}' font-weight='bold' fill='${fill}' stroke='${ink}' stroke-width='${n(fontSize * 0.1)}' paint-order='stroke'>${escapeXml(l)}</text>`;
+        : `<text x='${W / 2}' y='${n(y)}' text-anchor='middle' font-family="${escapeXml(font)}" font-size='${n(r.size)}'${verse ? " font-weight='bold'" : ''} fill='${fill}' stroke='${ink}' stroke-width='${n(width)}' paint-order='stroke'>${escapeXml(r.text)}</text>`;
+      // Lines to come dimmed, not greyed: on bright grass or sand a grey line all but vanishes.
+      const dim = !verse ? 0.9 : line >= 0 && r.line > line ? 0.78 : 1;
       return dim < 1 ? `<g opacity='${dim}'>${drawn}</g>` : drawn;
     })
     .join('');
   const dy = slide * 14 * k * (up ? -1 : 1);
   const tf = dy ? ` transform='translate(0 ${n(dy)})'` : '';
   return `<g opacity='${n(opacity)}'>${shade}<g${tf}>${texts}</g></g>`;
+}
+
+/**
+ * The band a raised picture leaves along the bottom, `lift` high: the scenery's lowest strip
+ * stretched down over it, so the ground goes on under the verse, and blurred across, so the
+ * strip's marks read as the ground's colours and not as streaks. It is widened too, so the
+ * blur has ground to draw on past the frame's sides and does not fade to black there. (Not
+ * over a sharp copy: resvg 2.6 panics on the two together over a sketch's picture.)
+ */
+function groundBand(scenery: string, lift: number, W: number, H: number): string {
+  const strip = 12;
+  const wide = 1.4;
+  const fit =
+    `translate(${n(W / 2)} ${H - lift}) scale(${wide} ${n(lift / strip)}) ` +
+    `translate(${n(-W / 2)} ${strip - H})`;
+  return (
+    `<defs><clipPath id='tk-band'><rect x='0' y='${H - lift}' width='${W}' height='${lift}'/></clipPath>` +
+    // The filter's region reaches past the frame: a blur sees nothing outside its region.
+    `<filter id='tk-band-blur' filterUnits='userSpaceOnUse' x='${n(-W / 4)}' y='${H - lift}' width='${n(1.5 * W)}' height='${lift}'>` +
+    `<feGaussianBlur stdDeviation='40 0'/></filter></defs>` +
+    `<g clip-path='url(#tk-band)'><g filter='url(#tk-band-blur)'><g transform='${fit}'>${scenery}</g></g></g>`
+  );
 }
 
 /** Compose one frame of a shot as a complete SVG document. */
@@ -845,7 +863,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     .filter((cp) => project.meta.text !== 'titles' || cp.style !== 'narration')
     .map((cp) =>
       cp.style === 'verse'
-        ? verseSvg(cp.text, cp.opacity, cp.slide, cp.line ?? -1, W, H, font, k, cp.top)
+        ? verseSvg(cp.text, cp.meaning, cp.opacity, cp.slide, cp.line ?? -1, W, H, font, k, cp.top)
         : captionSvg(cp.text, cp.style, cp.opacity, cp.slide, W, H, font, k, cp.top)
     )
     .join('');
@@ -881,6 +899,26 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     const id = `tk-flash-${String(sky.flash).replace('.', '_')}`;
     picture = `<defs>${flashFilter(id, sky.flash, W, H)}</defs><g filter='url(#${id})'>${picture}</g>`;
   }
+  // Raised off a verse along the bottom (shotLift), the scenery's own ground drawn on below.
+  // A cover leaves the verse off, so it is not raised either.
+  const lift = opts.quiet ? 0 : frame.lift;
+  const raise = (svg: string) =>
+    lift > 0 ? `<g transform='translate(0 ${-lift})'>${svg}</g>` : svg;
+  if (lift > 0) {
+    // Every layer of scenery, a sketch's too (it may draw the whole ground), but no one in it.
+    const scenery =
+      (farSvg ? layer('far', farSvg, farP) : '') +
+      (canvas?.screen ? sketch : '') +
+      layer(
+        'camera',
+        (canvas?.screen ? '' : sketch) +
+          `<g class='scene'>${sway(stageOf(scene).stage)}</g>` +
+          (scene.foreground ? `<g class='foreground'>${sway(scene.foreground)}</g>` : ''),
+        1
+      ) +
+      (nearSvg ? layer('near', nearSvg, nearP) : '');
+    picture = groundBand(scenery, lift, W, H) + raise(picture);
+  }
   // Culled whole, every layer under its camera and inside whatever filters it: resvg panics
   // on a canvas far outside the one it is drawn on (see cull.ts).
   picture = cullOffFrame(picture, IDENTITY, W, H, FRAME_DEFS);
@@ -890,7 +928,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     (vignette > 0
       ? `<rect width='${W}' height='${H}' fill='url(#tk-vignette)' opacity='${n(vignette)}'/>`
       : '') +
-    bubbles.join('') +
+    raise(bubbles.join('')) +
     captions +
     fade
   );

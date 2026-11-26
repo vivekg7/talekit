@@ -1532,12 +1532,20 @@ engine added, and why.
   narration strips, every line still spoken and in the .mkv's subtitles and
   the .srt (a film for grown-ups, who switch captions on themselves).
 - `captionStyle: "verse"`: a poem read over pictures. Two to four of its
-  lines, joined by `\n`, large across the bottom (the top in a reel, or
-  where the bottom would cover a face) over a shade the scene shows
-  through. The line being read is gold, those read white, those to come
-  dimmed, so a child reads along; the breaks follow the narrator's breaths.
-  The picture acts out what the lines say while they are read: a shot per
-  verse, and the refrain over a shot of its own each time it comes back.
+  lines, joined by `\n`, large across the bottom (the top in a reel) over a
+  shade the scene shows through. The line being read is gold, those read
+  white, those to come dimmed, so a child reads along; the breaks follow the
+  narrator's breaths. In a film the engine raises the whole shot's picture
+  just enough that the cast stands clear of the verse, and carries the
+  ground on below, so stage the action as usual. It cannot in a close shot
+  (someone runs off the bottom of the frame); there the verse goes to the
+  top if it would cover a face. The picture acts out what the lines say
+  while they are read: a shot per verse, and the refrain over a shot of its
+  own each time it comes back. `meaning: "…"` on a verse with a hard word
+  or idea gives what it means in plain words a child knows, drawn small in
+  brackets under it (write it without them) for whoever wants to read it.
+  It is never spoken and never in the subtitles (the English goes in
+  `translation`). Leave it off verses that say plainly what they mean.
 - `camera: { zoom, x, y }` tweens over `duration` (default 1 s; `0.05` is
   a cut); `x, y` is the frame-centre world point. Zoom 1–2 for stories
   (finer work like `draw` closer); below 1 is raised to 1 and the view

@@ -973,7 +973,14 @@ export const ActionSchema = z
       .enum(['title', 'narration', 'verse'])
       .optional()
       .describe(
-        "'narration' (default): a strip at the bottom (the top when it would cover a face). 'title': a centred card. 'verse': a poem's lines, one per \\n, large across the bottom (or top) of the picture, each lit as the narrator reaches it, for a film of a poem read over pictures"
+        "'narration' (default): a strip at the bottom (the top when it would cover a face). 'title': a centred card. 'verse': a poem's lines, one per \\n, large across the bottom of the picture, each lit as the narrator reaches it, for a film of a poem read over pictures. In a film the picture is raised just enough that the cast stands clear of the verse, the ground carried on below it; when it cannot be (a close shot), the verse goes to the top if the bottom would cover a face"
+      ),
+    meaning: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "With captionStyle 'verse': what the verse means, in plain words a child knows, drawn small under it in brackets (give it without them) for a reader who wants it. Written only: never spoken, never in the subtitles. Only for a verse with a hard word or idea"
       ),
     translation: z
       .record(z.string().regex(/^[a-z]{2,3}$/), z.string().min(1))

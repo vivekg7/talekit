@@ -367,7 +367,8 @@ def say(t, actor, text, en=None, **more):
 def cap(t, text, en=None, style="narration", **more):
     """A caption: narration (read by the narrator), style='title' (a centred card), or
     style='verse' (a poem's lines, joined by \\n, large on the picture and lit one by one as
-    the narrator reads them). `more`: duration."""
+    the narrator reads them). `more`: duration; meaning, for a verse with a hard word, what it
+    means in plain words, drawn small in brackets under it and never spoken."""
     if en in ("title", "narration", "verse"):
         raise ValueError(f"cap({text!r}): the third argument is the English; write style={en!r}")
     tr = {"translation": {"en": en}} if en else {}

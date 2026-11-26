@@ -18,7 +18,8 @@ import {
   verseLine,
   voiceLines,
 } from '../src/engine/voice.js';
-import { resolveFrame } from '../src/engine/timeline.js';
+import { composeFrame } from '../src/engine/compose.js';
+import { resolveFrame, shotLift, verseRows, verseTop } from '../src/engine/timeline.js';
 import { SOUNDS } from '../src/library/sounds.js';
 import { validateProject, validateShot, voiceProblems } from '../src/project/validate.js';
 import { saveShot } from '../src/project/store.js';
@@ -613,5 +614,51 @@ describe('verse', () => {
     expect(verseLine(p, p.shots[0], a, 0.5 + 4.1)).toBe(2);
     const cap = resolveFrame(p, p.shots[0], 3).captions[0];
     expect(cap).toMatchObject({ style: 'verse', line: 1 });
+  });
+
+  const verse = { t: 0.2, caption: 'aaaa\nbbbbbb', captionStyle: 'verse', meaning: 'ab' };
+
+  it('raises the picture just clear of the verse and its meaning, for the whole shot', () => {
+    const p = project([shot('a', { cast: { kid: { at: 'center' } }, actions: [verse] })]);
+    const s = p.shots[0];
+    const lift = shotLift(p, s);
+    expect(lift).toBeGreaterThan(0);
+    const { height } = verseRows('aaaa\nbbbbbb', 'ab', p.meta);
+    const feet = resolveFrame(p, s, 1).actors[0].y; // camera at rest: scene y is frame y
+    expect(feet - lift).toBeLessThanOrEqual(verseTop(p.meta, height, false));
+    expect(feet - lift).toBeGreaterThan(verseTop(p.meta, height, false) - 20);
+    // Before the verse comes up too, so nothing moves.
+    expect(resolveFrame(p, s, 0).lift).toBe(lift);
+    const frame = resolveFrame(p, s, 1);
+    expect(frame.captions[0]).toMatchObject({ style: 'verse', meaning: 'ab' });
+    expect(frame.captions[0].top).toBeUndefined();
+    const svg = composeFrame(p, s, 1);
+    expect(svg).toContain(`translate(0 ${-lift})`);
+    expect(svg).toContain("clipPath id='tk-band'");
+    // A cover leaves the verse off, so the picture stays where it is.
+    expect(composeFrame(p, s, 1, { quiet: true })).not.toContain('tk-band');
+  });
+
+  it('raises nothing in a close shot, a reel, or a shot without a verse', () => {
+    const close = project([
+      shot('a', {
+        cast: { kid: { at: 'center' } },
+        camera: { zoom: 2, x: 640, y: 460 },
+        actions: [verse],
+      }),
+    ]);
+    expect(shotLift(close, close.shots[0])).toBe(0);
+    const plain = project([shot('a', { cast: { kid: { at: 'center' } } })]);
+    expect(shotLift(plain, plain.shots[0])).toBe(0);
+    const reel = project([shot('a', { cast: { kid: { at: 'center' } }, actions: [verse] })]);
+    reel.meta = { ...reel.meta, width: 720, height: 1280 };
+    expect(shotLift(reel, reel.shots[0])).toBe(0);
+  });
+
+  it('allows a meaning only under a verse', () => {
+    const p = project([
+      shot('a', { actions: [{ t: 0, caption: 'x', captionStyle: 'narration', meaning: 'y' }] }),
+    ]);
+    expect(validateShot(p.shots[0], p).some((m) => /meaning/.test(m.message))).toBe(true);
   });
 });

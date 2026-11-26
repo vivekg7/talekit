@@ -434,6 +434,12 @@ function lineProblems(shot: Shot, project: Project): Problem[] {
   const quote = (t: string) => `'${t.length > 30 ? t.slice(0, 29) + '…' : t}'`;
 
   shot.actions.forEach((a, i) => {
+    if (a.meaning && a.captionStyle !== 'verse')
+      out.push({
+        level: 'error',
+        where,
+        message: `action ${i}: \`meaning\` is drawn under a verse; give it to an action with captionStyle 'verse'`,
+      });
     const text = a.say ?? a.caption;
     if (!text) return;
     const word = soundWord(text);
