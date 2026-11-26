@@ -216,7 +216,7 @@ class Film:
         """Voice, style and emotion of a line as voice.ts works them out. The emotion is None
         when the cast sets it: the shot's cast is not written yet."""
         if "say" not in line:
-            return self.narrator, line.get("captionStyle", "narration"), "neutral"
+            return self.narrator, line.get("captionStyle", "narration"), line.get("emotion", "neutral")
         i = next(i for i in range(len(_made) - 1, -1, -1) if _made[i] is line)
         start = max([c for c in _cuts if c <= i], default=0)
         end = min([c for c in _cuts if c > i], default=len(_made))
@@ -270,7 +270,7 @@ class Film:
                 voice, style = self.voices.get(a["actor"]), a.get("bubble", "speech")
                 emotion = _emotion(actions, a, a["t"], start)
             else:
-                voice, style, emotion = self.narrator, a.get("captionStyle", "narration"), "neutral"
+                voice, style, emotion = self.narrator, a.get("captionStyle", "narration"), a.get("emotion", "neutral")
             words = _words(text)
             take = voice and words and self.takes.get(words, {}).get(_key(voice, style, emotion, words))
             if take and take["duration"] != paced:
@@ -368,7 +368,8 @@ def cap(t, text, en=None, style="narration", **more):
     """A caption: narration (read by the narrator), style='title' (a centred card), or
     style='verse' (a poem's lines, joined by \\n, large on the picture and lit one by one as
     the narrator reads them). `more`: duration; meaning, for a verse with a hard word, what it
-    means in plain words, drawn small in brackets under it and never spoken."""
+    means in plain words, drawn small in brackets under it and never spoken; emotion, how the
+    narrator says it (happy for a stirring march, sad for a loss; neutral by default)."""
     if en in ("title", "narration", "verse"):
         raise ValueError(f"cap({text!r}): the third argument is the English; write style={en!r}")
     tr = {"translation": {"en": en}} if en else {}

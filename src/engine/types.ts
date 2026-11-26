@@ -961,7 +961,7 @@ export const ActionSchema = z
       .optional()
       .describe('speech (default), thought (the mouth stays still, nobody looks) or shout'),
     emotion: EmotionSchema.optional().describe(
-      "The actor's face from now on, and how its lines are said: set it before or on the line that needs it"
+      "The actor's face from now on, and how its lines are said: set it before or on the line that needs it. On a caption: how the narrator reads that caption (happy for a stirring march poem, sad for a loss); calm without it"
     ),
     face: z
       .record(z.string(), z.string())
@@ -1151,13 +1151,13 @@ export const ActionSchema = z
       !(
         a.do ||
         a.say ||
-        a.emotion ||
+        (a.emotion && !a.caption) ||
         a.face ||
         a.set ||
         a.attach !== undefined ||
         a.catch !== undefined
       ) || a.actor,
-    'actor is required for do/say/emotion/face/set/attach/catch'
+    'actor is required for do/say/face/set/attach/catch, and for emotion except on a caption'
   )
   .refine(
     (a) => typeof a.catch !== 'string' || (a.to !== undefined && !a.do && !a.say),

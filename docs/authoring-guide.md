@@ -1587,7 +1587,9 @@ adds the sounds of its own motion and sets the mix.
   `write_shot` and before render. Devanagari needs a Hindi voice (warned).
   `shout` is louder, `thought` quieter with room. No voice, no sound. A
   line takes the emotion in force at its start: set `emotion` on or before
-  every line not said calmly.
+  every line not said calmly. The narrator is calm unless a caption says
+  otherwise: its `emotion` is how the narrator reads that caption, for
+  that caption only (`happy` for a stirring march poem, `sad` for a loss).
 - **Every take is heard** (whisper.cpp): a take that skips, babbles or
   garbles is redone, up to three takes in all (`chatterbox:` only),
   keeping the best; hand-made takes are checked but never redone. A line no take says is

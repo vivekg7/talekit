@@ -309,6 +309,26 @@ describe('voices', () => {
     expect(saved.actions[1]).toEqual({ after: 0.3, actor: 'kid', say: 'one two three' });
   });
 
+  it('reads a caption in the emotion it is given, that caption only, and calm without one', () => {
+    const p = voiced(
+      [
+        shot('a', {
+          actions: [
+            { t: 0, caption: 'March on!', emotion: 'happy' },
+            { t: 2, caption: 'It was night.' },
+          ],
+        }),
+      ],
+      dir
+    );
+    const [stirring, calm] = voiceLines(p);
+    expect([stirring.emotion, calm.emotion]).toEqual(['happy', 'neutral']);
+    const plain = voiceLines(
+      voiced([shot('a', { actions: [{ t: 0, caption: 'March on!' }] })], dir)
+    );
+    expect(plain[0].key).not.toBe(stirring.key);
+  });
+
   it('knows every voice in both engines, and no other', () => {
     expect(voiceProblems('c', 'chatterbox:hm_omega')).toEqual([]);
     expect(voiceProblems('c', { id: 'kokoro:hm_omega', pitch: -3 })).toEqual([]);

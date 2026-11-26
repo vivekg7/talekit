@@ -141,12 +141,13 @@ function lineOf(
     const text = spokenText(a.caption);
     if (!text) return undefined;
     const style = a.captionStyle ?? 'narration';
+    const emotion = a.emotion ?? 'neutral';
     return {
-      key: lineKey(voice, text, style, 'neutral'),
+      key: lineKey(voice, text, style, emotion),
       voice,
       text,
       style,
-      emotion: 'neutral',
+      emotion,
       lead: lineLead(project, shot, a),
     };
   }
