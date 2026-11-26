@@ -24,8 +24,9 @@ export const NoteTargetSchema = z.object({
   /** Seconds into the shot; only for shot notes. */
   t: z.number().min(0).optional(),
   /**
-   * The spot the person clicked on the frame, in frame pixels (what preview_frame shows,
-   * camera and all); only for shot notes.
+   * The spot the person clicked: on a shot note, in frame pixels (what preview_frame shows,
+   * camera and all); on a file note, in the image's own pixels, so the spot is found in the
+   * file itself whatever size the board showed it at.
    */
   at: z.object({ x: z.number(), y: z.number() }).optional(),
 });
@@ -176,7 +177,8 @@ export function describeNote(n: Note): string {
   const { kind, id, t, at, choice, options } = n.target;
   let where =
     kind === 'shot' && t !== undefined ? `shot ${id} @ ${t.toFixed(2)}s` : `${kind} ${id}`;
-  if (at) where += `, at (${Math.round(at.x)}, ${Math.round(at.y)})`;
+  if (at)
+    where += `, at (${Math.round(at.x)}, ${Math.round(at.y)})${kind === 'file' ? ' in the image' : ''}`;
   if (kind === 'option') where += ` · ${n.pick ? 'picked ' : ''}${choice ?? 'as it is'}`;
   else if (n.pick) where += ' · picked';
   const seen = Object.entries(options ?? {}).map(([q, c]) => `${q}:${c}`);

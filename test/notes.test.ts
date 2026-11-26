@@ -86,6 +86,15 @@ describe('review notes', () => {
       'this'
     );
     expect(describeNote(a)).toBe('n1 · shot well @ 2.00s, at (412, 630) · this');
+    // On a board the spot is in the picture's own pixels, and says so.
+    const b = await addNote(
+      root,
+      { kind: 'file', id: 'arms/a.png', at: { x: 80, y: 1210 } },
+      'the arm on the knee'
+    );
+    expect(describeNote(b)).toBe(
+      'n2 · file arms/a.png, at (80, 1210) in the image · the arm on the knee'
+    );
     const svg = markSpot(
       "<svg width='720' height='1280'></svg>",
       { x: 10, y: 20 },

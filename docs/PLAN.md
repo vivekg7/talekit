@@ -93,7 +93,9 @@ interfaces   cli.ts, viewer/ (review app), mcp/server.ts (stdio)
       waits for the person to agree, and reopening replies on the same note
       (fresh notes lost the first ask). One server holds every film, reel
       and board (a non-project folder of samples, each with notes and a
-      pick). **Options** (`options/<question>/<choice>/`, laid over the
+      pick; a click pins a spot on a picture too, in the image's own pixels
+      so the agent finds it in the file whatever size the board showed).
+      **Options** (`options/<question>/<choice>/`, laid over the
       project by `loadProject`) are written only where the agent cannot tell
       which way the person wants it; they stay out of the format (`check` and
       `render` never see them) because films are generated from Python

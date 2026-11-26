@@ -137,6 +137,8 @@ describe('review app', () => {
     await cp('sounds/music/calm.ogg', path.join(board, 'tunes/a.ogg'));
     await cp('sounds/music/chase.ogg', path.join(board, 'tunes/b.ogg'));
     await cp('examples/lighthouse', path.join(board, 'walk'), { recursive: true });
+    await mkdir(path.join(board, 'arms'));
+    await writeFile(path.join(board, 'arms/a.png'), '');
     await writeFile(
       path.join(board, 'board.json'),
       JSON.stringify({ title: 'Music', labels: { tunes: 'Which tune?' } })
@@ -151,7 +153,10 @@ describe('review app', () => {
         body: JSON.stringify(body),
       }).then((r) => r.json());
     try {
-      expect(await (await get('')).text()).toContain('talekit samples');
+      const page = await (await get('')).text();
+      expect(page).toContain('talekit samples');
+      // The page is one string with its script inline: it must at least parse.
+      expect(() => new Function(/<script>([\s\S]*)<\/script>/.exec(page)![1])).not.toThrow();
       const info = await (await get('api/board')).json();
       expect(info.title).toBe('Music');
       const tunes = info.groups.find((g: { dir: string }) => g.dir === 'tunes');
@@ -176,6 +181,14 @@ describe('review app', () => {
       });
       expect((await loadNotes(board)).map((n) => n.id)).toEqual([b.id]);
       expect((await post('api/pick', { target: { kind: 'file', id: '../x' } })).error).toBeTruthy();
+      // A note on a spot of a picture keeps the spot, in the image's own pixels.
+      const spot = { kind: 'file', id: 'arms/a.png', at: { x: 80, y: 1210 } };
+      expect(
+        (await post('api/notes', { target: spot, text: 'the arm on the knee' })).target
+      ).toEqual(spot);
+      expect(
+        (await loadNotes(board)).find((n) => n.text === 'the arm on the knee')?.target.at
+      ).toEqual(spot.at);
       // The index lists the film and the board, not the board's sample.
       const index = await fetch(app.url.replace(/[^/]+\/$/, '')).then((r) => r.text());
       expect(index).toContain('Music');

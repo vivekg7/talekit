@@ -1054,7 +1054,7 @@ export function buildServer(): McpServer {
     {
       title: 'List review notes',
       description:
-        'Notes the person left in the review app (open_review) on a character, a scene, a moment of a shot, an option or (on a board) a file. Each open project note comes with the picture they were looking at (the frame, or the pose or anchor sheet); a clicked spot, "at (x, y)", is ringed on it. Reading them ("reopened", "looking at option", "picked"): authoring guide, Workflow (Review) and Options and samples. Fix what each asks, check the result, then resolve_note.',
+        'Notes the person left in the review app (open_review) on a character, a scene, a moment of a shot, an option or (on a board) a file. Each open project note comes with the picture they were looking at (the frame, or the pose or anchor sheet); a clicked spot, "at (x, y)", is ringed on it. A board note "at (x, y) in the image" is a spot on that picture, in the pixels of the file itself. Reading them ("reopened", "looking at option", "picked"): authoring guide, Workflow (Review) and Options and samples. Fix what each asks, check the result, then resolve_note.',
       inputSchema: {
         path: pathArg,
         all: z.boolean().optional().describe('Include resolved notes (default: open only)'),

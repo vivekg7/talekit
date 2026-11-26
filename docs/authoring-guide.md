@@ -58,8 +58,9 @@ frames)` are full size. Fix with `patch_shot(path, shotId, …)`: `edit`
    moment, and pick [options](#options-and-samples). When `project_info`
    reports open notes or you are asked to fix notes, `list_notes(path)`
    gives each with its picture: `at (x, y)` is the clicked spot in frame
-   pixels, ringed; `reopened: …` means a fix missed and the first ask still
-   stands; `looking at option q:c` was written with that choice on;
+   pixels (the image's own on a board picture), ringed; `reopened: …`
+   means a fix missed and the first ask still stands;
+   `looking at option q:c` was written with that choice on;
    `picked c` is a pick. Fix, check the picture, `resolve_note(path, id)`.
    Never resolve a note you did not act on; say why.
 8. **Cover and post text**, in `out/`. `talekit cover <dir> <shotId> -t
@@ -1877,7 +1878,9 @@ and a talekit project inside plays its `out/movie.mp4` (or a frame) and
 opens its own page. Optional `board.json`: `{ "title": …, "ask": …,
 "labels": { "voices": "Which narrator?", "voices/a.wav": "hf_alpha,
 slower" } }`. Notes and picks land in its `notes.json`; read them with
-`list_notes(folder)` (`file voices/a.wav · picked · warmer`).
+`list_notes(folder)` (`file voices/a.wav · picked · warmer`). A click on a
+picture pins a spot: `file poses/sit.png, at (855, 551) in the image`, in
+the file's own pixels.
 
 ## Pacing a story
 
