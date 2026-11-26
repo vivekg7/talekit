@@ -1096,9 +1096,11 @@ function aimPose(
 /**
  * Playing: `hz` strokes a second across the strings, each `sweep` box units wide; the
  * strings held `out` of the hip-to-shoulder length in front of the hips and `up` of it above
- * them, whatever the instrument; the head bowed `nod` degrees to it.
+ * them, whatever the instrument; the head bowed `nod` degrees to it. `up` puts the strings at
+ * the chest, where a lyre is held against it: half the length is the belly, which hangs the
+ * instrument at the belt and the plucking hand under it.
  */
-const PLAY = { hz: 1.6, sweep: 9, out: 0.56, up: 0.5, nod: 7 };
+const PLAY = { hz: 1.6, sweep: 9, out: 0.56, up: 0.72, nod: 7 };
 
 /**
  * An instrument played `e` seconds in, `k` of the way into the pose: the hand carrying it
