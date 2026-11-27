@@ -62,7 +62,7 @@ const CLOTH_WIND_LEAN = 22;
  */
 const SKIRT_DRAG = 2.2e-5;
 const SKIRT_HZ = 2;
-const SKIRT_MAX_TURN = 20;
+export const SKIRT_MAX_TURN = 20;
 
 /**
  * Where the pivots are, how far what they hang from is turned, which way it faces, and

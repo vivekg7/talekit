@@ -22,7 +22,7 @@ import {
 } from '../engine/actor.js';
 import { endBody, type End } from '../engine/ends.js';
 import { DAYLIGHT } from '../engine/shade.js';
-import { MAX_TURN, springParts } from '../engine/springs.js';
+import { MAX_TURN, SKIRT_MAX_TURN, springParts } from '../engine/springs.js';
 import { SWAY_FAR, swayMost, swayTip } from '../engine/sway.js';
 import { LOOK_LIMIT, sailLean } from '../engine/timeline.js';
 import { composeFrame, layerTransform, PARALLAX } from '../engine/compose.js';
@@ -535,7 +535,10 @@ export function characterSheetSvg(character: Character): string {
       ? ([-MAX_TURN, MAX_TURN] as const).map((deg) =>
           make(`follow-through ${deg > 0 ? '+' : '−'}${MAX_TURN}°`, () => {
             const p = base('idle', 0);
-            for (const part of thrown) p.rot[part] = (p.rot[part] ?? 0) + deg;
+            // A skirt, held round the legs, is thrown no further than its own limit.
+            for (const part of thrown)
+              p.rot[part] =
+                (p.rot[part] ?? 0) + (part === 'skirt' ? Math.sign(deg) * SKIRT_MAX_TURN : deg);
             return p;
           })
         )
