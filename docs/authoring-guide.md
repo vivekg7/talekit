@@ -280,8 +280,14 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   holding hand comes to rest on top of the drawn knee. A posture may draw
   the `torso` too (a bow over the knee): it is drawn upright as it is,
   and the head and arms hang from it where the drawing puts the neck and
-  shoulders, however far the verb bends the rig. Both knees down
-  (`knees: 2`) keeps the bent legs.
+  shoulders, however far the verb bends the rig. A `knees` variant (and
+  `legL`, `skirt` `""`) is the lower body down on both knees (`kneel` with
+  `knees: 2`): bent, the shins lie back along the floor and stick out from
+  under a long skirt behind the knees. Draw it hanging from the hips as
+  they are in the box, the thighs down to the knees on the floor, the
+  cloth pooled round them and over the shins behind (the toes may peek
+  out), its lowest point on the floor: the body comes down until it is,
+  and the hands rest on the thighs, over the drawing.
 - **Lying drawn (`lie`)**: a person turned onto their back by `lie` is
   their standing drawing on its side, flat as a paper cut-out. Give
   `torso` a variant `lie`: the whole person lying on their back, head and
@@ -593,7 +599,7 @@ The library characters are the bar; read one before drawing.
 `write_character` checks these and returns the construction sheet.
 
 - **Nothing outside the box** (an error). Head near the top. A held posture
-  (`sit`, `kneel`, `floor`) may spill out to the sides, never over the top or
+  (`sit`, `kneel`, `knees`, `floor`) may spill out to the sides, never over the top or
   under the feet line: a folded body is wider than a standing one.
 - **Feet on the line**: humanoid shoes at y=400, all four quadruped feet at
   y=200, simple rig's lowest point y=200 unless it flies.
@@ -1128,7 +1134,7 @@ Default durations in brackets.
 - `kneel` (2.5 s): down on the back knee (drawn, if `legR` has a
   `kneel` variant), the front foot stepping out in front and the holding
   hand on that knee, held, up again; `knees: 2` on
-  both, hands on the thighs. The back leg is the one whose hip is drawn
+  both, hands on the thighs (drawn, if `legR` has a `knees` variant). The back leg is the one whose hip is drawn
   further left: the far leg front-on, the near one (`legR`) of a body
   drawn three-quarters, so the legs never cross. Drawn three-quarters,
   the body kneels the way it faces, partly toward the viewer: the front

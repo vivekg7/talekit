@@ -144,15 +144,18 @@ export interface Pose {
 
 /**
  * Variants a person's parts may be drawn in for a posture: `sit` sat on a seat, the feet on
- * the floor; `floor` sat on the ground; `kneel` down on one knee (`kneel`). A long skirt or
- * sari folds too much for a bent leg to show, and cloth skinned to a raised thigh juts out
- * along it as a stiff sheet; drawn, it drapes. `lie` (and `lie.closed`, the eyes shut) is the
+ * the floor; `floor` sat on the ground; `kneel` down on one knee (`kneel`), `knees` on both
+ * (`kneel` with `knees: 2`). A long skirt or sari folds too much for a bent leg to show,
+ * cloth skinned to a raised thigh juts out along it as a stiff sheet, and the shins of
+ * knees on the floor lie back out from under it; drawn, it drapes and pools. `lie` (and `lie.closed`, the eyes shut) is the
  * torso's only: the whole person lying on their back, which a body turned onto its back
  * flattens into a paper cut-out.
  */
-export const POSTURES = ['sit', 'floor', 'kneel', 'lie', 'lie.closed'] as const;
+export const POSTURES = ['sit', 'floor', 'kneel', 'knees', 'lie', 'lie.closed'] as const;
 export type Posture = (typeof POSTURES)[number];
 export const isPosture = (k: string): boolean => (POSTURES as readonly string[]).includes(k);
+/** Down on a knee or both: a posture, but not sat, so a reach is not made from a seat. */
+const kneeling = (pose: Pose) => pose.posture?.name === 'kneel' || pose.posture?.name === 'knees';
 
 /**
  * The angles a head can be drawn at besides the three-quarter view a character stands in:
@@ -1568,30 +1571,32 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   // toward the viewer and the back shin lies back away, both foreshortened.
   const turned = knees === 1 && back === 'legR';
   const share = turned ? lerp(1, KNEEL_TURNED, k) : 1;
-  const drawn = knees === 1 ? rig.kneel : undefined;
+  const drawn = knees === 1 ? rig.kneel : rig.knees;
   const hip = rig.parts[front].pivot[1];
   const lean = KNEEL_LEAN / DEG;
-  let thigh = rig.bends[front][1] - hip;
-  let shin = (rig.height - rig.bends[front][1]) * share;
-  let drop = rig.height - KNEE_UP - thigh * Math.cos(lean) - hip;
-  if (drawn) {
-    // The front foot, planted nearer the viewer when turned, is the drawing's lowest point.
-    drop = rig.height + (turned ? KNEEL_NEAR : 0) - drawn.bottom;
-    // The back thigh reaches from its hip down to the knee on the floor.
-    thigh = (rig.height - KNEE_UP - drop - rig.parts[back].pivot[1]) / Math.cos(lean);
-    shin = (rig.height - rig.bends[back][1]) * share;
-    (pose.fore ??= {})[back] = [lerp(1, legShare(rig, back, 0, thigh), k), share];
-  }
+  const thigh = rig.bends[front][1] - hip;
+  const shin = (rig.height - rig.bends[front][1]) * share;
+  // The front foot (one knee down, planted nearer the viewer when turned) or the cloth pooled
+  // round the knees (both) is the drawing's lowest point.
+  const drop = drawn
+    ? rig.height + (turned ? KNEEL_NEAR : 0) - drawn.bottom
+    : rig.height - KNEE_UP - thigh * Math.cos(lean) - hip;
   pose.dy += drop * k;
   const floor = rig.height - pose.dy;
   // A foot going down onto its knee slides back until the shin lies back along the floor,
   // rising a little to the heel so the toes, turned down, rest on the floor rather than in it.
   for (const leg of knees === 2 ? ['legL', 'legR'] : [back]) {
-    const [px] = rig.parts[leg].pivot;
-    if (turned && !drawn) (pose.fore ??= {})[leg] = [1, share];
-    const heel = px + thigh * Math.sin(lean) - Math.sqrt(shin ** 2 - (TOES_UP - KNEE_UP) ** 2);
+    const [px, py] = rig.parts[leg].pivot;
+    // Drawn, the thigh reaches from its hip down to the knee on the floor.
+    const t = drawn ? (rig.height - KNEE_UP - drop - py) / Math.cos(lean) : thigh;
+    const s = drawn ? (rig.height - rig.bends[leg][1]) * share : shin;
+    if (drawn) (pose.fore ??= {})[leg] = [lerp(1, legShare(rig, leg, 0, t), k), share];
+    else if (turned) (pose.fore ??= {})[leg] = [1, share];
+    const heel = px + t * Math.sin(lean) - Math.sqrt(s ** 2 - (TOES_UP - KNEE_UP) ** 2);
     footTo(rig, pose, leg, [lerp(px, heel, k), floor - TOES_UP * k]);
   }
+  // Drawn kneeling, the legs and skirt give way to the drawing as the knees come down.
+  pose.posture = { name: knees === 2 ? 'knees' : 'kneel', w: k, depth: 0, seat: 0, drop: 0 };
   if (knees === 2) {
     for (const arm of ['armL', 'armR']) {
       pose.rot[arm] = lerp(pose.rot[arm] ?? 0, -14, k);
@@ -1599,12 +1604,10 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
     }
     return;
   }
-  // Drawn kneeling, the legs and skirt give way to the drawing as the knee comes down.
-  pose.posture = { name: 'kneel', w: k, depth: 0, seat: 0, drop: 0 };
   // The front foot is lifted on its way forward, not slid along the floor.
   const [px] = rig.parts[front].pivot;
   const lift = 14 * Math.sin(Math.PI * k);
-  if (drawn) {
+  if (rig.kneel) {
     // Hip to the drawn knee, and on to where the foot is planted once down. The drawing
     // hangs from the hips unturned, carried with the leg's own offset, as the posture shows it.
     const as = {
@@ -1614,10 +1617,10 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
       fore: undefined,
     };
     const [hx, hy] = toRoot(rig, as, front, rig.parts[front].pivot);
-    const [kx, ky] = toRoot(rig, as, front, drawn.knee);
+    const [kx, ky] = toRoot(rig, as, front, rig.kneel.knee);
     const step = KNEEL_STEP * (turned ? KNEEL_TURNED : 1);
     const upper = legShare(rig, front, 0, Math.hypot(kx - hx, ky - hy));
-    const lower = legShare(rig, front, 1, Math.hypot(px + step - kx, drawn.bottom - ky));
+    const lower = legShare(rig, front, 1, Math.hypot(px + step - kx, rig.kneel.bottom - ky));
     (pose.fore ??= {})[front] = [lerp(1, upper, k), lerp(1, lower, k)];
   } else if (turned) (pose.fore ??= {})[front] = [share, 1];
   const near = turned ? KNEEL_NEAR * k : 0;
@@ -1678,7 +1681,7 @@ type Stoop = 'knees' | 'waist' | 'lean' | 'seat' | 'none';
 
 /** How a reach gets down: sat, forward from the hips, never crouching off the seat. */
 const stoopOf = (pose: Pose, stoop?: Stoop): Stoop | undefined =>
-  pose.posture?.name !== 'kneel' && (pose.posture?.w ?? 0) > 0.5 ? 'seat' : stoop;
+  !kneeling(pose) && (pose.posture?.w ?? 0) > 0.5 ? 'seat' : stoop;
 
 /** Furthest someone sat leans forward from the hips to reach (degrees). */
 const SEAT_BEND = 75;
@@ -1894,7 +1897,7 @@ function pullPose(
   stagger: number,
   amount: number
 ): void {
-  const seated = pose.posture?.name !== 'kneel' && (pose.posture?.w ?? 0) > 0.5;
+  const seated = !kneeling(pose) && (pose.posture?.w ?? 0) > 0.5;
   const effort = amount * (0.6 + 0.4 * haul);
   const fling = Math.sin(Math.PI * stagger);
   // Below the hips, the hands get down to it by a squat.

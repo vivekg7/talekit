@@ -999,6 +999,42 @@ describe('postures', () => {
     expect(poseFor(actorAt(p, 'kid', 2.5), 2.5).posed).toBeUndefined();
   });
 
+  it('kneels on both knees as the drawn lower body (`knees`), the skirt pooled over the shins', () => {
+    const kid = LIBRARY.characters.kid;
+    // Hips to knees on the floor, the cloth pooled round them and over the shins behind: the
+    // lowest point drawn is 60 above the box's foot.
+    const knees = "<rect x='30' y='262' width='120' height='78' fill='#123456'/>";
+    const sari = "<path d='M 60 250 L 140 250 L 140 390 L 60 390 Z' fill='#c80'/>";
+    const p = project([{ t: 0.5, actor: 'kid', do: 'kneel', duration: 4, knees: 2 }]);
+    p.characters.kid = CharacterSchema.parse({
+      ...kid,
+      parts: {
+        ...kid.parts,
+        legR: { default: kid.parts.legR, knees },
+        legL: { default: kid.parts.legL, knees: '' },
+        skirt: { default: sari, knees: '' },
+        skirtBack: sari,
+      },
+    });
+    const rig = rigOf(p.characters.kid);
+    const down = poseFor(actorAt(p, 'kid', 2.5), 2.5);
+    expect(down.posed).toEqual({ parts: ['legL', 'legR', 'skirt'], variant: 'knees', f: 1 });
+    const svg = characterBody(p.characters.kid, down);
+    expect(svg).toContain('#123456');
+    // The bent legs and the cloth bent by them give way to the drawing, inside and all.
+    expect(svg).not.toContain('#c80');
+    // The body comes down until the drawing's lowest point is on the floor, and the knees
+    // (hidden under it) are on the floor too, wherever the bends put them.
+    expect(340 + down.dy).toBeCloseTo(400, 0);
+    for (const leg of ['legL', 'legR']) {
+      const [, ky] = toRoot(rig, down, leg, rig.bends[leg]);
+      expect(ky + down.dy).toBeCloseTo(400 - 9, 0);
+    }
+    // Down on one knee it still has no drawing: that is `kneel`.
+    p.shots[0].actions[0] = { t: 0.5, actor: 'kid', do: 'kneel', duration: 4 } as never;
+    expect(poseFor(actorAt(p, 'kid', 2.5), 2.5).posed).toBeUndefined();
+  });
+
   it('kneels to fit a drawn kneel, wherever the bends put the knees', () => {
     const kid = LIBRARY.characters.kid;
     // Three-quarters (near hip on the left): the thigh out to a knee at x 180, the shin down

@@ -69,6 +69,11 @@ export interface Rig {
    * Set by `rigOf`.
    */
   kneel?: { knee: Pt; bottom: number };
+  /**
+   * A person's lower body drawn down on both knees (`legR.knees`): how far down the drawings
+   * for the posture go, which the body comes down to the floor by. Set by `rigOf`.
+   */
+  knees?: { bottom: number };
   /** Width of the ground shadow, canonical units: about the span of the feet. */
   shadow: number;
   /**
@@ -530,7 +535,7 @@ function lapped(rig: Rig, character: RigSource): Rig {
 }
 
 /**
- * The rig with the kneel a person is drawn in (`Rig.kneel`). Its front knee is the
+ * The rig with the kneels a person is drawn in (`Rig.kneel`, `Rig.knees`). The front knee is the
  * frontmost point of `legR.kneel` between the hips and halfway down to its lowest point
  * (below that the shin runs down to the foot planted ahead), at the middle of the rows that
  * reach that far. The joint lies as far behind it as the front leg's bend lies behind that
@@ -538,7 +543,10 @@ function lapped(rig: Rig, character: RigSource): Rig {
  */
 function knelt(rig: Rig, character: RigSource): Rig {
   const legR = character.parts?.legR;
-  if (rig.name !== 'humanoid' || typeof legR !== 'object' || !legR.kneel) return rig;
+  if (rig.name !== 'humanoid' || typeof legR !== 'object') return rig;
+  const both = legR.knees ? drawnBottom(character, 'knees') : undefined;
+  if (both !== undefined) rig = { ...rig, knees: { bottom: both } };
+  if (!legR.kneel) return rig;
   const drawing = legR.kneel;
   // The front leg as `kneel` takes it: the one whose hip is drawn further right.
   const front = rig.parts.legL.pivot[0] > rig.parts.legR.pivot[0] ? 'legL' : 'legR';

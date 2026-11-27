@@ -948,11 +948,12 @@ function zOf(rig: Rig, pose: Pose, name: string, nearArm = 'armR'): number {
     nearArm === 'armL' && !pose.back && (name === 'armL' || name === 'armR')
       ? rigPart(rig, name === 'armL' ? 'armR' : 'armL').z
       : rigPart(rig, name).z;
-  // Sat in a drawn lap or knelt in a drawn kneel, the far hand rests on the lap or the knee:
-  // over the drawing, still behind the torso.
+  // Sat in a drawn lap or knelt in a drawn kneel, the far hand rests on the lap, the knee or
+  // the thigh: over the drawing, still behind the torso.
   const { torso } = rig.parts;
   if (
-    (pose.posed?.variant === 'sit' || pose.posed?.variant === 'kneel') &&
+    ['sit', 'kneel', 'knees'].includes(pose.posed?.variant ?? '') &&
+    pose.posed &&
     pose.posed.f >= 0.5 &&
     name.startsWith('arm') &&
     torso &&
