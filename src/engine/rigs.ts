@@ -1,5 +1,5 @@
 import { linkFor, type Link, type Pt } from './chain.js';
-import { spanAt, topLevelPieces, verticalExtent } from './svg.js';
+import { spanAt, splitFingers, topLevelPieces, verticalExtent } from './svg.js';
 import type { Character, RigName } from './types.js';
 
 interface RigPart {
@@ -430,10 +430,11 @@ const FIST = 0.88;
 /**
  * The rig with each hand where the character drew it: an arm drawn longer or shorter than
  * the rig's holds things in its own fist (a long Gemini arm would hold them at the wrist,
- * the fingers sticking out past what they carry), and how far the fingers reach past that
- * (`Rig.fingers`). Only an arm whose every piece can be read cheaply is measured; the rest
- * keep the rig's hold, and a reach no longer than the forearm (a sleeve hanging past the
- * hand can't send it away).
+ * the fingers sticking out past what they carry), or in the middle of the fingers drawn
+ * apart to close round it, and how far the fingers reach past that (`Rig.fingers`). Only
+ * an arm whose every piece can be read cheaply is measured; the rest keep the rig's hold,
+ * and a reach no longer than the forearm (a sleeve hanging past the hand can't send it
+ * away).
  */
 function handed(rig: Rig, character: RigSource): Rig {
   const fingers: Record<string, number> = {};
@@ -445,7 +446,10 @@ function handed(rig: Rig, character: RigSource): Rig {
     if (!ends.length || ends.some((e) => !e)) return hold;
     const bottom = Math.max(...ends.map((e) => e![1]));
     const top = rig.parts[hold.part].pivot[1];
-    const y = top + FIST * (bottom - top);
+    // A fist drawn round what it holds ends a few units past the grip, where an open hand
+    // reaches on a hand's length: the prop goes through the middle of the fingers.
+    const closed = closedFingers(svg);
+    const y = closed ? (closed[0] + closed[1]) / 2 : top + FIST * (bottom - top);
     if (y <= elbow[1] + 1) return hold;
     const span = spanAt(svg, y, hold.point[0]);
     const x = span ? (span[0] + span[1]) / 2 : hold.point[0];
@@ -456,6 +460,27 @@ function handed(rig: Rig, character: RigSource): Rig {
   const farHold = fist(rig.farHold);
   if (!Object.keys(fingers).length) return rig;
   return { ...rig, hold, farHold, fingers };
+}
+
+/**
+ * How far down the arm its fingers drawn apart (`splitFingers`) reach, when they can be
+ * read: no further than a clip they are cut by (a hand traced as one shape redraws itself
+ * inside a clip round the fist).
+ */
+function closedFingers(svg: string): [number, number] | undefined {
+  const fingers = splitFingers(svg)?.fingers;
+  if (!fingers) return undefined;
+  const reach = (frag: string) => {
+    const ends = topLevelPieces(frag).map((p) => verticalExtent(p));
+    if (!ends.length || ends.some((e) => !e)) return undefined;
+    return [Math.min(...ends.map((e) => e![0])), Math.max(...ends.map((e) => e![1]))];
+  };
+  let got = reach(fingers);
+  for (const [, inner] of fingers.matchAll(/<clipPath\b[^>]*>([\s\S]*?)<\/clipPath>/g)) {
+    const clip = reach(inner);
+    if (got && clip) got = [Math.max(got[0], clip[0]), Math.min(got[1], clip[1])];
+  }
+  return got && got[0] < got[1] ? [got[0], got[1]] : undefined;
 }
 
 /**

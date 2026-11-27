@@ -166,4 +166,34 @@ describe('nearArm', () => {
     const low = reach(...(box(160, 390) as [number, number]));
     expect(low.rot.armR!).toBeLessThan(-20);
   });
+
+  it('holds things in the middle of the fingers that close round them', () => {
+    // A fist ends a few units past the grip, not an open hand's length: 0.88 of the way
+    // down this arm (y 272) is the wrist.
+    const fist = CharacterSchema.parse({
+      ...kid,
+      id: 'fist',
+      parts: {
+        ...kid.parts,
+        armR:
+          "<rect x='120' y='160' width='18' height='122' fill='{skin}'/>" +
+          "<g class='fingers'><rect x='118' y='276' width='22' height='10' fill='{skin}'/></g>",
+      },
+    });
+    expect(rigOf(fist).hold.point).toEqual([129, 281]);
+    expect(rigOf(fist).fingers!.armR).toBeCloseTo(5);
+    // A hand traced as one shape, its fist redrawn inside a clip: the middle of the clip.
+    const arm = "<rect x='120' y='160' width='18' height='126' fill='{skin}'/>";
+    const clipped = CharacterSchema.parse({
+      ...kid,
+      id: 'clipped',
+      parts: {
+        ...kid.parts,
+        armR:
+          arm +
+          `<g class='fingers'><defs><clipPath id='clipped-fist'><rect x='110' y='274' width='40' height='12'/></clipPath></defs><g clip-path='url(#clipped-fist)'>${arm}</g></g>`,
+      },
+    });
+    expect(rigOf(clipped).hold.point).toEqual([129, 280]);
+  });
 });

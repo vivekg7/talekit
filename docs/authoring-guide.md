@@ -322,9 +322,10 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   straight stroke from its pivot ([Construction](#construction)), hand or
   shoe at the end, sock or shoe below the knee; a sleeve may cross the
   elbow. The hand holds what it carries in the fist as drawn, however long
-  the arm (0.88 of the way from the shoulder to the fingertips); an arm in
-  a moved group (a `transform`) or a relative path holds where the rig's
-  own hand would.
+  the arm (0.88 of the way from the shoulder to the fingertips; with
+  fingers drawn apart round it, the middle of them); an arm in a moved
+  group (a `transform`) or a relative path holds where the rig's own hand
+  would.
 - **A straight arm hangs bent 8° at the elbow**, the hand a little toward
   the way the person faces, so a straight stroke doesn't stand stiff. An
   arm drawn bent at least that far (the forearm turned that way from the
@@ -360,7 +361,10 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   wrap a held prop in a `<g class='fingers'>…</g>` at the top level of
   `armR` and `armL` (in every variant that holds). The prop is drawn
   between: over the rest of the arm (palm, back of the hand, thumb behind),
-  under the fingers, so a fist closes round a torch or a pole. Without it
+  under the fingers, so a fist closes round a torch or a pole. It goes
+  through the middle of the fingers, down the hanging arm (a fist ends a
+  few units past the grip, where an open hand reaches a hand's length), so
+  draw the fingers only where they wrap it. Without it
   the prop covers the whole hand. In the far hand the body still covers
   the prop. A hand traced as one shape can redraw its own fist inside a
   clip: `<g class='fingers'><defs><clipPath id='fury-1-fist'><rect
