@@ -148,7 +148,7 @@ const rainLight = (a: number) => (a < 0.45 ? a / 0.45 : Math.max(0, 1 - (a - 0.4
 const rainHeavy = (a: number) => clamp01((a - 0.3) / 0.6);
 const windLevel = (w: number) => clamp01((Math.abs(w) - 0.15) / 0.75);
 
-/** Beds an effect is heard as, and how loud; smoke and the sun are silent. */
+/** Beds an effect is heard as, and how loud; smoke, mist and the sun are silent. */
 const EFFECT_BED: Partial<Record<Effect['kind'], (e: Effect) => [string, number]>> = {
   fire: (e) => ['fire', Math.min(1.3, 0.6 + 0.4 * e.size)],
   waterfall: () => ['waterfall', 1],

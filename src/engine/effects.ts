@@ -1,4 +1,4 @@
-import { clamp01, hash01, TAU, wrap } from './easing.js';
+import { clamp01, easeInOut, easeOut, hash01, TAU, wrap } from './easing.js';
 import { uiScale } from './format.js';
 import { DEFAULT_LINE_COLOR as LINE } from './outline.js';
 import { n } from './svg.js';
@@ -6,15 +6,21 @@ import type { Effect } from './types.js';
 import { mix } from './weather.js';
 
 /**
- * Moving things placed in a scene (fire, smoke, a waterfall, the sea, a river, the sun), drawn by
+ * Moving things placed in a scene (fire, smoke, mist, a waterfall, the sea, a river, the sun), drawn by
  * the engine as functions of shot time in the coordinates of the plane they belong to.
  * Like the weather, every value comes from time and `hash01`, so any frame stands alone.
  */
 
-export type EffectLayer = 'far' | 'stage' | 'front' | 'near';
+/**
+ * The planes an effect is drawn on. `over` is not one a scene names: it is where a mist
+ * left to its default goes, on the stage over the cast and under the `foreground`, so a
+ * breath shows over the sleeper it falls on and a mist rising to the roof passes behind
+ * beams painted there.
+ */
+export type EffectLayer = 'far' | 'stage' | 'over' | 'front' | 'near';
 
 export const effectLayer = (e: Effect): EffectLayer =>
-  e.layer ?? (e.kind === 'sun' ? 'far' : 'stage');
+  e.layer ?? (e.kind === 'sun' ? 'far' : e.kind === 'mist' ? 'over' : 'stage');
 
 /** How an effect is being looked at: the plane's zoom now, and whether lines show finished. */
 export interface EffectView {
@@ -79,6 +85,8 @@ export function effectsSvg(
           return fire(e, id, t, wind, k, view.among && standsAmong(e) ? 'ground' : 'all');
         case 'smoke':
           return smoke(e, id, t, wind, k);
+        case 'mist':
+          return mist(e, id, view.finished ? e.start + 0.85 * e.duration : t, k);
         case 'waterfall':
           return waterfall(e, id, t, k);
         case 'waves':
@@ -222,6 +230,174 @@ function smoke(e: Effect, id: string, t: number, wind: number, k: number): strin
     out += `<circle cx='${n(px)}' cy='${n(py)}' r='${n(r)}' fill-opacity='${n(o)}'/>`;
   }
   return `<g class='smoke' fill='${color}'>${out}</g>`;
+}
+
+/** How long a mist takes to thin away once it has reached its end, as a share of `duration`. */
+const MIST_LINGER = 0.6;
+/** When its tail lets go of the start (the breath ends, the spirit leaves the floor), the same way. */
+const MIST_LETGO = 0.55;
+const MIST_STRANDS = 9;
+const MIST_STEPS = 44;
+
+/** A smooth curve sampled densely, with the distance along it to each sample. */
+interface Track {
+  pts: [number, number][];
+  at: number[];
+  length: number;
+}
+
+const TRACKS = new WeakMap<object, Track>();
+
+/** The Catmull-Rom curve through `points`, which passes through every one of them. */
+function track(points: [number, number][]): Track {
+  const known = TRACKS.get(points);
+  if (known) return known;
+  const P = (i: number) => points[Math.max(0, Math.min(points.length - 1, i))];
+  const pts: [number, number][] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b, c, d] = [P(i - 1), P(i), P(i + 1), P(i + 2)];
+    for (let s = 0; s < 12; s++) {
+      const u = s / 12;
+      const f = (j: 0 | 1) =>
+        0.5 *
+        (2 * b[j] +
+          (c[j] - a[j]) * u +
+          (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u +
+          (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u * u * u);
+      pts.push([f(0), f(1)]);
+    }
+  }
+  pts.push(points[points.length - 1]);
+  const at = [0];
+  for (let i = 1; i < pts.length; i++)
+    at.push(at[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const tr = { pts, at, length: Math.max(1e-6, at[at.length - 1]) };
+  TRACKS.set(points, tr);
+  return tr;
+}
+
+/** The point `u` (0..1) of the way along a track by length, and the unit normal there. */
+function along(tr: Track, u: number): { x: number; y: number; nx: number; ny: number } {
+  const d = clamp01(u) * tr.length;
+  let lo = 0;
+  let hi = tr.at.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (tr.at[mid] <= d) lo = mid;
+    else hi = mid;
+  }
+  const [a, b] = [tr.pts[lo], tr.pts[hi]];
+  const seg = tr.at[hi] - tr.at[lo];
+  const f = seg > 0 ? (d - tr.at[lo]) / seg : 0;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  return { x: a[0] + dx * f, y: a[1] + dy * f, nx: -dy / len, ny: dx / len };
+}
+
+const smooth = (u: number) => u * u * (3 - 2 * u);
+
+/**
+ * Mist flowing along `points`: its head sets off from the first at `start` and reaches the
+ * last after `duration`, slowing as it comes; past the middle its tail lets go of the start
+ * and follows, and the whole thins away over a little more than half `duration` again. At
+ * the end of the path it fades, so a mist sent through a smoke-hole leaves by it.
+ *
+ * Two parts, both blurred so no edge shows: a veil, a broad haze of overlapping discs, and
+ * over it a few strands, thin ribbons that weave across each other in slow waves travelling
+ * up the column, each pinched where it turns edge-on, so together they read as a twisting,
+ * curling plume rather than as puffs. The strands glow with a wide blur of themselves.
+ * Every shape carries its own fill-opacity: no group opacity, which resvg must give a canvas.
+ */
+function mist(e: Effect, id: string, t: number, k: number): string {
+  const pts = e.points ?? [];
+  if (pts.length < 2) return '';
+  const p = (t - e.start) / e.duration;
+  if (p <= 0 || p >= 1 + MIST_LINGER) return '';
+  const tr = track(pts);
+  const W = (e.width ?? 60) * k;
+  const age = t - e.start;
+  const head = easeOut(clamp01(p));
+  const tail = 0.92 * easeInOut(clamp01((p - MIST_LETGO) / (1 + MIST_LINGER - MIST_LETGO)));
+  const life = e.opacity * smooth(clamp01(p / 0.15)) * (1 - smooth(clamp01((p - 1) / MIST_LINGER)));
+  if (life < 0.005 || head - tail < 1e-3) return '';
+  // How much of it there is u of the way along: soft at its head and tail, gone at the end.
+  const body = (u: number, h: number) =>
+    smooth(clamp01((h - u) / 0.22)) *
+    smooth(clamp01((u - tail) / 0.08)) *
+    (1 - smooth(clamp01((u - 0.78) / 0.22)));
+  // Broadest a little way out, then narrowing to the end.
+  const breadth = (u: number) => W * (0.45 + 0.55 * smooth(clamp01(u / 0.25))) * (1 - 0.6 * u);
+  // The column sways slowly about its path, held at both ends so it leaves where it should.
+  // No wind: the path is the author's, and a mist is mostly indoors, where the wind is not.
+  const sway = TAU * hash01(`${id}:sway`);
+  const centre = (u: number) => {
+    const c = along(tr, u);
+    const off = W * 1.2 * u * (1 - u) * Math.sin(TAU * (0.06 * age + 0.9 * u) + sway);
+    return { ...c, x: c.x + c.nx * off, y: c.y + c.ny * off };
+  };
+  const base = e.color ?? '#e4ecf7';
+
+  let veil = '';
+  const discs = Math.min(60, Math.max(6, Math.ceil(((head - tail) * tr.length) / (W * 0.35))));
+  for (let i = 0; i <= discs; i++) {
+    const u = tail + ((head - tail) * i) / discs;
+    const o = life * 0.13 * body(u, head);
+    if (o < 0.003) continue;
+    const c = centre(u);
+    veil += `<circle cx='${n(c.x)}' cy='${n(c.y)}' r='${n(breadth(u) * 0.55)}' fill-opacity='${n(o)}'/>`;
+  }
+
+  let strands = '';
+  for (let j = 0; j < MIST_STRANDS; j++) {
+    const g = (key: string) => hash01(`${id}:strand:${j}:${key}`);
+    const tip = head - 0.1 * g('h');
+    if (tip <= tail) continue;
+    const lane = ((j + 0.5) / MIST_STRANDS - 0.5) * 0.6;
+    const amp = 0.18 + 0.22 * g('a');
+    const wave = W * (2.2 + 1.6 * g('l'));
+    const hz = 0.07 + 0.08 * g('f');
+    const thick = 0.035 + 0.05 * g('t');
+    const ph = g('p');
+    const left: string[] = [];
+    const right: string[] = [];
+    for (let s = 0; s <= MIST_STEPS; s++) {
+      const u = tail + ((tip - tail) * s) / MIST_STEPS;
+      const phase = TAU * ((u * tr.length) / wave - hz * age + ph);
+      const b = breadth(u);
+      const c = centre(u);
+      const side = b * (lane + amp * (0.6 + 0.8 * u) * Math.sin(phase));
+      const half = b * thick * (0.35 + 0.65 * (0.5 + 0.5 * Math.cos(phase))) * body(u, tip);
+      left.push(`${n(c.x + c.nx * (side + half))} ${n(c.y + c.ny * (side + half))}`);
+      right.push(`${n(c.x + c.nx * (side - half))} ${n(c.y + c.ny * (side - half))}`);
+    }
+    const o = life * (0.3 + 0.25 * g('o'));
+    strands += `<path d='M${left.join(' L')} L${right.reverse().join(' L')} Z' fill-opacity='${n(o)}'/>`;
+  }
+  if (!veil && !strands) return '';
+
+  // The filters' regions cover the whole path and the blur round it: one cut short shows an edge.
+  const glow = W * 0.22;
+  const margin = W * 1.2 + 3 * glow + 60 * k;
+  const xs = tr.pts.map((q) => q[0]);
+  const ys = tr.pts.map((q) => q[1]);
+  const region = (fid: string) =>
+    `<filter id='${fid}' filterUnits='userSpaceOnUse' x='${n(Math.min(...xs) - margin)}' y='${n(Math.min(...ys) - margin)}'` +
+    ` width='${n(Math.max(...xs) - Math.min(...xs) + 2 * margin)}' height='${n(Math.max(...ys) - Math.min(...ys) + 2 * margin)}' color-interpolation-filters='sRGB'>`;
+  return (
+    `<g class='mist'><defs>` +
+    region(`${id}-veil`) +
+    `<feGaussianBlur stdDeviation='${n(W * 0.28)}'/></filter>` +
+    region(`${id}-glow`) +
+    `<feGaussianBlur in='SourceGraphic' stdDeviation='${n(Math.max(1.2 * k, W * 0.04))}' result='soft'/>` +
+    `<feGaussianBlur in='SourceGraphic' stdDeviation='${n(glow)}' result='halo'/>` +
+    `<feMerge><feMergeNode in='halo'/><feMergeNode in='halo'/><feMergeNode in='soft'/></feMerge></filter></defs>` +
+    (veil ? `<g filter='url(#${id}-veil)' fill='${base}'>${veil}</g>` : '') +
+    (strands
+      ? `<g filter='url(#${id}-glow)' fill='${mix(base, '#ffffff', 0.6)}'>${strands}</g>`
+      : '') +
+    `</g>`
+  );
 }
 
 /**

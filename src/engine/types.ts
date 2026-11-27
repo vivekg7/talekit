@@ -506,29 +506,33 @@ export type Weather = z.infer<typeof WeatherSchema>;
 export const EffectSchema = z
   .object({
     kind: z
-      .enum(['fire', 'smoke', 'waterfall', 'waves', 'river', 'sun', 'draw'])
+      .enum(['fire', 'smoke', 'mist', 'waterfall', 'waves', 'river', 'sun', 'draw'])
       .describe(
-        "fire: burning logs with flickering flames, a glow and sparks (x, y = the middle of the base on the ground). smoke: puffs rising from x, y (a chimney top, a doused fire). waterfall: water pouring from the lip at x, y (its middle) down `height`, `width` wide, foaming and misting at the bottom. waves: the sea moving between y and y + height, rows of crests and foam washing up and back at the shore line (the bottom); x and width default to the whole frame. river: ripples and glints drifting with the current and coming and going, inside the water's outline `points` (a river, a pond, a lake; no x or y). sun: a glowing sun at x, y with slowly turning rays. draw: a line drawn on as the shot plays, through `points` in order from `start` for `duration` seconds, coloured along its length by `colors`, a glowing pen at its tip (a spirograph, a path being traced; no x or y)"
+        "fire: burning logs with flickering flames, a glow and sparks (x, y = the middle of the base on the ground). smoke: puffs rising from x, y (a chimney top, a doused fire). mist: a soft, glowing, translucent plume of curling strands flowing along `points` from the first to the last, setting off at `start`, reaching the end after `duration`, then letting go of the start and thinning away, fading out at the path's end (a breath that shines in the cold, a spirit's mist rising to a smoke-hole and out; no x or y). waterfall: water pouring from the lip at x, y (its middle) down `height`, `width` wide, foaming and misting at the bottom. waves: the sea moving between y and y + height, rows of crests and foam washing up and back at the shore line (the bottom); x and width default to the whole frame. river: ripples and glints drifting with the current and coming and going, inside the water's outline `points` (a river, a pond, a lake; no x or y). sun: a glowing sun at x, y with slowly turning rays. draw: a line drawn on as the shot plays, through `points` in order from `start` for `duration` seconds, coloured along its length by `colors`, a glowing pen at its tip (a spirograph, a path being traced; no x or y)"
       ),
     x: z.number().optional(),
-    y: z.number().optional().describe('Required except for river and draw'),
+    y: z.number().optional().describe('Required except for river, draw and mist'),
     points: z
       .array(z.tuple([z.number(), z.number()]))
       .min(3)
       .optional()
       .describe(
-        "river: the water's outline as [x, y] corners, the same polygon the scene paints the water with; the ripples stay inside it, smaller toward the top (farther off). draw: the line, in the order the pen passes; each point is reached in the same time, so put them closer where the pen should slow"
+        "river: the water's outline as [x, y] corners, the same polygon the scene paints the water with; the ripples stay inside it, smaller toward the top (farther off). mist: its path from where it comes out (a mouth, a body) to where it goes, a smooth curve through them at an even pace. draw: the line, in the order the pen passes; each point is reached in the same time, so put them closer where the pen should slow"
       ),
     start: z
       .number()
       .min(0)
       .default(0)
-      .describe('draw: when the pen sets off, in seconds into the shot'),
+      .describe(
+        'draw: when the pen sets off; mist: when it starts to come out; in seconds into the shot'
+      ),
     duration: z
       .number()
       .positive()
       .default(4)
-      .describe('draw: how long the pen takes over the whole line, in seconds'),
+      .describe(
+        'draw: how long the pen takes over the whole line; mist: how long it takes to reach the end of its path, after which it thins away over 0.6 × as long again; in seconds'
+      ),
     colors: z
       .array(z.string().regex(/^#[0-9a-fA-F]{6}$/))
       .min(1)
@@ -541,7 +545,9 @@ export const EffectSchema = z
       .min(0)
       .max(1)
       .default(1)
-      .describe('draw: how opaque the line is; below 1, lines show through where they cross'),
+      .describe(
+        'draw: how opaque the line is; below 1, lines show through where they cross. mist: how bright it is at most (it is always see-through)'
+      ),
     pen: z
       .boolean()
       .default(true)
@@ -562,7 +568,9 @@ export const EffectSchema = z
       .number()
       .positive()
       .optional()
-      .describe("waterfall (default 120), waves; draw: the line's width (default 2)"),
+      .describe(
+        "waterfall (default 120), waves; draw: the line's width (default 2); mist: how broad it is near its start, in px (default 60; a breath 20-30, a spirit's mist 120-160), narrowing toward the end"
+      ),
     height: z
       .number()
       .positive()
@@ -581,29 +589,30 @@ export const EffectSchema = z
       .string()
       .optional()
       .describe(
-        'waterfall: the water (default #7cc6ec); waves: the crests and foam (default white); river: the ripples (default #f4f7e4); smoke: the puffs; sun: the disc; draw: the line, when it has no `colors`'
+        'waterfall: the water (default #7cc6ec); waves: the crests and foam (default white); river: the ripples (default #f4f7e4); smoke: the puffs; mist: its tint, #rrggbb, its strands paler (default #e4ecf7, a cold pale blue); sun: the disc; draw: the line, when it has no `colors`'
       ),
     logs: z.boolean().default(true).describe('fire: draw the burning logs under the flames'),
     layer: z
       .enum(['far', 'stage', 'front', 'near'])
       .optional()
       .describe(
-        "Which plane it belongs to, in that plane's coordinates: far (with the far scenery), stage (on the stage behind the actors), front (on the stage in front of them), near. Default far for sun, stage for the rest"
+        "Which plane it belongs to, in that plane's coordinates: far (with the far scenery), stage (on the stage behind the actors), front (on the stage in front of them and the foreground), near. Default far for sun; for mist, on the stage over the actors but under the foreground (so it passes behind roof beams painted there); stage for the rest"
       ),
   })
   .refine(
-    (e) => e.kind === 'waves' || e.kind === 'river' || e.kind === 'draw' || e.x !== undefined,
-    'x is required except for waves, river and draw'
+    (e) => ['waves', 'river', 'draw', 'mist'].includes(e.kind) || e.x !== undefined,
+    'x is required except for waves, river, draw and mist'
   )
   .refine(
-    (e) => e.kind === 'river' || e.kind === 'draw' || e.y !== undefined,
-    'y is required except for river and draw'
+    (e) => ['river', 'draw', 'mist'].includes(e.kind) || e.y !== undefined,
+    'y is required except for river, draw and mist'
   )
   .refine(
     (e) => e.kind !== 'river' || e.points !== undefined,
     "river needs `points`, the water's outline"
   )
-  .refine((e) => e.kind !== 'draw' || e.points !== undefined, 'draw needs `points`, the line');
+  .refine((e) => e.kind !== 'draw' || e.points !== undefined, 'draw needs `points`, the line')
+  .refine((e) => e.kind !== 'mist' || e.points !== undefined, 'mist needs `points`, its path');
 export type Effect = z.infer<typeof EffectSchema>;
 
 /**
@@ -710,7 +719,7 @@ export const SceneSchema = z.object({
     .array(EffectSchema)
     .default([])
     .describe(
-      'Moving things placed in the scene that the engine animates: fire, smoke, waterfall, waves, river, sun, and lines drawn on as the shot plays (draw). Draw what does not move (the rock face, the beach, the fire pit stones) yourself'
+      'Moving things placed in the scene that the engine animates: fire, smoke, mist, waterfall, waves, river, sun, and lines drawn on as the shot plays (draw). Draw what does not move (the rock face, the beach, the fire pit stones) yourself'
     ),
   lights: z
     .array(

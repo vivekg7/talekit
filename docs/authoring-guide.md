@@ -1013,6 +1013,19 @@ omits goes away.
   `y`: those behind it (feet higher) and what they hold out are behind the
   flames; a prop cast at its spot (a flare) is in front.
 - `smoke`: where it comes out; puffs rise and drift with the wind.
+- `mist`: a soft, glowing, see-through plume of curling strands, for a
+  breath that shines in the cold or a spirit rising (not a chimney: that
+  is `smoke`). `points` = its path in order, from where it comes out (a
+  mouth, a body) to where it goes; it flows at an even pace along a
+  smooth curve through them. Its head sets off at `start` (s) and reaches
+  the end after `duration`; past the middle its tail lets go of the start
+  and follows, and it thins away over 0.6 × `duration` more, fading out
+  at the path's end (end it in the smoke-hole and it leaves by it).
+  `width` (default 60) is how broad it is near the start, narrowing
+  toward the end; `opacity` its brightness; `color` (`#rrggbb`, default
+  `#e4ecf7`) its tint. The wind does not move it. By default it is drawn
+  over the actors and under the `foreground`, so roof beams painted there
+  pass in front of it; `"layer": "stage"` puts it behind the actors.
 - `waterfall`: mid-lip; pours down `height` to foam and mist.
 - `waves`: `y` the sea's far edge, `height` its depth; crests, swell, foam
   up the shore.
@@ -1035,9 +1048,20 @@ omits goes away.
   "width": 2.2, "fixedWidth": true, "opacity": 0.92 }
 ```
 
+A breath over a sleeper (mouth to just past his face, ~80 px, 3 s), and a
+spirit's mist from a kneeling woman's place up to the smoke-hole:
+
+```json
+{ "kind": "mist", "points": [[278, 517], [268, 538], [280, 560], [292, 582], [302, 598]],
+  "start": 2, "duration": 3, "width": 24 }
+{ "kind": "mist", "points": [[862, 570], [838, 480], [868, 405], [805, 335], [705, 300],
+  [660, 230], [624, 160], [603, 100], [600, 62]], "start": 1, "duration": 5.5, "width": 140 }
+```
+
 `size` scales fire (1 ≈ a 110 px campfire), smoke and sun; `color`
 recolours water, foam, smoke or sun. `layer`: `far` default for the sun,
-`stage` (behind actors) for the rest, `front` (before actors), `near`.
+`stage` (behind actors) for the rest (mist: over the actors, under the
+`foreground`), `front` (before actors and the `foreground`), `near`.
 Waves on a sea in `far` need `"layer": "far"`. Paint the sea, pool and
 fire pit yourself. The anchor sheet shows the empty scene at a few moments.
 

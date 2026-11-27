@@ -935,6 +935,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
   }
   while (stood < standing.length) world += standing[stood++].svg;
   world += firelight(fires, w);
+  world += fx('over');
   if (scene.foreground) world += `<g class='foreground'>${sway(scene.foreground)}</g>`;
   world += onWater;
   world += fx('front');

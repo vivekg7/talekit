@@ -886,7 +886,7 @@ export function sceneSheetSvg(project: Project, scene: Scene): string {
   const art = cullOffFrame(
     (scene.far ? `<g>${scene.far}</g>` : '') +
       fx('far') +
-      `<g>${scene.svg}</g>${fx('stage')}${ghost}` +
+      `<g>${scene.svg}</g>${fx('stage')}${ghost}${fx('over')}` +
       (scene.foreground ? `<g>${scene.foreground}</g>` : '') +
       fx('front') +
       (scene.near ? `<g>${scene.near}</g>` : '') +
