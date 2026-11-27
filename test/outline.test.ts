@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { characterBody } from '../src/engine/actor.js';
 import { emptyPose } from '../src/engine/motion.js';
-import { outlineUnderlay } from '../src/engine/outline.js';
+import { OUTLINE_PX, outlineUnderlay } from '../src/engine/outline.js';
+import { rigOf } from '../src/engine/rigs.js';
 import { CharacterSchema } from '../src/engine/types.js';
 import { LIBRARY } from '../src/library/index.js';
 
@@ -67,6 +68,17 @@ describe('the outline on a character', () => {
     const tall = widths(characterBody(blob({ height: 400 }), emptyPose(), null));
     expect(small.body * 100).toBeCloseTo(tall.body * 400);
     expect(small.eyes).toBeCloseTo(small.body / 2);
+  });
+
+  it('is one pen across rigs: a 32 px prop gets the line a library child does', () => {
+    // A bouquet in the 200 box of the simple rig, against a child in the 400 box of the
+    // humanoid: box units differ six-fold, the line on screen must not.
+    const prop = blob({ height: 32 });
+    const kid = LIBRARY.characters.kid;
+    const onScreen = (c: typeof kid, part: string) =>
+      (widths(characterBody(c, emptyPose(), null))[part] * c.height) / rigOf(c).height;
+    expect(onScreen(prop, 'body')).toBeCloseTo(onScreen(kid, 'head'));
+    expect(onScreen(prop, 'body')).toBeCloseTo(2 * OUTLINE_PX);
   });
 
   it("joins a quadruped's head and near legs to its body: their line goes under it", () => {

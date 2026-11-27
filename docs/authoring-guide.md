@@ -622,11 +622,16 @@ undefined token is an error. Define `line` (outline colour) to use
 An **outlined cartoon**: flat, bold, round colour shapes with a dark line.
 The library characters are the bar; read one before drawing.
 
-- **No outlines**: the engine outlines every part (same screen width for
-  all, thinner on `eyes`/`mouth`, `colors.line`, default `#2e2633`); shapes
-  in one part merge; overlapping parts get a line where they cross; a
-  quadruped's head and near legs join the body. `"outline": false` only
-  for a glow or ghost.
+- **No outlines**: the engine outlines every part with one pen
+  (`colors.line`, default `#2e2633`; thinner on `eyes`/`mouth`): 3.4 px at
+  scale 1 for every actor whatever its `height`, thinner further back and
+  wider as the camera zooms in, like the rest of the stage. Shapes in one
+  part merge, and a gap between them narrower than two lines fills with
+  line, so a prop whose detail is finer than the line (petals and stems on
+  a 30 px bouquet) turns into a dark blob: draw small things as a few bold
+  shapes.
+  Overlapping parts get a line where they cross; a quadruped's head and
+  near legs join the body. `"outline": false` only for a glow or ghost.
 - **No shading**: the engine darkens each part away from the light (the
   scene's sun, else top left, or a near `fire` with a warm rim).
   `"shade": false` only for a glow or flat sign.

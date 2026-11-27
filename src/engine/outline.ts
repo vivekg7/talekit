@@ -6,7 +6,8 @@
  *
  * How: before a part is drawn, a copy of it is drawn in the line colour with every filled
  * shape (and every thick stroke, which is how limbs are drawn) widened by the line width.
- * The copy sits under the part, so only the rim shows. Because the copy is per part, a near
+ * The copy sits under the part, so only the rim shows, wholly outside the fill: two shapes of
+ * one part closer than two lines are joined by line. Because the copy is per part, a near
  * arm gets a line where it crosses the torso, while shapes inside one part merge into one
  * silhouette. A rig can fuse a part into another (`Rig.fuse`: a quadruped's head and neck
  * into its body), and then its copy goes down under that part instead, with no line between.
