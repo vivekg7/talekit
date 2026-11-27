@@ -1126,7 +1126,11 @@ Paint shadows of painted things falling the same way.
 Default durations in brackets.
 
 - `walk` / `run` (distance ÷ 220 / ÷ 420): planted-foot cycle to `to`,
-  easing in and out; four legs gallop.
+  easing in and out; four legs gallop. A person's run has a flight between
+  steps: off the ground the heel kicks up behind (the shin near level, the
+  thigh still back), then the knee drives up in front and the shin reaches
+  out to land; the body sinks onto each step and rises through the flight,
+  and the arms pump folded, widest as each foot lands.
 - `move` (distance ÷ 300): glide with no cycle (boat, sledge, ghost); never
   a prop to a hand or shelf, nor a walker through the air.
 - `fall` (from the height): drops under gravity to the ground below, one

@@ -509,7 +509,7 @@ export function basePose(
     case 'run': {
       const run = loco === 'run';
       if (humanoid) {
-        const { phi, env } = stride(rig, p, loco, t, travel);
+        const { phi, env, swing } = stride(rig, p, loco, t, travel);
         // On the move a person turns further toward the way they go than standing.
         p.yaw = 1 + (run ? 0.5 : 0.35) * env;
         // Each arm swings against the leg on its side, from the shoulder, and bends at the
@@ -521,16 +521,20 @@ export function basePose(
         // back, folding only half as far again as it comes forward: at 0.8 of the leg, with
         // the forearm folding 0.9 of the swing, the arms flailed out wide at each step, the
         // front hand a forearm's length ahead of where a walker's (Gemini's) hangs.
+        // A runner's arms answer the leg's plain swing, not its kick: at their widest as the
+        // foot lands, the arm behind thrown well back and the one in front held up, folded
+        // tight with the fist at the chest. Following the thigh, which drives up in front
+        // late, the arm on its side flung back past 65° mid-flight.
         const [left, right] = sideways(rig, 'legL', 'legR');
         const [leftArm, rightArm] = sideways(rig, 'armL', 'armR');
         for (const [arm, leg] of [
           [leftArm, left],
           [rightArm, right],
         ]) {
-          const a = run ? 6 * env - p.rot[leg]! : -0.6 * p.rot[leg]!;
+          const a = run ? 10 * env - 30 * swing[leg] : -0.6 * p.rot[leg]!;
           p.rot[arm] = a;
           const rest = restBend(rig, arm);
-          p.bend[arm] = run ? rest + (-72 + 0.4 * a) * env : rest - 0.5 * Math.max(0, -a);
+          p.bend[arm] = run ? rest + (-110 + 0.6 * a) * env : rest - 0.5 * Math.max(0, -a);
         }
         p.rot.torso = (run ? 9 : 3) + (run ? 2 : 1) * Math.cos(2 * phi);
         p.rot.head = -(run ? 6 : 2) - (run ? 2 : 1) * Math.cos(2 * phi);

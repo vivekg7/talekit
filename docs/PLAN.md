@@ -173,6 +173,17 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
 - **Planted feet**: the leg cycle runs on distance, not the clock, and is
   shortened to fit whole half cycles into a move, so any duration works with
   no speed limit and a walk starts and ends with the legs together.
+- **A run is not a fast walk** (`Gait.kick`). It once lifted each swinging
+  foot straight up under the hips, vaulted the body over a straight planted
+  leg (highest at mid-stance, as a walk) and shot it up by the hop within a
+  frame of take-off. Gemini's runners, like real ones and the animation
+  run's contact pose, land on a near-straight leg with the other heel kicked
+  up behind, shin about level, thigh still back. So the swing folds the knee
+  early and drives the thigh forward late, the body sinks onto each step and
+  rises through the flight at a steady speed either side of take-off, and the
+  arms answer the leg's plain swing rather than the thigh's, so they are
+  widest as a foot lands. Eurydice's and a nymph's runs against Gemini's
+  pictures: joints 53.8 -> 59.6 and 31.3 -> 46.8.
 - **Springs** integrate at 120 Hz from the shot's start and are cached per
   shot, so a frame renders the same alone or in order; a teleport or a facing
   flip is a cut, not a push.

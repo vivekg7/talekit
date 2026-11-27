@@ -134,6 +134,54 @@ describe('planted feet', () => {
   });
 });
 
+describe('the run', () => {
+  const rig = rigOf(LIBRARY.characters.kid);
+  // Two cycles of a steady run, as a sheet draws it.
+  const cycle = Array.from({ length: 96 }, (_, i) => basePose(rig, 'run', i / 96, 0));
+  const legs = ['legL', 'legR'];
+  // The shin's slant from straight down, positive back: the thigh's turn and the knee's.
+  const shin = (p: ReturnType<typeof basePose>, leg: string) => p.rot[leg]! + (p.bend[leg] ?? 0);
+
+  it('kicks the heel up behind: the thigh back and the shin near level', () => {
+    const kicked = cycle.some((p) => legs.some((l) => p.rot[l]! > 5 && shin(p, l) > 70));
+    expect(kicked).toBe(true);
+  });
+
+  it('drives the knee up in front, further forward than the foot lands', () => {
+    // A foot lands with its leg as far forward as a stride swings it (0.8 of the gait's 40°).
+    const forward = Math.min(...cycle.flatMap((p) => legs.map((l) => p.rot[l]!)));
+    expect(forward).toBeLessThan(-32 - 5);
+    // With the knee high the shin hangs from it, folded under, not reaching out flat.
+    const high = cycle.flatMap((p) => legs.filter((l) => p.rot[l]! < -32).map((l) => shin(p, l)));
+    expect(Math.min(...high)).toBeGreaterThan(-45);
+  });
+
+  it('pumps the arms widest as a foot lands: its own side back, the other forward', () => {
+    let landings = 0;
+    const down = (p: ReturnType<typeof basePose>) =>
+      footPoint(rig, p, 'legR')[1] > rig.height - 0.01;
+    cycle.forEach((p, i) => {
+      // The first moment the right foot is down.
+      if (!down(p) || down(cycle[(i + cycle.length - 1) % cycle.length])) return;
+      landings++;
+      expect(p.rot.armR).toBeGreaterThan(30);
+      expect(p.rot.armL).toBeLessThan(-5);
+    });
+    expect(landings).toBeGreaterThan(0);
+    // Not thrown back further as the knee on its side drives up in front, mid-flight.
+    expect(Math.max(...cycle.map((p) => p.rot.armR!))).toBeLessThan(50);
+  });
+
+  it('leaves both feet off the ground between steps', () => {
+    let flying = 0;
+    for (const p of cycle) {
+      const ys = legs.map((l) => footPoint(rig, p, l)[1]);
+      if (Math.max(...ys) < rig.height - 2) flying++;
+    }
+    expect(flying).toBeGreaterThan(10);
+  });
+});
+
 describe('weight and follow-through', () => {
   it('turns through a squash instead of mirroring in one frame', () => {
     const p = project([

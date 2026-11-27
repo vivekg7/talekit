@@ -39,6 +39,13 @@ interface Gait {
    * of a few units turns into a deep bend, so they stay straight and slide instead.
    */
   give: boolean;
+  /**
+   * A runner's swing (degrees): how far the knee folds to kick the heel up behind, how much
+   * further forward than the foot lands the thigh drives the knee, and how much longer the
+   * thigh stays back off the ground. With it the body springs as a runner's does: lowest at
+   * mid-stance, highest in the flight.
+   */
+  kick?: [number, number, number];
 }
 
 const GAITS: Partial<Record<Rig['name'], Partial<Record<'walk' | 'run', Gait>>>> = {
@@ -61,11 +68,16 @@ const GAITS: Partial<Record<Rig['name'], Partial<Record<'walk' | 'run', Gait>>>>
       cadence: 2.2,
       minSwing: 12,
       maxSwing: 40,
-      bob: 0.7,
+      // A third of the drop a straight leg reaching the ground asks, the leg stretching the
+      // rest: with all of it the planted knee folded past 60° at mid-stance, a crouching run,
+      // where Gemini's runner lands on a straight leg and keeps it nearly so.
+      bob: 0.35,
       lift: 30,
-      hop: 16,
-      dip: 7,
+      // The flight's rise follows from the dip (see `springY`).
+      hop: 0,
+      dip: 4,
       give: true,
+      kick: [95, 30, 12],
     },
   },
   // Walk in diagonal pairs (near front with far hind); gallop with the hind pair landing
@@ -136,6 +148,21 @@ function restAngle(rig: Rig, leg: string): number {
   const knee = rig.bends[leg];
   return knee ? Math.atan2(-(knee[0] - pivot[0]), knee[1] - pivot[1]) : 0;
 }
+
+/**
+ * The kick's fold through the swing, 0..1: quick off the ground, most a third of the way
+ * through, and opening out smoothly into the landing. By a sixth of the way, the thigh still
+ * well back, it is at 0.6, the shin about level behind: Gemini's runner as the other foot lands.
+ */
+const kickFold = (q: number): number => (q ** 1.3 * (1 - q) ** 2.2) / (0.37 ** 1.3 * 0.63 ** 2.2);
+/**
+ * The knee's drive forward through the swing, 0..1: late, most at 0.7, so the thigh is still
+ * back while the heel kicks up and comes ahead of the landing only once the shin has folded.
+ */
+const kneeDrive = (q: number): number => (q ** 2.8 * (1 - q) ** 1.2) / (0.7 ** 2.8 * 0.3 ** 1.2);
+
+/** Over what share of a run's swing, at either end, a leg lets go of its stretch. */
+const REACH = 0.15;
 
 const RAD = Math.PI / 180;
 const frac = (v: number): number => v - Math.floor(v);
@@ -345,8 +372,18 @@ interface Legs {
   /** Per leg: on the ground, and how high a swinging foot should clear the line. */
   stance: Record<string, boolean>;
   clear: Record<string, number>;
+  /**
+   * Per swinging leg, 0..1: how far it still stretches down to the line (a run's, just off
+   * the ground or about to land), so the foot leaves and meets it as the leg it was planted on.
+   */
+  reach: Record<string, number>;
   /** 0..1 through the current stance, for the give after contact. */
   contact: number;
+  /**
+   * Per leg, where a plain swing would have it, as a share of the stride: -1 forward as its
+   * foot lands, 1 back as it leaves the ground. What the arms answer.
+   */
+  swing: Record<string, number>;
 }
 
 /** Leg angles at a phase, each leg's absolute angle turned back into its parent's frame. */
@@ -354,7 +391,16 @@ function legsAt(rig: Rig, pl: Plan, phase: number): Legs {
   const { gait } = pl;
   const A = Math.asin(pl.sinA) / RAD;
   const body = gait.rock ? gait.rock[0] * Math.sin(TAU * phase + gait.rock[1]) : 0;
-  const out: Legs = { rot: {}, bend: {}, body, stance: {}, clear: {}, contact: 1 };
+  const out: Legs = {
+    rot: {},
+    bend: {},
+    body,
+    stance: {},
+    clear: {},
+    reach: {},
+    contact: 1,
+    swing: {},
+  };
   for (const [leg, landing] of Object.entries(gait.legs)) {
     const lp = frac(phase - landing);
     let abs: number;
@@ -362,6 +408,7 @@ function legsAt(rig: Rig, pl: Plan, phase: number): Legs {
       // Down: sin(angle) falls linearly with travel, so the foot keeps still.
       const s = lp / gait.duty;
       abs = Math.asin(pl.sinA * (2 * s - 1)) / RAD;
+      out.swing[leg] = 2 * s - 1;
       out.stance[leg] = true;
       out.contact = Math.min(out.contact, s);
     } else {
@@ -369,6 +416,21 @@ function legsAt(rig: Rig, pl: Plan, phase: number): Legs {
       abs = A * Math.cos(Math.PI * q);
       out.stance[leg] = false;
       out.clear[leg] = gait.lift * Math.sin(Math.PI * q) * pl.env;
+      out.swing[leg] = Math.cos(Math.PI * q);
+      if (gait.kick) {
+        // Off the ground the heel flicks up behind, the shin folding to near level while the
+        // thigh is still back; then the knee drives up in front, past where the foot will land,
+        // the shin hanging folded under it, and last the shin swings out to reach the ground.
+        // Lifting the foot straight up instead, as a walk does, left the heel under the hips.
+        const [fold, knee, hold] = gait.kick;
+        abs += (hold * kickFold(q) - knee * kneeDrive(q)) * pl.env;
+        out.bend[leg] = fold * pl.env * kickFold(q);
+        // A planted leg stretches to the ground where the body sits higher than a straight
+        // leg reaches. Let go of all at once, its foot sprang up by that stretch at take-off
+        // and snapped down by it at landing; it lets go steadily from the moment the foot is
+        // off, then gently, so the foot is clear of the ground as soon as it leaves it.
+        out.reach[leg] = (1 - clamp01(Math.min(q, 1 - q) / REACH)) ** 2;
+      }
     }
     let turn = abs;
     if (rig.sprawl && rig.bends[leg]) {
@@ -414,10 +476,32 @@ function stanceDrop(rig: Rig, pl: Plan, phase: number): number {
 }
 
 /**
+ * A runner's height (`Gait.kick`): one bounce a step, sinking on the planted leg to its lowest
+ * at mid-stance and rising through the flight, at the same speed either side of take-off and
+ * landing. With a walk's vault over a straight leg the body rose at mid-stance and sank at both
+ * ends, then shot up into the flight by the gait's hop within a frame or two.
+ */
+function springY(rig: Rig, pl: Plan): number {
+  const { gait } = pl;
+  const lands = Object.values(gait.legs);
+  const since = Math.min(...lands.map((o) => frac(pl.phase - o)));
+  // Landing: as low as the straight leg reaching for the ground needs, as far as the body shows.
+  const contact = gait.bob * stanceDrop(rig, pl, pl.phase - since + 1e-6);
+  const flight = 0.5 - gait.duty;
+  const sink =
+    since < gait.duty
+      ? gait.dip * Math.sin((Math.PI * since) / gait.duty)
+      : -gait.dip * (flight / gait.duty) * Math.sin((Math.PI * (since - gait.duty)) / flight);
+  // Feet together at either end of the move, where the body stands as tall as at rest.
+  return (contact + sink) * pl.env;
+}
+
+/**
  * Pose the legs and body for a walk or run: planted feet stay put on the base line, the
  * body rises, falls (and flies in a flight phase), and the knees or a slide into the body
  * (`give`) make up the difference. Returns the phase in radians for secondary motion, and
- * how far into full stride the move is (0 with the legs together), so it settles with them.
+ * how far into full stride the move is (0 with the legs together), so it settles with them,
+ * and each leg's plain swing (without a run's kick) as a share of the stride.
  */
 export function stride(
   rig: Rig,
@@ -425,7 +509,7 @@ export function stride(
   loco: 'walk' | 'run',
   t: number,
   travel?: Travel
-): { phi: number; env: number } {
+): { phi: number; env: number; swing: Record<string, number> } {
   const gait = gaitOf(rig, loco)!;
   const pl = plan(rig, gait, t, travel);
   const legs = legsAt(rig, pl, pl.phase);
@@ -434,7 +518,8 @@ export function stride(
   const down = Object.keys(ys).filter((l) => legs.stance[l]);
 
   let dy: number;
-  if (down.length) {
+  if (gait.kick) dy = springY(rig, pl);
+  else if (down.length) {
     const give = gait.dip * Math.sin(Math.PI * Math.min(1, legs.contact / 0.4)) * pl.env;
     dy = gait.bob * (H - Math.min(...down.map((l) => ys[l]))) + give;
   } else {
@@ -454,7 +539,9 @@ export function stride(
     pose.rot[leg] = rot;
     if (leg in legs.bend) pose.bend[leg] = legs.bend[leg];
     const y = ys[leg] + dy;
-    const shift = legs.stance[leg] ? H - y : Math.min(0, H - legs.clear[leg] - y);
+    const lift = Math.min(0, H - legs.clear[leg] - y);
+    const reach = Math.max(0, H - y) * (legs.reach[leg] ?? 0);
+    const shift = legs.stance[leg] ? H - y : lift < 0 ? lift : reach;
     // A planted leg also cancels the sideways drift of its hip or shoulder when the body
     // rocks, so the foot stays exactly where it landed.
     const pivot = rigPart(rig, leg).pivot;
@@ -473,7 +560,7 @@ export function stride(
     ];
     if (bends) raiseFoot(rig, pose, leg, -shift);
   }
-  return { phi: TAU * pl.phase, env: pl.env };
+  return { phi: TAU * pl.phase, env: pl.env, swing: legs.swing };
 }
 
 /**
