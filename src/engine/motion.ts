@@ -631,6 +631,8 @@ function settle(u: number, a = 0.2, b = 0.2): number {
  * timeline moves the actor across the ground only during the flight.
  */
 export const JUMP = { launch: 0.2, land: 0.82, height: 90 };
+/** How far through a jump the far arm trails the near one. */
+const JUMP_LAG = 0.06;
 /** A pointing arm's elbow: this share of its bend at rest (`restBend`), all but straight. */
 const POINT_BEND = 0.75;
 
@@ -2105,9 +2107,16 @@ export function applyVerb(
         // Knees bend into a crouch, arms swing back, then throw up.
         pose.dy += 26 * crouch;
         pose.rot.torso = (pose.rot.torso ?? 0) + 10 * crouch;
-        pose.rot.armL = 40 * crouch - 140 * air;
-        pose.rot.armR = 40 * crouch - 140 * air;
-        pose.bend.armL = pose.bend.armR = -20 * crouch - 8 * (1 - air);
+        // The holding arm leads, thrown high and straight; the other follows a beat behind,
+        // lower and bent, so the two never move as one.
+        const near = holdArmOf(rig);
+        const farArm = otherArmOf(rig);
+        const late = jumpBeats(Math.max(0, u - JUMP_LAG));
+        pose.rot[near] = 40 * crouch - 150 * air;
+        pose.bend[near] = -16 * crouch + 0.75 * restBend(rig, near) * (1 - air);
+        pose.rot[farArm] = 28 * late.crouch - 105 * late.air;
+        pose.bend[farArm] =
+          -40 * late.crouch + restBend(rig, farArm) * (1 - late.air) - 34 * late.air;
         // In the air the knees bend and the feet tuck back under the body.
         pose.rot.legL = -24 * air;
         pose.rot.legR = 4 * air;

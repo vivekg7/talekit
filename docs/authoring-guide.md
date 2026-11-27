@@ -1133,7 +1133,8 @@ Default durations in brackets.
   bounce (a vase off a shelf, a mango off a branch).
 - `fly` (distance ÷ 260): move with a wobble, beating `flaps`; `to` may be
   in the sky.
-- `jump` (0.8 s): crouch, leap in place or to `to`, land with a give.
+- `jump` (0.8 s): crouch, leap in place or to `to`, land with a give; the
+  holding arm thrown up high, the other a beat behind it, lower and bent.
 - `climb` (distance ÷ 70): up or down a ladder or trunk to `to`, hand over
   hand, back to the viewer (four legs: tipped up the slope, walking).
 - `wave`, `point` (1.5 s): the holding arm (`hand` names the other) or

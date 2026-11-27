@@ -165,6 +165,25 @@ describe('gestures', () => {
     expect(arm(6.5)).toBeGreaterThan(-10);
   });
 
+  it('jumps with the holding arm thrown up first and the other after it, lower and bent', () => {
+    const rig = RIGS.humanoid;
+    const at = (u: number) => {
+      const p = basePose(rig, 'idle', 0, 0);
+      applyVerb(rig, p, 'jump', u);
+      return p;
+    };
+    // Never the same pose: turned or bent apart all the way through.
+    for (const u of [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.8]) {
+      const p = at(u);
+      const apart = Math.abs(p.rot.armR! - p.rot.armL!) + Math.abs(p.bend.armR! - p.bend.armL!);
+      expect(apart).toBeGreaterThan(10);
+    }
+    // Up at the top, the near arm high over the head; the same every time.
+    expect(at(0.5).rot.armR!).toBeLessThan(-140);
+    expect(at(0.5).rot.armL!).toBeGreaterThan(at(0.5).rot.armR! + 30);
+    expect(at(0.5)).toEqual(at(0.5));
+  });
+
   it('nods the head up and down, and shakes it side to side', () => {
     const p = solo('kid', [
       { t: 1, actor: 'kid', do: 'nod' },
