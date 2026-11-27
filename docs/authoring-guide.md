@@ -1245,7 +1245,9 @@ carrier.
 "baans-lamba", "attach": "birbal", "hand": "far" }` and the short piece
   in the holding hand. A `give` or `putdown` reaches with the hand it is
   in, and a `hold`, `wipe` or `strike` naming that hand puts a tool in it
-  to work; digs and sails work with the holding hand only.
+  to work; digs and sails work with the holding hand only. Sat, the
+  carrying hand rests on the lap with what it holds (a fruit in the lap,
+  not held out).
 - **Wherever the arm is**: the grip stays in the hand through every verb
   and through an arm pose drawn in another position, once that variant
   says where its hand is (`hands`, see the humanoid rig). Hold a stick up

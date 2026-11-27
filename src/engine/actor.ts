@@ -1,5 +1,5 @@
 import { linkAngles, linkFor, type Link } from './chain.js';
-import { clamp01, easeInOut, easeOut, hash01 } from './easing.js';
+import { clamp01, easeInOut, easeOut, hash01, lerp } from './easing.js';
 import { bendCloth } from './cloth.js';
 import {
   bodyWidth,
@@ -81,12 +81,14 @@ export function poseFor(actor: ActorState, t: number): Pose {
   // its hand is busy the rig's arm is posed instead.
   const busy = handsBusy(rig, actor, loco, holds);
   sitPosture(actor.character, rig, pose, actor.face, busy);
-  // Carrying: the arm that holds hangs a little forward and swings less, under the weight.
-  // Climbing, both hands are on the rungs and what the near one holds goes up with it.
+  // Carrying: the arm that holds hangs a little forward and swings less, under the weight;
+  // sat, it rests where the sit put it, what it holds in the lap. Climbing, both hands are
+  // on the rungs and what the near one holds goes up with it.
   if (loco !== 'climb') {
+    const sat = actor.sit > 0 ? easeInOut(actor.sit) : 0;
     for (const arm of holds) {
-      pose.rot[arm] = 0.35 * (pose.rot[arm] ?? 0) - 12;
-      pose.bend[arm] = restBend(rig, arm) - 12;
+      pose.rot[arm] = lerp(0.35 * (pose.rot[arm] ?? 0) - 12, pose.rot[arm] ?? 0, sat);
+      pose.bend[arm] = lerp(restBend(rig, arm) - 12, pose.bend[arm] ?? 0, sat);
     }
   }
   const head = rig.name === 'simple' ? 'body' : 'head';

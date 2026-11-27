@@ -994,7 +994,7 @@ describe('postures', () => {
     expect(p.rot.armR!).toBeLessThan(-85);
   });
 
-  it('gives a drawn sitting arm back to the rig while it carries or a verb takes it', () => {
+  it('rests what it carries in the lap, sat, and gives a drawn sitting arm back to the rig', () => {
     const lantern = CharacterSchema.parse({
       id: 'lantern',
       name: 'Lantern',
@@ -1021,12 +1021,18 @@ describe('postures', () => {
       p.shots[0].cast.lantern = { ...p.shots[0].cast.kid, at: { x: 260, y: 640 } };
       return poseFor(actorAt(p, 'kid', 2), 2);
     };
-    // Empty-handed the arm is drawn sitting; carrying, the rig's arm holds it.
+    // Empty-handed the arm is drawn sitting; carrying, the rig's arm rests on the lap
+    // holding it, where the sit put the hand, not held out in front.
     const empty = sat(false);
     expect(empty.posed?.parts).toContain('armR');
     const carrying = sat(true);
     expect(carrying.posed?.parts).not.toContain('armR');
     expect(carrying.posed?.parts).toContain('legR');
+    const rig = rigOf(kid);
+    const rest = basePose(rig, 'idle', 0, 0);
+    applyVerb(rig, rest, 'sit', 1, 100);
+    expect(carrying.rot.armR).toBeCloseTo(rest.rot.armR!, 0);
+    expect(carrying.bend.armR).toBeCloseTo(rest.bend.armR!, 0);
     // Pointing, the drawn arm gives way too.
     const pointing = sat(false, [{ t: 1, actor: 'kid', do: 'point', duration: 3 }]);
     expect(pointing.posed?.parts).not.toContain('armR');
