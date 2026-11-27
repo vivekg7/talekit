@@ -142,6 +142,12 @@ export const CharacterSchema = z.object({
           .boolean()
           .default(false)
           .describe('Drawn just in front of `from` (default: just behind it)'),
+        behind: z
+          .string()
+          .optional()
+          .describe(
+            "Drawn just behind this part instead of `from`, still moving with `from`: wings hung from the torso at the shoulders, `behind` the far arm ('armL', or 'armR' for a body with `nearArm: 'armL'`), go behind both arms and the legs without swinging with an arm"
+          ),
         cloth: z
           .boolean()
           .optional()

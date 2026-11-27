@@ -207,6 +207,13 @@ export function validateCharacter(c: Character): Problem[] {
         `hangs '${name}' from '${h.from}', which is neither a ${c.rig} part nor hung itself, or hangs from '${name}' again`
       );
     if (!c.parts[name]) warn(where, `hangs names '${name}', which has no part`);
+    if (h.behind !== undefined && (!rig.parts[h.behind] || h.behind === name))
+      error(
+        where,
+        `hangs '${name}' behind '${h.behind}', which is neither a ${c.rig} part nor hung itself (nor '${name}')`
+      );
+    if (h.behind !== undefined && h.front)
+      error(where, `hangs '${name}' both \`front\` and \`behind\`: give one`);
   }
   if (rig.expected.length) {
     for (const p of rig.expected)

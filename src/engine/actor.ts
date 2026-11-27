@@ -940,8 +940,12 @@ function hungBehind(rig: Rig, name: string): boolean {
  * Where a part is drawn, back to front. Facing the viewer, a part hung behind the head goes
  * just behind the torso: a plait down the back is hidden by the body, not laid over it.
  */
-function zOf(rig: Rig, pose: Pose, name: string, nearArm = 'armR'): number {
+function zOf(rig: Rig, pose: Pose, name: string, nearArm = 'armR', depth = 0): number {
   if (pose.toward && hungBehind(rig, name)) return rig.parts.torso.z - 0.05;
+  // Hung behind another part than its parent: behind that one wherever it is drawn now.
+  const under = rig.parts[name]?.under;
+  if (under && rig.parts[under] && depth < 8)
+    return zOf(rig, pose, under, nearArm, depth + 1) - 0.05;
   // A body drawn three-quarters (`Character.nearArm`) has its near shoulder on the left:
   // the arms trade places in depth, until it is seen from behind.
   const z =

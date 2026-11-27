@@ -160,8 +160,9 @@ to `height` px, puts its bottom-centre on the anchor and mirrors it for
 
 Draw order (back → front): `armL`, `skirtBack`, `legL`, `legR`, `skirt`, `torso` (required),
 extras, `head`, `face`, `eyes`, `mouth`, `armR` (near arm: waves, points).
-A `hangs` part draws next to its parent; one hung behind the head (a
-plait) goes behind the torso while walking toward the viewer.
+A `hangs` part draws next to its parent (or `behind` a part it names); one
+hung behind the head (a plait) goes behind the torso while walking toward
+the viewer.
 
 Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
 `farmer` (pagdi, dhoti), `grandpa` (bald, glasses, waistcoat), `grandma`
@@ -508,7 +509,12 @@ a ringed point ([Caught](#caught-catch)), which stops its swinging.
 `hangs` places a part the rig lacks: `from` (its parent part) and `at`
 (the point it turns about); drawn just behind the parent (`"front": true`:
 in front). Draw it hanging from `at`, reaching into the parent (linted).
-Hung parts may hang from hung parts.
+Hung parts may hang from hung parts. `"behind": "<part>"` draws it just
+behind another part while it still moves with `from`: wings tied on at
+the shoulders hang from the torso `behind` the far arm (`armL`, or `armR`
+with `"nearArm": "armL"`), so they sit behind both arms and the legs and
+never swing with an arm. The depth follows that part, arms trading places
+in a three-quarter body included.
 
 ```json
 "hangs": {

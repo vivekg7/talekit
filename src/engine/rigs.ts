@@ -10,6 +10,8 @@ interface RigPart {
   z: number;
   /** Hung as cloth (`hangs` with `cloth`): see springs.ts and cloth.ts. */
   cloth?: boolean;
+  /** Drawn just behind this part, wherever it is drawn this pose (`hangs` with `behind`). */
+  under?: string;
 }
 
 export interface Rig {
@@ -646,6 +648,11 @@ function hungRig(character: Pick<Character, 'rig' | 'hangs'>): Rig {
         .map((leg) => base.parts[leg]?.z)
         .filter((z) => z !== undefined);
       if (legs.length) parts[name].z = Math.min(...legs) - 0.05;
+    }
+    if (h.behind) {
+      parts[name].under = h.behind;
+      const under = place(h.behind, seen);
+      if (under) parts[name].z = under.z - 0.05;
     }
     joints.push({ part: name, into: h.from, pivot: true });
     return parts[name];

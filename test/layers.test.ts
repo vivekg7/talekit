@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { characterBody } from '../src/engine/actor.js';
 import { composeFrame } from '../src/engine/compose.js';
+import { emptyPose } from '../src/engine/motion.js';
 import { splitFingers, spanAt, verticalExtent } from '../src/engine/svg.js';
 import { CharacterSchema, ShotSchema, type Character, type Project } from '../src/engine/types.js';
 import { LIBRARY } from '../src/library/index.js';
 import { lintCharacter } from '../src/project/construction.js';
+import { validateCharacter } from '../src/project/validate.js';
 import { characterSheetSvg } from '../src/render/sheets.js';
 
 describe('measuring a drawing through its groups', () => {
@@ -155,5 +158,39 @@ describe('fingers closed round a held prop', () => {
     expect(svg.lastIndexOf("class='part-armR'")).toBeLessThan(
       svg.indexOf("class='actor actor-pole'")
     );
+  });
+});
+
+describe('a hung part drawn behind a part it does not hang from (`hangs.behind`)', () => {
+  // Wings tied on at the shoulders, hung from the torso, drawn behind the far arm.
+  const wings = (behind: string, nearArm?: 'armL') =>
+    CharacterSchema.parse({
+      ...LIBRARY.characters.kid,
+      id: 'winged',
+      ...(nearArm ? { nearArm } : {}),
+      parts: {
+        ...LIBRARY.characters.kid.parts,
+        wing: `<path d='M100 180 L20 120 L40 260 Z' fill='#333'/>`,
+      },
+      hangs: { wing: { from: 'torso', at: [100, 180], behind } },
+    });
+  const order = (c: Character) =>
+    [...characterBody(c, emptyPose(), null).matchAll(/class='part-(\w+)'/g)].map((m) => m[1]);
+
+  it('goes just behind that part, moving with the one it hangs from', () => {
+    const o = order(wings('armL'));
+    expect(o.indexOf('wing')).toBe(o.indexOf('armL') - 1);
+    expect(o.indexOf('wing')).toBe(0);
+  });
+
+  it('follows the arms trading places in a body drawn three-quarters', () => {
+    // There the far arm is armR, drawn first: behind it is behind everything.
+    const o = order(wings('armR', 'armL'));
+    expect(o.slice(0, 2)).toEqual(['wing', 'armR']);
+  });
+
+  it('must name a part', () => {
+    const msgs = validateCharacter(wings('armX')).map((p) => p.message);
+    expect(msgs.some((m) => /behind 'armX'/.test(m))).toBe(true);
   });
 });
