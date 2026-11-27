@@ -631,6 +631,8 @@ function settle(u: number, a = 0.2, b = 0.2): number {
  * timeline moves the actor across the ground only during the flight.
  */
 export const JUMP = { launch: 0.2, land: 0.82, height: 90 };
+/** A pointing arm's elbow: this share of its bend at rest (`restBend`), all but straight. */
+const POINT_BEND = 0.75;
 
 /** Where in the jump: crouch depth (0..1) before take-off and after landing, and the arc. */
 function jumpBeats(u: number): { crouch: number; air: number; arc: number; squash: number } {
@@ -707,6 +709,14 @@ const lapShows = (rig: Rig, seat: number, depth: number): boolean => {
 
 /** How far along a thigh, hip to knee, a hand rests on a lap. */
 const LAP_REST = 0.7;
+/**
+ * A hand resting on a lap or a knee out of its reach: the upper arm hangs from the shoulder,
+ * at most this far (radians) forward of straight down, and the elbow bends toward it. Swung
+ * in straight from the shoulder, an arm too short for the lap reads as reaching, not resting.
+ */
+const REST_HANG = 5 / DEG;
+/** How far out of reach (a share of the arm) a resting hand's upper arm is all the way down. */
+const REST_GIVE = 0.05;
 
 /**
  * Both hands down onto a lap drawn sitting (`Rig.lap`), by `k`: each on the thigh under its
@@ -731,7 +741,7 @@ function restOnLap(rig: Rig, pose: Pose, k: number, depth: number): void {
       hx + LAP_REST * reach,
       hy + Math.max(0, depth - SEAT_DEPTH),
     ]);
-    reachTo(rig, pose, [x + pose.dx, y + pose.dy], k, 'none', far);
+    reachTo(rig, pose, [x + pose.dx, y + pose.dy], k, 'none', far, REST_HANG);
   }
 }
 
@@ -1661,7 +1671,7 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   const [fx] = rig.parts[front].pivot;
   const sideOf = (arm: string) => Math.abs((rig.parts[arm]?.pivot[0] ?? Infinity) - fx);
   const far = sideOf(otherArmOf(rig)) < sideOf(holdArmOf(rig));
-  reachTo(rig, pose, [kx + pose.dx + behind, ky + pose.dy - 16], k, 'none', far);
+  reachTo(rig, pose, [kx + pose.dx + behind, ky + pose.dy - 16], k, 'none', far, REST_HANG);
 }
 
 /** Two parts, the one whose pivot is drawn further left first. */
@@ -1793,7 +1803,9 @@ export function farReaches(rig: Rig, to: Pt, sit = 0, seat = 0): boolean {
 /**
  * A hand out to `to` (box units with the body offset, facing right) by `k`, the near one or
  * with `far` the far one, getting down (`stoop`) only as far as needed to bring the shoulder
- * in reach. Out of reach, the hand gets as near as it can.
+ * in reach. Out of reach, the hand gets as near as it can: straight out, or for a hand that
+ * rests (`hang`, radians) with the upper arm hanging, no further forward of straight down than
+ * that, and the elbow bent toward it.
  */
 function reachTo(
   rig: Rig,
@@ -1801,7 +1813,8 @@ function reachTo(
   to: Pt,
   k: number,
   stoop: Stoop = 'knees',
-  far = false
+  far = false,
+  hang?: number
 ): void {
   const grip = (far && rig.farHold) || rig.hold;
   const name = grip.part;
@@ -1836,8 +1849,16 @@ function reachTo(
   );
   // The upper arm turns past the line to the target, so the elbow drops under it, and the
   // forearm folds back up to it (law of cosines).
-  const up = Math.atan2(gy, gx) + Math.acos((upper ** 2 + d ** 2 - fore ** 2) / (2 * upper * d));
-  const folded = Math.PI - Math.acos((upper ** 2 + fore ** 2 - d ** 2) / (2 * upper * fore));
+  let up = Math.atan2(gy, gx) + Math.acos((upper ** 2 + d ** 2 - fore ** 2) / (2 * upper * d));
+  let folded = Math.PI - Math.acos((upper ** 2 + fore ** 2 - d ** 2) / (2 * upper * fore));
+  // Out of reach, a resting hand doesn't stretch for it: the upper arm drops back to hanging
+  // (all the way a few units out, so it never snaps) and the forearm points at it from there.
+  const out = clamp01((Math.hypot(gx, gy) - upper - fore) / (REST_GIVE * (upper + fore)));
+  if (hang !== undefined && out > 0 && up < Math.PI / 2 - hang) {
+    up = lerp(up, Math.PI / 2 - hang, out);
+    const [ex, ey] = [upper * Math.cos(up), upper * Math.sin(up)];
+    folded = up - Math.atan2(gy - ey, gx - ex);
+  }
   const swing = (up - Math.atan2(elbow[1] - arm.pivot[1], elbow[0] - arm.pivot[0])) * DEG;
   const forearm = (up - folded - Math.atan2(hand[1] - elbow[1], hand[0] - elbow[0])) * DEG;
   const rot = wrap180(swing - parentTurn(rig, leaned(l), name));
@@ -2043,7 +2064,10 @@ export function applyVerb(
     case 'point': {
       const k = settle(u);
       if (humanoid) {
-        pose.rot[armOf(rig, far)] = -95 * k;
+        // Out from wherever the arm was (a hand on the lap too), the elbow straightening.
+        const arm = armOf(rig, far);
+        pose.rot[arm] = lerp(pose.rot[arm] ?? 0, -95, k);
+        pose.bend[arm] = lerp(pose.bend[arm] ?? 0, POINT_BEND * restBend(rig, arm), k);
         pose.rot.torso = (pose.rot.torso ?? 0) - 3 * k;
       } else {
         // No arm to raise: lean the whole body toward the thing, held for the duration.

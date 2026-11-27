@@ -260,8 +260,11 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   knees): drawn facing out, the knees come toward the viewer, so the feet
   stand in front of the seat, lower in the picture. Sat in `sit`, both hands
   rest on the lap as drawn, most of the way to the knees, the far one
-  over it: the engine reads how far the lap reaches in front of the
-  front hip across the drawing at the hips' height, so draw the knees
+  over it; an arm too short for that keeps its upper arm hanging and
+  bends at the elbow, the hand coming down on the lap nearer the hips
+  (never swung in straight from the shoulder). The engine reads how far
+  the lap reaches in front of the front hip across the drawing at the
+  hips' height, so draw the knees
   there (a three-quarter lap comes toward the viewer and is shorter than
   the rig's level thighs; the hands would hang off it). The body sits 12
   under the hips; a three-quarter lap drawn meeting the seat lower (seen a
@@ -1134,7 +1137,8 @@ Default durations in brackets.
 - `climb` (distance ÷ 70): up or down a ladder or trunk to `to`, hand over
   hand, back to the viewer (four legs: tipped up the slope, walking).
 - `wave`, `point` (1.5 s): the holding arm (`hand` names the other) or
-  front paw.
+  front paw, out from wherever it was, a pointing elbow straight (from a
+  seat too).
 - `nod`, `shake` (0.8 s): head yes / no.
 - `tremble` (1.2 s): frightened shiver.
 - `sit` / `stand` (0.4 s), `lie` (1.3 s): persistent; `sit` on `to` (a
@@ -1167,7 +1171,8 @@ Default durations in brackets.
   is how low (default 0.6).
 - `kneel` (2.5 s): down on the back knee (drawn, if `legR` has a
   `kneel` variant), the front foot stepping out in front and the hand on
-  that side on that knee, held, up again; `knees: 2` on
+  that side on that knee, the upper arm hanging and the elbow bent if the
+  knee is out of its reach, held, up again; `knees: 2` on
   both, hands on the thighs (drawn, if `legR` has a `knees` variant). The back leg is the one whose hip is drawn
   further left: the far leg front-on, the near one (`legR`) of a body
   drawn three-quarters, so the legs never cross. Drawn three-quarters,

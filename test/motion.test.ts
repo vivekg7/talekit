@@ -959,6 +959,41 @@ describe('postures', () => {
     }
   });
 
+  it('rests a hand on a lap beyond its reach with the upper arm hanging, the elbow bent', () => {
+    // A long lap drawn meeting the seat far down: the knees out at x 190, the lap 40 under the hips.
+    const kid = LIBRARY.characters.kid;
+    const long = "<rect x='70' y='260' width='120' height='120' fill='#654321'/>";
+    const c = CharacterSchema.parse({
+      ...kid,
+      lapSeat: 312,
+      parts: {
+        ...kid.parts,
+        legR: { default: kid.parts.legR, sit: long },
+        legL: { default: kid.parts.legL, sit: '' },
+      },
+    });
+    const rig = rigOf(c);
+    const p = sitOn(c, 380 - 272 - 40);
+    expect(p.posed?.variant).toBe('sit');
+    for (const arm of ['armL', 'armR']) {
+      const [sx, sy] = toRoot(rig, p, arm, rig.parts[arm].pivot);
+      const [ex, ey] = toRoot(rig, p, arm, rig.bends[arm]);
+      // No more than 5 degrees forward of straight down, and bent at the elbow.
+      expect(Math.atan2(ex - sx, ey - sy) * (180 / Math.PI)).toBeLessThan(5.5);
+      expect(p.bend[arm]!).toBeLessThan(-15);
+    }
+  });
+
+  it('points from a seat with the elbow straight, not bent as it rested on the lap', () => {
+    const kid = skirted();
+    const rig = rigOf(kid);
+    const p = sitOn(kid, 100);
+    expect(p.bend.armR!).toBeLessThan(-20);
+    applyVerb(rig, p, 'point', 0.5, 0, undefined, 2);
+    expect(Math.abs(p.bend.armR!)).toBeLessThan(8);
+    expect(p.rot.armR!).toBeLessThan(-85);
+  });
+
   it('gives a drawn sitting arm back to the rig while it carries or a verb takes it', () => {
     const lantern = CharacterSchema.parse({
       id: 'lantern',
@@ -1120,9 +1155,16 @@ describe('postures', () => {
       expect(Math.hypot(kx - pose.dx - dx, ky - pose.dy - dy)).toBeLessThan(0.5);
       expect(at('legL', [114, 400])[1]).toBeCloseTo(412, 0);
       expect(at('legR', rig.bends.legR)[1]).toBeCloseTo(400 - 9, 0);
-      // The holding hand rests over the drawn knee, as far as the arm reaches.
+      // The knee is out of the arm's reach: the hand rests on top of the drawn thigh just
+      // behind it, the upper arm hanging and the elbow bent, not stretched out straight.
       const [hx, hy] = at('armR', rig.hold.point);
-      expect(Math.hypot(hx - kx - 4, hy - ky + 16)).toBeLessThan(6);
+      expect(Math.abs(hy - (262 + pose.dy))).toBeLessThan(3);
+      expect(kx - hx).toBeGreaterThan(0);
+      expect(kx - hx).toBeLessThan(12);
+      const [sx, sy] = at('armR', rig.parts.armR.pivot);
+      const [ex, ey] = at('armR', rig.bends.armR);
+      expect(Math.atan2(ex - sx, ey - sy) * (180 / Math.PI)).toBeLessThan(10);
+      expect(pose.bend.armR!).toBeLessThan(-25);
     }
     expect(high.pose.dy).toBeCloseTo(low.pose.dy, 5);
   });
