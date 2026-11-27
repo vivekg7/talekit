@@ -1026,6 +1026,8 @@ omits goes away.
   `#e4ecf7`) its tint. The wind does not move it. By default it is drawn
   over the actors and under the `foreground`, so roof beams painted there
   pass in front of it; `"layer": "stage"` puts it behind the actors.
+  A mist that comes once goes in its shot's own `effects`
+  ([Shots](#shots)), not in the scene.
 - `waterfall`: mid-lip; pours down `height` to foam and mist.
 - `waves`: `y` the sea's far edge, `height` its depth; crests, swell, foam
   up the shore.
@@ -1144,6 +1146,10 @@ Paint shadows of painted things falling the same way.
   shade of the dead.
 - `sketch: "<id>"` draws code on the stage under everything else, and
   `sketchParams` hands it values ([Sketches](#sketches-the-open-canvas)).
+- `effects`: the shot's own, drawn and heard after the scene's, in the
+  same format ([Weather and moving nature](#weather-and-moving-nature)):
+  a `mist` or a fire that belongs to one moment, with `start` in this
+  shot's seconds. Never copy a scene to add one.
 - `hidden: true`: someone meant to be out of sight behind nearer art (a spy
   behind a `foreground` or `depth` boulder); the check flags any part
   that shows (`sight.hidden`). Art under ~70% opacity does not hide. For a

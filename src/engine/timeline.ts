@@ -2731,6 +2731,22 @@ export function floorY(a: Pick<ActorState, 'y' | 'ground' | 'sit' | 'seat' | 'pe
 }
 
 /** The full state of a shot at time `t` (seconds from the start of the shot). */
+const SHOT_SCENES = new WeakMap<Shot, { scene: Scene; merged: Scene }>();
+
+/**
+ * The scene as a shot draws and hears it: its effects and then the shot's own. The same
+ * object every frame (until the scene itself changes), since what is worked out per scene
+ * is cached by it.
+ */
+export function withShotEffects(scene: Scene, shot: Shot): Scene {
+  if (!shot.effects?.length) return scene;
+  const known = SHOT_SCENES.get(shot);
+  if (known?.scene === scene) return known.merged;
+  const merged = { ...scene, effects: [...scene.effects, ...shot.effects] };
+  SHOT_SCENES.set(shot, { scene, merged });
+  return merged;
+}
+
 export function resolveFrame(project: Project, shot: Shot, t: number): FrameState {
   const scene = project.scenes[shot.scene];
   if (!scene) throw new Error(`shot '${shot.id}' references unknown scene '${shot.scene}'`);
@@ -2765,7 +2781,7 @@ export function resolveFrame(project: Project, shot: Shot, t: number): FrameStat
   return {
     t,
     shot,
-    scene,
+    scene: withShotEffects(scene, shot),
     actors,
     camera: resolveCamera(project, scene, shot, t),
     captions: resolveCaptions(project, shot, t),

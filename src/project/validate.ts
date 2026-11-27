@@ -553,6 +553,7 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
   if (!scene.far)
     for (const w of [shot.weather, ...shot.actions.map((a) => a.weather)])
       if (w) out.push(...needsFar(where, w, []));
+  if (!scene.far && shot.effects) out.push(...needsFar(where, undefined, shot.effects));
   if (!scene.far && shot.actions.some((a) => a.lightning))
     out.push(...needsFar(where, { lightning: { every: 8 } }, []));
   const onError = (id: string, on: string | undefined): string | undefined =>

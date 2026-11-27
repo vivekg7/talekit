@@ -29,6 +29,7 @@ export const SETTABLE = [
   'crossfade',
   'cut',
   'weather',
+  'effects',
   'music',
   'sketch',
   'sketchParams',

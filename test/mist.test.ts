@@ -80,6 +80,14 @@ describe('mist effect', () => {
     expect(at("class='mist'")).toBeGreaterThan(at("class='actor"));
     expect(at("class='mist'")).toBeLessThan(at("class='foreground'"));
   });
+  it("lets a shot add its own to the scene's, for that shot only", () => {
+    const p = project({});
+    p.scenes.park = { ...p.scenes.park, effects: [] };
+    const own = ShotSchema.parse({ ...p.shots[0], id: 'b', effects: [mist()] });
+    expect(composeFrame(p, p.shots[0], 4)).not.toContain("class='mist'");
+    expect(composeFrame(p, own, 4)).toContain("class='mist'");
+    expect(p.scenes.park.effects).toEqual([]);
+  });
   it('renders under a close camera off to one side without resvg aborting', () => {
     const p = project({ camera: { zoom: 3.2, x: 150, y: 600 } });
     expect(rasterize(composeFrame(p, p.shots[0], 4), 640).length).toBeGreaterThan(0);

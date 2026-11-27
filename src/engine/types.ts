@@ -719,7 +719,7 @@ export const SceneSchema = z.object({
     .array(EffectSchema)
     .default([])
     .describe(
-      'Moving things placed in the scene that the engine animates: fire, smoke, mist, waterfall, waves, river, sun, and lines drawn on as the shot plays (draw). Draw what does not move (the rock face, the beach, the fire pit stones) yourself'
+      'Moving things placed in the scene that the engine animates: fire, smoke, mist, waterfall, waves, river, sun, and lines drawn on as the shot plays (draw). Draw what does not move (the rock face, the beach, the fire pit stones) yourself. A shot adds its own with its `effects`'
     ),
   lights: z
     .array(
@@ -1261,6 +1261,12 @@ export const ShotSchema = z.object({
   weather: WeatherSchema.optional().describe(
     "This shot's weather instead of the scene's (the rain has stopped, a storm is coming); {} for clear weather in a scene that has some"
   ),
+  effects: z
+    .array(EffectSchema)
+    .optional()
+    .describe(
+      "Effects for this shot only, drawn and heard after the scene's own: a breath or a mist in one moment (a `start` is seconds into this shot), so the scene need not be copied to add one"
+    ),
   music: MusicSchema.optional().describe(
     "This shot's music instead of the project's: a track name, { track, volume }, or false for silence"
   ),

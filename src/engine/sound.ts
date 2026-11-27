@@ -12,6 +12,7 @@ import {
   resolveActor,
   resolveCamera,
   resolvePosition,
+  withShotEffects,
 } from './timeline.js';
 import type {
   Character,
@@ -157,7 +158,7 @@ const EFFECT_BED: Partial<Record<Effect['kind'], (e: Effect) => [string, number]
 
 /**
  * What a shot's place sounds like: the scene's ambience, its weather (rain, wind, changing
- * as the weather turns) and its effects (a fire crackling where it burns).
+ * as the weather turns) and its effects and the shot's (a fire crackling where it burns).
  */
 function bedsOf(project: Project, shot: Shot): Bed[] {
   const scene = project.scenes[shot.scene];
@@ -184,7 +185,7 @@ function bedsOf(project: Project, shot: Shot): Bed[] {
   weatherBed('wind', (w) => windLevel(w.wind ?? 0));
 
   const { width } = project.meta;
-  for (const e of scene.effects) {
+  for (const e of withShotEffects(scene, shot).effects) {
     const bed = EFFECT_BED[e.kind]?.(e);
     if (!bed) continue;
     const x = e.x ?? width / 2;
