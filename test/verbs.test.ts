@@ -310,38 +310,43 @@ describe('play', () => {
     return { near: holdPoint(kid, p), far: holdPoint(kid, p, true), kid, pose: p };
   };
 
-  it('holds the instrument up before the chest and puts the other hand on its strings', () => {
-    const { far, kid, pose } = hands(3);
+  it('holds the instrument up before the chest in the far hand and plays it with the near one', () => {
+    const { near, far, kid, pose } = hands(3);
     const h = kid.character.height;
     const s = strings(3);
     // The fingertips on the strings, the palm before them (`Rig.fingers`).
-    const tips = (rigOf(kid.character).fingers!.armL * h) / 400;
-    expect(s.x - far.x).toBeGreaterThan(0.5 * tips);
-    expect(dist(far, s)).toBeLessThan(tips + 10);
+    const tips = (rigOf(kid.character).fingers!.armR * h) / 400;
+    expect(s.x - near.x).toBeGreaterThan(0.5 * tips);
+    expect(dist(near, s)).toBeLessThan(tips + 10);
+    // Taken from the near hand that carried it into the far one.
+    const l = at(playing, 'lyre', 3);
+    const k = (LYRE.height / 200) * l.scale;
+    const grip = { x: l.x + k * (140 - 100), y: l.y - k * (200 - 90) };
+    expect(dist(far, grip)).toBeLessThan(1);
     // Between the hips and the shoulders, in front of the body.
     expect(kid.y - s.y).toBeGreaterThan(0.4 * h);
     expect(kid.y - s.y).toBeLessThan(0.72 * h);
     expect(s.x).toBeGreaterThan(kid.x);
-    expect(pose.pluck).toBe('armL');
+    expect(pose.pluck).toBe('armR');
     // Before it, the instrument hangs at the side.
     expect(kid.y - strings(0.5).y).toBeLessThan(kid.y - s.y - 0.1 * h);
   });
 
   it('strokes across the strings, and lets go of them when it ends', () => {
-    const xs = [3, 3.15, 3.3, 3.45].map((t) => hands(t).far.x);
+    const xs = [3, 3.15, 3.3, 3.45].map((t) => hands(t).near.x);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(3);
     expect(hands(5.5).pose.pluck).toBeUndefined();
   });
 
   it('draws the instrument over the player and the hand on the strings over it', () => {
-    // The far arm marked with a colour of its own, to find where it is drawn.
-    const arm = LIBRARY.characters.kid.parts.armL;
+    // The near arm marked with a colour of its own, to find where it is drawn.
+    const arm = LIBRARY.characters.kid.parts.armR;
     const mark = (v: string) => v + `<rect width='3' height='3' fill='#123457'/>`;
     const kid = {
       ...LIBRARY.characters.kid,
       parts: {
         ...LIBRARY.characters.kid.parts,
-        armL:
+        armR:
           typeof arm === 'string'
             ? mark(arm)
             : Object.fromEntries(Object.entries(arm).map(([k, v]) => [k, mark(v)])),

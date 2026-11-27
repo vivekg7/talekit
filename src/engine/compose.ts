@@ -756,7 +756,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     const behind = actor.behind ?? 0;
     if (!holder || actor.bowstring || (behind && behind < 1)) continue;
     if (holder.actor.character.ends || holder.pose.bow || played.has(h)) continue;
-    const arm = grippingArm(holder.actor.character, holder.pose, behind === 1);
+    const arm = grippingArm(holder.actor.character, holder.pose, !!actor.heldFar);
     if (!arm) continue;
     const held = grips.get(holder.actor.id) ?? [];
     grips.set(holder.actor.id, [...held, { j, arm }]);

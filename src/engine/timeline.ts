@@ -17,6 +17,7 @@ import {
   AIM,
   nockDelay,
   digHits,
+  farReaches,
   pullBeats,
   pullFree,
   JUMP,
@@ -41,7 +42,7 @@ import {
   uiScale,
 } from './format.js';
 import { textWidth, wrapText } from './bubble.js';
-import { rigOf } from './rigs.js';
+import { otherHand, rigOf } from './rigs.js';
 import { follows, leftAs, staged } from './stage.js';
 import { groundOf, habitatOf, landing, snapDown } from './area.js';
 import {
@@ -102,6 +103,8 @@ interface ActiveVerb extends VerbHow {
   handOver?: boolean;
   /** A `hold` or `wipe` at `to` done with the working end of a tool in the hand (toolReaches). */
   tool?: boolean;
+  /** The action names the hand (`Action.hand`), so the engine doesn't choose one. */
+  handed?: boolean;
   /**
    * Grip to working end of what the hand holds, box units (0 bare-handed), for a `strike`,
    * or a `hold`/`wipe` with a tool, at `to`: the hand stops short by that much.
@@ -172,6 +175,8 @@ export interface ActorState {
    * 0..1: drawn just behind the holder, not in front (see compose.ts).
    */
   behind?: number;
+  /** Carried in its holder's other hand (`Rig.farHold`), whichever side that is drawn on. */
+  heldFar?: boolean;
   /** Has begun an `aim` this shot: a bow it carries is in its far hand from then on. */
   aimed?: boolean;
   /** A bow: how far its limbs are bent back by the draw, 0..1. */
@@ -730,8 +735,8 @@ function meetingPoint(project: Project, scene: Scene, shot: Shot, a: Action): XY
       arm: 0.96 * length * k,
     };
   };
-  const g = reach(who.giver, inFarHand(shot, a.actor!, at - 1e-6));
-  const r = reach(who.taker, a.hand === 'far');
+  const g = reach(who.giver, inFarHand(project, shot, a.actor!, at - 1e-6));
+  const r = reach(who.taker, otherHand(project.characters[who.taker], a.hand));
   let meet: XY;
   if (!g.arm && !r.arm) meet = { x: (g.x + r.x) / 2, y: (g.y + r.y) / 2 };
   else if (!g.arm) meet = { x: g.x, y: g.y };
@@ -807,14 +812,16 @@ export function holderAt(shot: Shot, prop: string, t: number): string | undefine
 }
 
 /**
- * Whether `prop` is in its holder's far hand at t (`Action.hand`): the hand that last took
- * it. The near hand is the one that carries unless an attach says otherwise.
+ * Whether `prop` is in its holder's other hand at t (`Rig.farHold`, as `Action.hand` names
+ * it): the hand that last took it. The holding hand carries unless an attach says otherwise.
  */
-export function inFarHand(shot: Shot, prop: string, t: number): boolean {
+export function inFarHand(project: Project, shot: Shot, prop: string, t: number): boolean {
   let far = false;
   for (const a of shot.actions)
-    if (a.actor === prop && a.attach !== undefined && attachTime(a) <= t)
-      far = !!a.attach && a.hand === 'far';
+    if (a.actor === prop && a.attach !== undefined && attachTime(a) <= t) {
+      const holder = a.attach ? project.characters[a.attach] : undefined;
+      far = !!holder && otherHand(holder, a.hand);
+    }
   return far;
 }
 
@@ -846,7 +853,7 @@ function carrying(
     (pid) =>
       is(project.characters[pid]) &&
       holderAt(shot, pid, t) === id &&
-      (!hand || inFarHand(shot, pid, t) === (hand === 'far'))
+      (!hand || inFarHand(project, shot, pid, t) === (hand === 'far'))
   );
 }
 
@@ -932,7 +939,7 @@ function heldPoint(
   propId?: string
 ): Held {
   const holder = resolveActor(project, scene, shot, holderId, t, depth + 1);
-  const far = propId !== undefined && inFarHand(shot, propId, t);
+  const far = propId !== undefined && inFarHand(project, shot, propId, t);
   const look = propId === undefined ? {} : lookAt(shot, propId, t);
   return heldFrom(holder, poseFor(holder, t), prop, propScale, far, look);
 }
@@ -948,9 +955,10 @@ function swungLength(
   id: string,
   t: number,
   perspective: number,
-  tool = false
+  tool = false,
+  far = false
 ) {
-  const pid = carrying(project, shot, id, t, (c) => c && (!tool || c.tip), 'near');
+  const pid = carrying(project, shot, id, t, (c) => c && (!tool || c.tip), far ? 'far' : 'near');
   if (pid === undefined) return 0;
   const prop = project.characters[pid];
   const rig = rigOf(prop);
@@ -970,7 +978,8 @@ export function toolReaches(
   id: string,
   verb: Verb,
   to: Position | undefined,
-  t: number
+  t: number,
+  far = false
 ): boolean {
   if ((verb !== 'hold' && verb !== 'wipe') || to === undefined) return false;
   if (
@@ -980,7 +989,7 @@ export function toolReaches(
     project.characters[to]?.parts.eyes
   )
     return false;
-  return carrying(project, shot, id, t, (c) => c?.tip, 'near') !== undefined;
+  return carrying(project, shot, id, t, (c) => c?.tip, far ? 'far' : 'near') !== undefined;
 }
 
 /**
@@ -992,20 +1001,21 @@ export function touchPoint(
   scene: Scene,
   shot: Shot,
   id: string,
-  t: number
+  t: number,
+  far = false
 ): { x: number; y: number } {
-  const pid = carrying(project, shot, id, t, (c) => c, 'near');
+  const pid = carrying(project, shot, id, t, (c) => c, far ? 'far' : 'near');
   if (pid !== undefined) {
     const p = resolveActor(project, scene, shot, pid, t);
     return heldPoint(project, scene, shot, p.character, p.scale / p.perspective, id, t, 0, pid).tip;
   }
   const a = resolveActor(project, scene, shot, id, t);
-  return holdPoint(a, poseFor(a, t));
+  return holdPoint(a, poseFor(a, t), far);
 }
 
 /**
- * A `play` by `id`: which hand the instrument it carries (a prop with `strings`) is in, and
- * where its strings are from that hand, in the player's box (both drawn upright, facing right).
+ * A `play` by `id`: where the strings of the instrument it carries (a prop with `strings`)
+ * are from the hand that holds it, in the player's box (both drawn upright, facing right).
  */
 function playing(project: Project, shot: Shot, id: string, t: number): VerbHow {
   const pid = carrying(project, shot, id, t, (c) => c?.strings);
@@ -1017,7 +1027,7 @@ function playing(project: Project, shot: Shot, id: string, t: number): VerbHow {
   const k =
     ((prop.height / rigOf(prop).height) * shot.cast[pid].scale) /
     ((me.height / rigOf(me).height) * shot.cast[id].scale);
-  return { far: inFarHand(shot, pid, t), strings: [k * (sx - gx), k * (sy - gy)] };
+  return { strings: [k * (sx - gx), k * (sy - gy)] };
 }
 
 /** Where a carried prop goes, as heldPoint, from its holder as it stands and is posed. */
@@ -1045,8 +1055,10 @@ function heldFrom(
   // like anything else, until an aim hands it to the far one, the bow hand, leaving the near
   // hand to draw; it stays there after.
   const two = !!rigOf(holder.character).farHold;
-  const far =
+  let far =
     farHand && two ? 1 : prop.bowstring && two ? (pose.bow?.hand ?? (holder.aimed ? 1 : 0)) : 0;
+  // An instrument being played passes to the hand that holds it to be played (`playPose`).
+  if (prop.strings && two && pose.played) far = lerp(far, pose.played.far ? 1 : 0, pose.played.k);
   let hand = holdPoint(holder, pose);
   if (far > 0) {
     const f = holdPoint(holder, pose, true);
@@ -1065,8 +1077,8 @@ function heldFrom(
   const [tx, ty] = prop.tip ?? [gx, 0];
   const dx = flip * k * (tx - gx);
   const dy = k * (ty - gy);
-  // What the near hand's verbs do with what it holds (a swing, a dig) is not the far hand's.
-  const worked = !(farHand && two);
+  // What one hand's verbs do with what it holds (a swing, a dig) is not the other hand's.
+  const worked = (farHand && two) === !!pose.workFar;
   let wield = worked ? pose.wield : undefined;
   const bite = worked ? (pose.bite ?? 0) : 0;
   const hit = worked ? pose.hit : undefined;
@@ -1139,6 +1151,19 @@ function heldFrom(
     pose,
     far,
   };
+}
+
+/**
+ * How far behind its holder a carried prop is drawn (`ActorState.behind`): as far as it has
+ * passed into the other hand, when that arm is drawn behind the body (the near arm of a body
+ * drawn three-quarters holds in front of it). A bow always; never an instrument being
+ * played, which is drawn over its player (compose.ts), whichever hand holds it.
+ */
+function behindHolder(prop: Character, held: Held | undefined): number {
+  if (!held || prop.bowstring) return held?.far ?? 0;
+  if (prop.strings && held.pose.played) return 0;
+  const rig = rigOf(held.holder.character);
+  return rig.farHold && rig.farHold.part === rig.near ? 0 : held.far;
 }
 
 const DEG = 180 / Math.PI;
@@ -1697,7 +1722,13 @@ export function resolveActor(
       } else {
         const d = actionDuration(a);
         if (t < a.t + d) {
-          const v: ActiveVerb = { verb, u: (t - a.t) / d, span: d, ...howOf(a) };
+          const v: ActiveVerb = {
+            verb,
+            u: (t - a.t) / d,
+            span: d,
+            ...howOf(a, character),
+            ...(a.hand ? { handed: true } : {}),
+          };
           if (verb === 'play') Object.assign(v, playing(project, shot, id, t));
           verbs.push(v);
           const to = a.to;
@@ -1714,7 +1745,7 @@ export function resolveActor(
               v,
               spot: () => wipeSpot(project, scene, shot, to, t, depth, verb, me),
             });
-            if (!v.far && toolReaches(project, shot, id, verb, to, t)) v.tool = true;
+            if (toolReaches(project, shot, id, verb, to, t, v.far)) v.tool = true;
             v.shoulder = verb === 'hold' && shoulderOf(project, shot, to) !== undefined;
           }
         }
@@ -1728,7 +1759,8 @@ export function resolveActor(
     const d = actionDuration(a);
     if (t >= a.t + d) continue;
     // Into the hand the attach names, or out of the one that holds it.
-    const far = a.do === 'pickup' ? a.hand === 'far' : inFarHand(shot, a.actor!, a.t);
+    const far =
+      a.do === 'pickup' ? otherHand(character, a.hand) : inFarHand(project, shot, a.actor!, a.t);
     const v: ActiveVerb = { verb: a.do!, u: (t - a.t) / d, span: d, far, stoop: a.stoop };
     verbs.push(v);
     // Off a table or into a hand the hand goes to the grip; onto a table, to where the grip
@@ -1761,7 +1793,13 @@ export function resolveActor(
     if (!pulledFree(a) || a.attach !== id || a.t > t) continue;
     const d = actionDuration(a);
     if (t >= a.t + d) continue;
-    const v: ActiveVerb = { verb: 'pull', u: (t - a.t) / d, span: d, ...howOf(a), free: true };
+    const v: ActiveVerb = {
+      verb: 'pull',
+      u: (t - a.t) / d,
+      span: d,
+      ...howOf(a, character),
+      free: true,
+    };
     verbs.push(v);
     const prop = a.actor!;
     const at = Math.min(t, attachTime(a) - 1e-6);
@@ -1781,7 +1819,8 @@ export function resolveActor(
     const d = actionDuration(a);
     if (t >= a.t + d) continue;
     // The giver reaches with the hand it is in, the taker with the one the attach names.
-    const far = who.giver === id ? inFarHand(shot, a.actor!, a.t) : a.hand === 'far';
+    const far =
+      who.giver === id ? inFarHand(project, shot, a.actor!, a.t) : otherHand(character, a.hand);
     const v: ActiveVerb = { verb: 'give', u: (t - a.t) / d, span: d, far };
     verbs.push(v);
     if (depth < MAX_DEPTH) aims.push({ v, spot: () => meetingPoint(project, scene, shot, a) });
@@ -1944,7 +1983,8 @@ export function resolveActor(
       aimedIn(project, shot, id) ||
       shot.actions.some((a) => a.actor === id && a.do === 'aim' && a.t <= t) ||
       undefined,
-    behind: bowHeld?.far || undefined,
+    behind: behindHolder(character, bowHeld) || undefined,
+    heldFar: bowHeld?.far === 1 || undefined,
     holding,
     ...(farHeld ? { hands: { near, far: true } } : {}),
     ...(blown ? { blown } : {}),
@@ -1976,8 +2016,14 @@ export function resolveActor(
     const floor = at.stands !== undefined && rig.height + (at.stands - state.y) / s > knee;
     if (floor && v.stoop !== 'waist' && state.sit < 0.5) continue;
     v.to = [(at.x - state.x) / (s * side) + rig.width / 2, (at.y - state.y) / s + rig.height];
-    if (v.verb === 'strike') v.reach = swungLength(project, shot, id, t, state.perspective) / s;
-    else if (v.tool) v.reach = swungLength(project, shot, id, t, state.perspective, true) / s;
+    if (v.verb === 'strike')
+      v.reach = swungLength(project, shot, id, t, state.perspective, false, v.far) / s;
+    else if (v.tool)
+      v.reach = swungLength(project, shot, id, t, state.perspective, true, v.far) / s;
+    // An empty near hand that can't get there standing as it is leaves it to the far one,
+    // if that one can.
+    const free = (v.verb === 'hold' || v.verb === 'wipe') && !v.handed && !v.tool && !near;
+    if (free && farReaches(rig, v.to, state.sit, state.seat / s)) v.far = true;
   }
   if (!heldBy) {
     const tug = tugOn(project, scene, shot, state, t, depth);
@@ -2072,9 +2118,9 @@ function shoulderOf(project: Project, shot: Shot, to: Position): Character | und
 }
 
 /** What an action tells its verb besides when and where (`VerbHow`). */
-function howOf(a: Action): VerbHow {
+function howOf(a: Action, character: Character): VerbHow {
   return {
-    ...(a.hand === 'far' ? { far: true } : {}),
+    ...(otherHand(character, a.hand) ? { far: true } : {}),
     ...(a.amount !== undefined ? { amount: a.amount } : {}),
     ...(a.stoop ? { stoop: a.stoop } : {}),
     ...(a.knees ? { knees: a.knees } : {}),

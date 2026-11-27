@@ -34,13 +34,19 @@ export interface Rig {
   springs: string[];
   /** Between the eyes: where a look starts and where others look to. */
   eye: [number, number];
-  /** Where a carried prop is held (`attach`): a point drawn in `part`, so it moves with it. */
+  /**
+   * Where a carried prop is held (`attach`): a point drawn in `part`, so it moves with it.
+   * A person's is `armR`, the arm on the side they face (the front shoulder of a body drawn
+   * three-quarters), which every one-handed verb uses unless the action names the other.
+   */
   hold: { part: string; point: [number, number] };
   /**
-   * Where the far hand holds what is carried in it: a bow, in the bow hand, so the near
-   * hand is free to draw the string (see `aim`). Only a rig with two hands has one.
+   * Where the other hand holds what is carried in it: a bow, in the bow hand, so the
+   * holding hand is free to draw the string (see `aim`). Only a rig with two hands has one.
    */
   farHold?: { part: string; point: [number, number] };
+  /** A person's arm drawn in front of the body (`Character.nearArm`), when it isn't `armR`. */
+  near?: string;
   /**
    * How far a hand's drawing reaches past its hold point down the hanging arm, per arm:
    * where the fingertips are, for a hand that lays its fingers on something (`play`). Set
@@ -316,7 +322,13 @@ export function rigOf(character: RigSource): Rig {
   const own = JOINTED.get(character);
   if (own) return own;
   const rig = relaxed(
-    knelt(lapped(handed(jointed(shaped(character), character), character), character), character),
+    knelt(
+      lapped(
+        nearSide(handed(jointed(shaped(character), character), character), character),
+        character
+      ),
+      character
+    ),
     character
   );
   JOINTED.set(character, rig);
@@ -327,6 +339,7 @@ type RigSource = Pick<
   Character,
   'rig' | 'hangs' | 'belly' | 'hem' | 'lapSeat' | 'hooves' | 'muzzle' | 'relaxed'
 > &
+  Partial<Pick<Character, 'nearArm'>> &
   Partial<Pick<Character, 'pivots' | 'bends' | 'chains' | 'sprawl' | 'parts'>>;
 
 const JOINTED = new WeakMap<object, Rig>();
@@ -510,6 +523,32 @@ export function drawnFold(
   const upper = slant(py + 0.3 * (ey - py), ey - 0.1 * (ey - py));
   const fore = slant(ey + 0.1 * (bottom - ey), ey + 0.6 * (bottom - ey));
   return upper === undefined || fore === undefined ? undefined : fore - upper;
+}
+
+/** The rig knowing which arm is drawn in front (`Rig.near`), for a body drawn three-quarters. */
+function nearSide(rig: Rig, character: RigSource): Rig {
+  return character.nearArm === 'armL' && rig.farHold ? { ...rig, near: 'armL' } : rig;
+}
+
+/**
+ * Whether an action's `hand` names the rig's other hand (`Rig.farHold`) rather than the one
+ * that holds unless told (`Rig.hold`, `armR`). `near` is the arm drawn in front and `far`
+ * the one behind the body: on a body drawn three-quarters (`nearArm: armL`) the holding
+ * hand is the far one, the front shoulder's, which reaches out in front as Gemini draws it.
+ */
+export function otherHand(character: RigSource, hand?: 'near' | 'far'): boolean {
+  const rig = rigOf(character);
+  if (!hand || !rig.farHold) return false;
+  const near = rig.near ?? rig.hold.part;
+  const far = near === rig.hold.part ? rig.farHold.part : rig.hold.part;
+  return (hand === 'near' ? near : far) !== rig.hold.part;
+}
+
+/** What an action calls (`hand`) the rig's holding hand, or with `other` its other one. */
+export function handWord(character: RigSource, other: boolean): 'near' | 'far' {
+  const rig = rigOf(character);
+  const arm = other && rig.farHold ? rig.farHold.part : rig.hold.part;
+  return arm === (rig.near ?? rig.hold.part) ? 'near' : 'far';
 }
 
 /** How far below the hips a person sits: on the seat of the trousers. */

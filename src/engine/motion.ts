@@ -95,6 +95,11 @@ export interface Pose {
    */
   wield?: number;
   /**
+   * The swing, the bite and the hit (`wield`, `bite`, `hit`) are for what the other hand
+   * (`Rig.farHold`) carries: a strike, hold or wipe done with the hand an action names.
+   */
+  workFar?: boolean;
+  /**
    * How far what the near hand carries is brought down onto the floor in front, 0..1 (a
    * `dig`): at 1 its working end (`Character.tip`) touches the floor, whatever the arm and
    * the tool's length; the swing (`wield`) is solved for it where the prop is placed.
@@ -121,6 +126,12 @@ export interface Pose {
    * instrument, which is drawn over the rest of the player.
    */
   pluck?: string;
+  /**
+   * Playing: how far (`k`, 0..1) the instrument has passed to the hand that holds it to be
+   * played, the other hand with `far` (`Rig.farHold`); it goes back to the hand it was
+   * carried in after.
+   */
+  played?: { k: number; far: boolean };
   /**
    * A person settling into a posture a part may be drawn in (`POSTURES`), `w` how far in
    * (0..1). `depth` is how far above the seat the hips are when sat, `seat` the height of the
@@ -230,6 +241,17 @@ export function emptyPose(): Pose {
     depth: 0,
   };
 }
+
+/**
+ * A person's arms by role: the holding one (`Rig.hold`, the front shoulder's) does what one
+ * hand does unless an action names the other (`Rig.farHold`), and `nearOf` is the one
+ * drawn in front (`Rig.near`): the same arm, except on a body drawn three-quarters.
+ */
+export const holdArmOf = (rig: Rig): string => rig.hold.part;
+export const otherArmOf = (rig: Rig): string => rig.farHold?.part ?? 'armL';
+/** The holding arm, or with `far` the other one. */
+const armOf = (rig: Rig, far: boolean): string => (far ? otherArmOf(rig) : holdArmOf(rig));
+const nearOf = (rig: Rig): string => rig.near ?? holdArmOf(rig);
 
 /** Add to a part's offset: a verb layered on a held one (a shiver while sat) keeps it. */
 function nudge(pose: Pose, part: string, x: number, y: number): void {
@@ -1115,11 +1137,16 @@ function aimPose(
 const PLAY = { hz: 1.6, sweep: 9, out: 0.56, up: 0.72, nod: 7 };
 
 /**
- * An instrument played `e` seconds in, `k` of the way into the pose: the hand carrying it
- * (`far`, the far hand) holds it before the chest, the other goes to its strings (`strings`
- * from the carrying hand) and strokes across them, drawn over it (`Pose.pluck`).
+ * An instrument played `e` seconds in, `k` of the way into the pose: the arm drawn behind
+ * the body holds it before the chest, taking it from the other hand if that carried it
+ * (`Pose.played`), and the arm drawn in front goes to its strings (`strings` from the
+ * holding hand) and strokes across them, drawn over it (`Pose.pluck`), as a lyre is held
+ * and played.
  */
-function playPose(rig: Rig, pose: Pose, k: number, e: number, far: boolean, strings: Pt): void {
+function playPose(rig: Rig, pose: Pose, k: number, e: number, strings: Pt): void {
+  // The holding hand is the far one drawn behind: on a three-quarter body, the front
+  // shoulder's own; front-on, the other.
+  const far = !!rig.farHold && nearOf(rig) === holdArmOf(rig);
   const hip = rig.parts.torso.pivot;
   const shoulder = rig.parts.armR.pivot;
   const len = hip[1] - shoulder[1];
@@ -1136,7 +1163,8 @@ function playPose(rig: Rig, pose: Pose, k: number, e: number, far: boolean, stri
     chest[1] - 3 * Math.sin(Math.PI * across),
   ];
   reachTo(rig, pose, fingersOn(rig, pose, on, !far), k, 'none', !far);
-  if (k > 0.5) pose.pluck = ((!far && rig.farHold) || rig.hold).part;
+  if (rig.farHold) pose.played = { k, far };
+  if (k > 0.5) pose.pluck = armOf(rig, !far);
 }
 
 /**
@@ -1627,9 +1655,13 @@ function kneel(rig: Rig, pose: Pose, k: number, knees: 1 | 2): void {
   footTo(rig, pose, front, [px + KNEEL_STEP * share * k, floor + near - lift]);
   // The hand rests on top of the knee; coming toward the viewer, the knee's top is seen
   // behind its front (a drawn knee is drawn as seen).
+  // It is the hand on that side.
   const [kx, ky] = toRoot(rig, pose, front, rig.bends[front]);
   const behind = turned && !drawn ? -8 : 4;
-  reachTo(rig, pose, [kx + pose.dx + behind, ky + pose.dy - 16], k, 'none');
+  const [fx] = rig.parts[front].pivot;
+  const sideOf = (arm: string) => Math.abs((rig.parts[arm]?.pivot[0] ?? Infinity) - fx);
+  const far = sideOf(otherArmOf(rig)) < sideOf(holdArmOf(rig));
+  reachTo(rig, pose, [kx + pose.dx + behind, ky + pose.dy - 16], k, 'none', far);
 }
 
 /** Two parts, the one whose pivot is drawn further left first. */
@@ -1746,6 +1778,19 @@ function armMiss(rig: Rig, pose: Pose, to: Pt, far = false): number {
 }
 
 /**
+ * Whether a hand sent to `to` (box units, facing right) should be the other one
+ * (`Rig.farHold`): the holding arm can't get there without stooping and the other can (on
+ * the far side of someone, out of the front shoulder's reach). Out of both arms' reach the
+ * holding one goes, stooping. Stood, or `sit` of the way onto a seat `seat` high.
+ */
+export function farReaches(rig: Rig, to: Pt, sit = 0, seat = 0): boolean {
+  if (rig.name !== 'humanoid' || !rig.farHold) return false;
+  const pose = emptyPose();
+  if (sit > 0) applyVerb(rig, pose, 'sit', sit, seat);
+  return armMiss(rig, pose, to) > 0 && armMiss(rig, pose, to, true) <= 0;
+}
+
+/**
  * A hand out to `to` (box units with the body offset, facing right) by `k`, the near one or
  * with `far` the far one, getting down (`stoop`) only as far as needed to bring the shoulder
  * in reach. Out of reach, the hand gets as near as it can.
@@ -1815,9 +1860,9 @@ function reachTo(
  * STRIKE_SLOPE, as a stick does on a back. Never nearer the body than a third of the arm:
  * closer, what it swings passes over the target.
  */
-function strikeHand(rig: Rig, to: Pt, reach: number): Pt {
-  const arm = rig.parts.armR;
-  const elbow = rig.bends.armR;
+function strikeHand(rig: Rig, to: Pt, reach: number, far = false): Pt {
+  const arm = rig.parts[armOf(rig, far)];
+  const elbow = rig.bends[armOf(rig, far)];
   if (!arm || !elbow || reach <= 0) return to;
   const [sx] = arm.pivot;
   const len = Math.hypot(elbow[0] - arm.pivot[0], elbow[1] - arm.pivot[1]) * 2;
@@ -1833,12 +1878,13 @@ const STRIKE_SLOPE = 40;
  * on the line from the shoulder. Nearer, the hand stays TOOL_NEAR of an arm out and the
  * tool angles to it (a ladle dipped at the holder's side). Box units, as reachTo takes.
  */
-function toolHand(rig: Rig, pose: Pose, to: Pt, reach: number): Pt {
-  const arm = rig.parts.armR;
-  const elbow = rig.bends.armR;
+function toolHand(rig: Rig, pose: Pose, to: Pt, reach: number, far = false): Pt {
+  const name = armOf(rig, far);
+  const arm = rig.parts[name];
+  const elbow = rig.bends[name];
   if (!arm || !elbow || reach <= 0) return to;
   // The shoulder where the pose has put it (lower, sat down).
-  const [rx, ry] = toRoot(rig, pose, 'armR', arm.pivot);
+  const [rx, ry] = toRoot(rig, pose, name, arm.pivot);
   const sx = rx + pose.dx;
   const sy = ry + pose.dy;
   const near = TOOL_NEAR * 2 * Math.hypot(elbow[0] - arm.pivot[0], elbow[1] - arm.pivot[1]);
@@ -1988,15 +2034,16 @@ export function applyVerb(
       // The upper arm goes up and the hand waves from the elbow.
       if (humanoid) {
         const w = Math.sin(u * TAU * 2.5);
-        pose.rot.armR = k * (-75 + 5 * w);
-        pose.bend.armR = k * (-65 + 25 * w);
+        const arm = armOf(rig, far);
+        pose.rot[arm] = lerp(pose.rot[arm] ?? 0, -75 + 5 * w, k);
+        pose.bend[arm] = lerp(pose.bend[arm] ?? 0, -65 + 25 * w, k);
       } else pose.rot.body = 8 * Math.sin(u * TAU * 2.5) * k;
       break;
     }
     case 'point': {
       const k = settle(u);
       if (humanoid) {
-        pose.rot.armR = -95 * k;
+        pose.rot[armOf(rig, far)] = -95 * k;
         pose.rot.torso = (pose.rot.torso ?? 0) - 3 * k;
       } else {
         // No arm to raise: lean the whole body toward the thing, held for the duration.
@@ -2104,8 +2151,9 @@ export function applyVerb(
         const at: Pt = [x + 7 * Math.cos(turns), y + 5 * Math.sin(turns)];
         // With a tool in the hand (`reach` long), it is the tool's working end that wipes.
         if (to && reach > 0) {
-          reachTo(rig, pose, toolHand(rig, pose, at, reach), k, stoopOf(pose, how.stoop));
+          reachTo(rig, pose, toolHand(rig, pose, at, reach, far), k, stoopOf(pose, how.stoop), far);
           pose.hit = { at, k };
+          pose.workFar = far || undefined;
         } else reachTo(rig, pose, at, k, stoopOf(pose, how.stoop), far);
       } else {
         // No arm: the body rubs back and forth against it.
@@ -2120,8 +2168,9 @@ export function applyVerb(
       const ease = Math.min(0.3, 0.35 / Math.max(span, 0.35));
       const k = settle(u, ease, ease);
       if (humanoid && to && reach > 0) {
-        reachTo(rig, pose, toolHand(rig, pose, to, reach), k, stoopOf(pose, how.stoop));
+        reachTo(rig, pose, toolHand(rig, pose, to, reach, far), k, stoopOf(pose, how.stoop), far);
         pose.hit = { at: to, k };
+        pose.workFar = far || undefined;
       } else if (humanoid) {
         // On someone's shoulder the holder stands and reaches, leaning a little from the
         // waist at most; only down to someone sitting or lying does it bend lower.
@@ -2214,11 +2263,11 @@ export function applyVerb(
       break;
     }
     case 'play': {
-      // The instrument up before the chest in the hand that carries it, the other hand on
-      // its strings, sweeping across them a stroke at a time, the head bowed to it.
+      // The instrument up before the chest in the far hand, the near hand on its strings,
+      // sweeping across them a stroke at a time, the head bowed to it.
       const ease = Math.min(0.3, 0.6 / Math.max(span, 0.6));
       const k = settle(u, ease, ease);
-      if (humanoid) playPose(rig, pose, k, u * span, far, how.strings ?? [0, -40]);
+      if (humanoid) playPose(rig, pose, k, u * span, how.strings ?? [0, -40]);
       else pose.rot.body = (pose.rot.body ?? 0) + 3 * k * Math.sin(u * span * TAU * PLAY.hz);
       break;
     }
@@ -2227,24 +2276,26 @@ export function applyVerb(
       aimPose(rig, pose, to ?? [600, 132], u * span, span, loose, handOver);
       break;
     case 'strike': {
-      // A blow: the near arm winds up over the head, the elbow bent, the body leaning back;
+      // A blow: the holding arm winds up over the head, the elbow bent, the body leaning back;
       // then chops forward and down, straightening, the body following through. What the
       // hand carries swings with it: back over the shoulder, then forward onto the target.
       const { up, down } = strikeBeats(u);
+      const near = armOf(rig, far);
+      if (humanoid && far) pose.workFar = true;
       if (humanoid && to) {
         // At something (`to`): wound up as ever, then brought down so the hand stops short of
         // it by the length of what it swings, which turns to land its end there. Low down
         // (cloth on a washing stone) the body bends over to it.
-        pose.rot.armR = (pose.rot.armR ?? 0) - 160 * up;
-        pose.bend.armR = (pose.bend.armR ?? 0) - 35 * up;
+        pose.rot[near] = (pose.rot[near] ?? 0) - 160 * up;
+        pose.bend[near] = (pose.bend[near] ?? 0) - 35 * up;
         pose.rot.torso = (pose.rot.torso ?? 0) + 6 * up;
         pose.rot.head = (pose.rot.head ?? 0) + 3 * up - 5 * down;
-        reachTo(rig, pose, strikeHand(rig, to, reach), down);
+        reachTo(rig, pose, strikeHand(rig, to, reach, far), down, 'knees', far);
         pose.wield = -55 * up + 105 * down;
         pose.hit = { at: to, k: down };
       } else if (humanoid) {
-        pose.rot.armR = (pose.rot.armR ?? 0) - 160 * up - 60 * down;
-        pose.bend.armR = (pose.bend.armR ?? 0) - 35 * up - 10 * down;
+        pose.rot[near] = (pose.rot[near] ?? 0) - 160 * up - 60 * down;
+        pose.bend[near] = (pose.bend[near] ?? 0) - 35 * up - 10 * down;
         pose.rot.torso = (pose.rot.torso ?? 0) + 6 * up - 8 * down;
         pose.rot.head = (pose.rot.head ?? 0) + 3 * up - 5 * down;
         pose.wield = -55 * up + 105 * down;

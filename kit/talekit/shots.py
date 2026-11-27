@@ -385,8 +385,11 @@ def do(t, actor, verb, duration=None, **more):
     by its grip), for an aim what is aimed at (an actor's `mark`, an anchor, a spot); arrow, the
     arrow an aim puts on the string; amount (0..1) how big a bow, duck, laugh or pull is (bow 0.25
     courtly, 1 deep; laugh 0.3 a chuckle, 1 a roar; pull 0.3 a tug, 1 all it has); count, a
-    pull's jerks (default 3); knees=2 kneels on both knees; hand='far' does a hold or wipe with
-    the far hand; stoop='waist' bends a hold or wipe at something low from the waist."""
+    pull's jerks (default 3); knees=2 kneels on both knees; hand does a hold, wipe, point, wave
+    or strike with the hand it names instead of the holding one (armR, the front shoulder's: the
+    far arm of a body drawn three-quarters), and the tool carried in it: 'near' the arm drawn in
+    front, 'far' the one behind (an empty-handed hold the holding arm can't reach standing takes
+    the other by itself); stoop='waist' bends a hold or wipe at something low from the waist."""
     return _act({**_when(t), "actor": actor, "do": verb, **more, **_dur(duration)})
 
 
@@ -424,19 +427,21 @@ def cam(t, duration, zoom, x, y):
 
 
 def _hand(hand):
-    return {} if hand in (None, "near") else {"hand": hand}
+    # 'near' is not the default: a body drawn three-quarters holds in its far arm.
+    return {} if hand is None else {"hand": hand}
 
 
 def attach(t, prop, holder, hand=None):
-    """The holder takes the prop in hand; it moves with them until released. hand='far'
-    puts it in the far hand (drawn behind them), leaving the near one free for another."""
+    """The holder takes the prop in hand; it moves with them until released. hand puts it
+    in the hand named instead of the holding one (armR, the front shoulder's): 'far' the arm
+    drawn behind (the prop drawn behind them), 'near' the one in front, leaving the other free."""
     return {**_when(t), "actor": prop, "attach": holder, **_hand(hand)}
 
 
 def pickup(t, prop, holder, duration=None, hand=None, stoop=None):
     """The holder takes the prop up from where it is: stooping to the floor for it, or
     reaching out to it on a table or a shelf. The hand closes on it halfway through.
-    hand='far' takes it in the far hand; stoop='waist' bends over from the waist, legs
+    hand ('near'/'far') takes it in that hand; stoop='waist' bends over from the waist, legs
     straight, instead of crouching."""
     how = {"stoop": stoop} if stoop else {}
     return {**_when(t), "actor": prop, "attach": holder, "do": "pickup", **_hand(hand), **how, **_dur(duration)}
@@ -444,7 +449,7 @@ def pickup(t, prop, holder, duration=None, hand=None, stoop=None):
 
 def give(t, prop, taker, duration=None, hand=None):
     """Whoever holds the prop hands it to `taker`: both reach out and it changes hands where
-    they meet, halfway through. hand='far': the taker takes it in the far hand."""
+    they meet, halfway through. hand ('near'/'far'): the taker takes it in that hand."""
     return {**_when(t), "actor": prop, "attach": taker, "do": "give", **_hand(hand), **_dur(duration)}
 
 

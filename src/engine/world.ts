@@ -46,7 +46,7 @@ import {
   type ActorState,
 } from './timeline.js';
 import { applyVerb, basePose, STRIKE_HIT } from './motion.js';
-import { rigOf } from './rigs.js';
+import { otherHand, rigOf } from './rigs.js';
 import { solidAt } from './route.js';
 import { depthOf, offPerspective } from './depth.js';
 import { lineEnd } from './voice.js';
@@ -555,8 +555,8 @@ function giveRule(project: Project, shot: Shot): Finding[] {
     const t = attachTime(a);
     const g = resolveActor(project, scene, shot, who.giver, t);
     const k = resolveActor(project, scene, shot, who.taker, t);
-    const hg = holdPoint(g, poseFor(g, t), inFarHand(shot, a.actor!, t - 1e-6));
-    const hk = holdPoint(k, poseFor(k, t), a.hand === 'far');
+    const hg = holdPoint(g, poseFor(g, t), inFarHand(project, shot, a.actor!, t - 1e-6));
+    const hk = holdPoint(k, poseFor(k, t), otherHand(k.character, a.hand));
     const gap = Math.hypot(hg.x - hk.x, hg.y - hk.y);
     const small = Math.min(g.character.height * g.scale, k.character.height * k.scale);
     // Turned away, a hand can still get there, behind the back: that is no hand-over.
@@ -789,12 +789,14 @@ function contactRule(project: Project, shot: Shot): Finding[] {
     const target = wipeSpot(project, scene, shot, to, t, 0, a.do, me);
     // A blow lands with what it swings; a wipe or a hold with the working end of the tool
     // it carries (a ladle's bowl), else with the hand.
-    const far = a.hand === 'far' && a.do !== 'strike';
+    // The hand the engine sends: the one named, or the far one where only it reaches.
+    const sent = me.verbs.find((v) => v.verb === a.do);
+    const far = sent?.far ?? otherHand(me.character, a.hand);
     const pose = poseFor(me, t);
     const hand = holdPoint(me, pose, far);
     const end =
-      a.do === 'strike' || (!far && !free && toolReaches(project, shot, id, a.do, to, t))
-        ? touchPoint(project, scene, shot, id, t)
+      a.do === 'strike' || (!free && toolReaches(project, shot, id, a.do, to, t, far))
+        ? touchPoint(project, scene, shot, id, t, far)
         : hand;
     const miss = Math.hypot(end.x - target.x, end.y - target.y);
     const tall = me.character.height * me.scale;

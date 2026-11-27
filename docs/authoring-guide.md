@@ -172,8 +172,15 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   body drawn three-quarters facing right (not front-on) has its right
   shoulder, on the left of the picture, nearer the viewer: give it
   `"nearArm": "armL"` and the right-hand arm goes behind the body (under a
-  pallu). `armR` still points, waves and holds, reaching out from behind
-  the chest; seen from behind the order is the default's. Walking, each
+  pallu). One-handed verbs (hold, carry, point, wave, strike, give,
+  pickup, wipe) still use `armR`, the arm on the side the person faces:
+  on such a body the far arm, reaching out in front from the front
+  shoulder, as Gemini draws it; where this guide says the near hand, read
+  that holding hand. `"hand": "near"` on the action takes the arm drawn in
+  front instead (`"hand": "far"` the one behind; on a front-on body that
+  is `armL`). A played instrument is held by the arm drawn behind and
+  strummed by the one in front. Seen from behind the order is the
+  default's. Walking, each
   arm swings against the leg whose hip is drawn on its side of the
   picture, whatever the leg is named, so a body drawn with `legR` on the
   left (its near leg, in front) still swings each arm with the opposite
@@ -261,7 +268,9 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   little from above) sets `lapSeat`, the y where it does: the body comes
   down to it, and the lap is read and the hands rest that much lower. Don't
   squash the drawing up to the hips instead: the lap comes out short and
-  the hands high on it. Not from behind.
+  the hands high on it. An arm drawn in `sit` gives way to the rig's arm
+  while its hand carries something or a verb takes it (unless `hands` says
+  where that drawing's hand is). Not from behind.
   Where no drawing fits the seat the legs bend under the cloth and the lap
   turns side-on below a body facing out, which the check flags
   (`posture.seat`, with the seats that fit). A
@@ -1124,7 +1133,8 @@ Default durations in brackets.
 - `jump` (0.8 s): crouch, leap in place or to `to`, land with a give.
 - `climb` (distance ÷ 70): up or down a ladder or trunk to `to`, hand over
   hand, back to the viewer (four legs: tipped up the slope, walking).
-- `wave`, `point` (1.5 s): near arm or front paw.
+- `wave`, `point` (1.5 s): the holding arm (`hand` names the other) or
+  front paw.
 - `nod`, `shake` (0.8 s): head yes / no.
 - `tremble` (1.2 s): frightened shiver.
 - `sit` / `stand` (0.4 s), `lie` (1.3 s): persistent; `sit` on `to` (a
@@ -1145,7 +1155,10 @@ Default durations in brackets.
 - `swim` (3 s): paddles in place, nose up; pair with a `move`.
 - `dig` (2.5 s, 2 strokes): bent over, swings its tool into the floor in
   front, clods flying.
-- `hold` (2 s): near hand (or tool `tip`) on `to` and kept there.
+- `hold` (2 s): near hand (or tool `tip`) on `to` and kept there; an empty
+  hand that can't get there standing leaves it to the other one when that
+  one can (`hand` names it instead, and puts the `tip` of a tool carried
+  in that hand there).
 - `bow` (1.6 s): from the waist, legs straight, the back curving over,
   held, up again; the arms hang and a kurta's skirt hangs from the hips. `amount` 0.25 a
   small courtly bow, 0.5 (default), 1 deep (the back level).
@@ -1153,8 +1166,8 @@ Default durations in brackets.
   forearms up over it, held, up slower (under a swinging stick). `amount`
   is how low (default 0.6).
 - `kneel` (2.5 s): down on the back knee (drawn, if `legR` has a
-  `kneel` variant), the front foot stepping out in front and the holding
-  hand on that knee, held, up again; `knees: 2` on
+  `kneel` variant), the front foot stepping out in front and the hand on
+  that side on that knee, held, up again; `knees: 2` on
   both, hands on the thighs (drawn, if `legR` has a `knees` variant). The back leg is the one whose hip is drawn
   further left: the far leg front-on, the near one (`legR`) of a body
   drawn three-quarters, so the legs never cross. Drawn three-quarters,
@@ -1174,8 +1187,9 @@ Default durations in brackets.
   each beat; on a prop with `attach`, it comes free on the last
   ([Pulling](#pulling-pull)).
 - `play` (4 s): an instrument the player carries (a prop with `strings`)
-  comes up before the chest in the hand it is in, and the other hand
-  strokes its strings, drawn over it, the fingertips on them and the palm
+  comes up before the chest in the arm drawn behind the body (taken from
+  the other hand if it was there, and back after), and the arm drawn in
+  front strokes its strings, drawn over it, the fingertips on them and the palm
   before them; stood, sat or cross-legged. Add the
   music yourself (a `sound` every phrase).
 
@@ -1219,12 +1233,14 @@ hand (an animal's mouth), follows and faces with the carrier, drawn just in
 front; its own moves are ignored. One thing to a hand; never carry a
 carrier.
 
-- **Either hand**: `"hand": "far"` on the attach (or the `pickup`, or the
-  taker's `give`) puts it in the far hand, drawn behind the holder, so a
-  person carries two things: `{ "actor": "baans-lamba", "attach":
-"birbal", "hand": "far" }` and the short piece in the near hand. A
-  `give` or `putdown` reaches with the hand it is in. Tools, sails and
-  strikes work with the near hand only.
+- **Either hand**: `"hand"` on the attach (or the `pickup`, or the
+  taker's `give`) puts it in the hand it names instead of the holding
+  one: `"far"`, the arm drawn behind (drawn behind the holder), `"near"`,
+  the one drawn in front; so a person carries two things: `{ "actor":
+"baans-lamba", "attach": "birbal", "hand": "far" }` and the short piece
+  in the holding hand. A `give` or `putdown` reaches with the hand it is
+  in, and a `hold`, `wipe` or `strike` naming that hand puts a tool in it
+  to work; digs and sails work with the holding hand only.
 - **Wherever the arm is**: the grip stays in the hand through every verb
   and through an arm pose drawn in another position, once that variant
   says where its hand is (`hands`, see the humanoid rig). Hold a stick up
@@ -1246,7 +1262,7 @@ carrier.
   `"strings": [100, 104]`. Draw it upright as held to play, the `grip`
   where the holding hand takes it: on its outer edge (a lyre's far arm),
   or the hand is hidden behind it. A `play` puts the strings before the chest whatever the
-  grip, and the other hand on them.
+  grip, held by the arm drawn behind, and the arm drawn in front on them.
 - **Let go**: `"attach": false`; it falls to its carrier's floor (past the
   branch of someone up a tree) and bounces once. Use `putdown` to place it
   (never `move`); `set.at` places it instantly. Let go or put down, it

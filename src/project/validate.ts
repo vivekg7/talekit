@@ -4,7 +4,7 @@ import { sightFindings } from './sight.js';
 import { follows } from '../engine/stage.js';
 import { effectLayer } from '../engine/effects.js';
 import { SWAY_FAR, swayBox, swayMissing, swayMost, swayReach } from '../engine/sway.js';
-import { RIGS, rigOf } from '../engine/rigs.js';
+import { handWord, otherHand, RIGS, rigOf } from '../engine/rigs.js';
 import { holdPoint, poseFor } from '../engine/actor.js';
 import {
   actionDuration,
@@ -88,6 +88,9 @@ function waiverProblems(where: string, allow: Allow): Problem[] {
     message: `allow names '${k}', which is no check; the codes are ${Object.keys(CODES).join(', ')}`,
   }));
 }
+
+/** Verbs that read `hand` without an attach. */
+const HANDED: string[] = ['hold', 'wipe', 'point', 'wave', 'strike'];
 
 /**
  * The world checks of every shot: each actor held up by what it can rest on, and so on
@@ -616,21 +619,25 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
       else if (shot.actions.some((b) => b.actor === a.attach && b.attach))
         warn(w, `attach: '${a.attach}' is itself carried in this shot; carry one thing at a time`);
       // One thing to a hand: the other hand is free for a second.
-      const far = a.hand === 'far';
+      const carrier = project.characters[a.attach];
+      const far = !!carrier && otherHand(carrier, a.hand);
+      const [taken, other] = carrier
+        ? [handWord(carrier, far), handWord(carrier, !far)]
+        : ['near', 'far'];
       const held = Object.keys(shot.cast).find(
         (id) =>
           id !== a.actor &&
           holderAt(shot, id, attachTime(a) - 1e-6) === a.attach &&
-          inFarHand(shot, id, attachTime(a) - 1e-6) === far
+          inFarHand(project, shot, id, attachTime(a) - 1e-6) === far
       );
       if (held)
         warn(
           w,
-          `attach: '${a.attach}''s ${far ? 'far' : 'near'} hand already holds '${held}'; let go of it first, or take '${a.actor}' in the ${far ? 'near' : 'far'} hand (hand: '${far ? 'near' : 'far'}')`
+          `attach: '${a.attach}''s ${taken} hand already holds '${held}'; let go of it first, or take '${a.actor}' in the ${other} hand (hand: '${other}')`
         );
     }
-    if (a.hand && a.attach === undefined && a.do !== 'hold' && a.do !== 'wipe')
-      warn(w, `'hand' is only read on an attach, a hold or a wipe`);
+    if (a.hand && a.attach === undefined && !(a.do && HANDED.includes(a.do)))
+      warn(w, `'hand' is only read on an attach, a hold, a wipe, a point, a wave or a strike`);
     if (a.amount !== undefined && !(a.do && ['bow', 'duck', 'laugh', 'pull'].includes(a.do)))
       warn(w, `'amount' is only read on a bow, a duck, a laugh or a pull`);
     if (a.count !== undefined && a.do !== 'pull') warn(w, `'count' is only read on a pull`);
@@ -823,7 +830,7 @@ function pickupReach(shot: Shot, project: Project): Problem[] {
     const at = attachTime(a);
     const carrier = resolveActor(project, scene, shot, a.attach, at);
     const prop = resolveActor(project, scene, shot, a.actor, at - 1e-3);
-    const hand = holdPoint(carrier, poseFor(carrier, at), a.hand === 'far');
+    const hand = holdPoint(carrier, poseFor(carrier, at), otherHand(carrier.character, a.hand));
     const grip = gripAt(prop.character, prop, prop.scale, prop.facing, prop.face);
     const gap = Math.hypot(grip.x - hand.x, grip.y - hand.y);
     if (gap > 0.25 * carrier.character.height * carrier.scale) {

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { characterBody } from '../src/engine/actor.js';
-import { emptyPose } from '../src/engine/motion.js';
-import { rigOf } from '../src/engine/rigs.js';
-import { CharacterSchema } from '../src/engine/types.js';
+import { toRoot } from '../src/engine/gait.js';
+import { grippingArm, poseFor } from '../src/engine/actor.js';
+import { applyVerb, basePose, emptyPose, farReaches } from '../src/engine/motion.js';
+import { resolveFrame } from '../src/engine/timeline.js';
+import { otherHand, rigOf } from '../src/engine/rigs.js';
+import { CharacterSchema, ShotSchema, type Project } from '../src/engine/types.js';
 import { LIBRARY } from '../src/library/index.js';
 
 const kid = LIBRARY.characters.kid;
@@ -55,5 +58,112 @@ describe('nearArm', () => {
     });
     expect(rigOf(long).hold.point).toEqual([129, 310.2]);
     expect(rigOf(long).fingers!.armR).toBeCloseTo(19.8);
+  });
+
+  it('gestures and carries with the front shoulder, the arm drawn in front on `near`', () => {
+    const turned = CharacterSchema.parse({ ...kid, id: 'turned', nearArm: 'armL' });
+    const rig = rigOf(turned);
+    // The arm on the side it faces holds unless told: on a three-quarter body the far one,
+    // reaching out in front as Gemini draws it; `near` names the one drawn in front.
+    expect(rig.hold.part).toBe('armR');
+    expect(rig.near).toBe('armL');
+    expect([otherHand(turned), otherHand(turned, 'far'), otherHand(turned, 'near')]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect([otherHand(kid), otherHand(kid, 'near'), otherHand(kid, 'far')]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    const doing = (verb: 'point' | 'wave' | 'strike', far = false) => {
+      const p = basePose(rig, 'idle', 0, 0);
+      const before = { ...p.rot };
+      applyVerb(rig, p, verb, 0.3, 0, undefined, 2, undefined, false, 0, { far });
+      return (arm: string) => Math.abs((p.rot[arm] ?? 0) - (before[arm] ?? 0));
+    };
+    for (const verb of ['point', 'wave', 'strike'] as const) {
+      expect(doing(verb)('armR')).toBeGreaterThan(40);
+      expect(doing(verb)('armL')).toBe(0);
+      expect(doing(verb, true)('armL')).toBeGreaterThan(40);
+      expect(doing(verb, true)('armR')).toBe(0);
+    }
+  });
+
+  it('carries in the arm drawn in front on `near`, in front of the body, its fist round it', () => {
+    const fist = "<rect x='68' y='170' width='16' height='130' fill='#cc9966'/>";
+    const turned = CharacterSchema.parse({
+      ...kid,
+      id: 'kid',
+      nearArm: 'armL',
+      parts: {
+        ...kid.parts,
+        armL: `${fist}<g class='fingers'><rect x='66' y='276' width='20' height='12' fill='#cc9966'/></g>`,
+      },
+    });
+    const stick = CharacterSchema.parse({
+      id: 'stick',
+      name: 'Stick',
+      rig: 'simple',
+      height: 120,
+      parts: { body: "<rect x='96' y='0' width='8' height='200' fill='brown'/>" },
+    });
+    const held = (hand?: 'near' | 'far') => {
+      const shot = ShotSchema.parse({
+        id: 's',
+        scene: 'park',
+        duration: 4,
+        cast: { kid: { at: { x: 400, y: 640 } }, stick: { at: { x: 400, y: 640 } } },
+        actions: [{ t: 0, actor: 'stick', attach: 'kid', ...(hand ? { hand } : {}) }],
+      });
+      const p: Project = {
+        meta: { title: 't', width: 1280, height: 720, fps: 24, font: 'sans-serif' },
+        characters: { kid: turned, stick },
+        scenes: { park: LIBRARY.scenes.park },
+        shots: [shot],
+      };
+      const f = resolveFrame(p, shot, 1);
+      const k = f.actors.find((o) => o.id === 'kid')!;
+      return { stick: f.actors.find((o) => o.id === 'stick')!, kid: k, pose: poseFor(k, 1) };
+    };
+    const near = held('near');
+    expect(near.stick.heldFar).toBe(true);
+    expect(near.stick.behind).toBeUndefined();
+    expect(grippingArm(near.kid.character, near.pose, !!near.stick.heldFar)).toBe('armL');
+    const def = held();
+    expect(def.stick.heldFar).toBeUndefined();
+    expect(def.stick.behind).toBeUndefined();
+    expect(held('far').stick.heldFar).toBeUndefined();
+  });
+
+  it('leaves a reach to the other hand when only it gets there without stooping', () => {
+    const turned = CharacterSchema.parse({ ...kid, id: 'kid', nearArm: 'armL' });
+    // The kid's box is 0.55 of the scene; standing at (400, 640) facing right.
+    const reach = (x: number, y: number) => {
+      const shot = ShotSchema.parse({
+        id: 's',
+        scene: 'park',
+        duration: 4,
+        cast: { kid: { at: { x: 400, y: 640 } } },
+        actions: [{ t: 0.5, actor: 'kid', do: 'hold', to: { x, y }, duration: 3 }],
+      });
+      const p: Project = {
+        meta: { title: 't', width: 1280, height: 720, fps: 24, font: 'sans-serif' },
+        characters: { kid: turned },
+        scenes: { park: LIBRARY.scenes.park },
+        shots: [shot],
+      };
+      const a = resolveFrame(p, shot, 2).actors.find((o) => o.id === 'kid')!;
+      return poseFor(a, 2);
+    };
+    const box = (bx: number, by: number) => [400 + (bx - 100) * 0.55, 640 + (by - 400) * 0.55];
+    // Out behind, beyond the front shoulder's reach and within the back one's.
+    const rig = rigOf(turned);
+    expect(farReaches(rig, [-20, 200])).toBe(true);
+    expect(farReaches(rig, [215, 130])).toBe(false);
+    // Down by the feet neither reaches standing: the holding hand goes, stooping.
+    const low = reach(...(box(160, 390) as [number, number]));
+    expect(low.rot.armR!).toBeLessThan(-20);
   });
 });

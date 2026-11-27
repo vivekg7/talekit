@@ -959,6 +959,44 @@ describe('postures', () => {
     }
   });
 
+  it('gives a drawn sitting arm back to the rig while it carries or a verb takes it', () => {
+    const lantern = CharacterSchema.parse({
+      id: 'lantern',
+      name: 'Lantern',
+      rig: 'simple',
+      height: 40,
+      parts: { body: "<rect x='60' y='20' width='80' height='180' fill='gold'/>" },
+    });
+    const base = skirted(false);
+    const drawnArm = "<rect x='120' y='170' width='16' height='60' fill='#abcdef'/>";
+    const kid = CharacterSchema.parse({
+      ...base,
+      parts: { ...base.parts, armR: { default: base.parts.armR as string, sit: drawnArm } },
+    });
+    const sat = (carry: boolean, verbs: unknown[] = []) => {
+      const p = project([
+        { t: 0, actor: 'kid', do: 'sit', to: { x: 200, y: 540 }, duration: 0.05 },
+        ...(carry ? [{ t: 0, actor: 'lantern', attach: 'kid' }] : []),
+        ...verbs,
+      ]);
+      p.characters.kid = kid;
+      p.characters.lantern = lantern;
+      // A seat 53 above where the kid stands: 96 of its box, as high as the lap is drawn.
+      p.shots[0].cast.kid = { ...p.shots[0].cast.kid, at: { x: 200, y: 593 } };
+      p.shots[0].cast.lantern = { ...p.shots[0].cast.kid, at: { x: 260, y: 640 } };
+      return poseFor(actorAt(p, 'kid', 2), 2);
+    };
+    // Empty-handed the arm is drawn sitting; carrying, the rig's arm holds it.
+    const empty = sat(false);
+    expect(empty.posed?.parts).toContain('armR');
+    const carrying = sat(true);
+    expect(carrying.posed?.parts).not.toContain('armR');
+    expect(carrying.posed?.parts).toContain('legR');
+    // Pointing, the drawn arm gives way too.
+    const pointing = sat(false, [{ t: 1, actor: 'kid', do: 'point', duration: 3 }]);
+    expect(pointing.posed?.parts).not.toContain('armR');
+  });
+
   it('swaps the bent legs for the drawn lap halfway, never both at once', () => {
     const kid = skirted();
     const body = (f: number) =>

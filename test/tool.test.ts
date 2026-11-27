@@ -81,6 +81,22 @@ describe('a tool put to something with a hold or a wipe', () => {
     expect(dist(touch(p, 2.5), spot)).toBeGreaterThan(40);
   });
 
+  it('puts the working end there from the far hand when the tool is carried in it', () => {
+    const spot = { x: 600, y: 520 };
+    const p = project(LADLE, [
+      { t: 1, actor: 'grownup', do: 'hold', to: spot, duration: 1, hand: 'far' },
+    ]);
+    p.shots[0].actions[0] = { ...p.shots[0].actions[0], hand: 'far' };
+    const touchFar = touchPoint(p, p.scenes.park, p.shots[0], 'grownup', 1.5, true);
+    expect(dist(touchFar, spot)).toBeLessThan(3);
+    const g = at(p, 'grownup', 1.5);
+    const pose = poseFor(g, 1.5);
+    // The far hand a tool length short of it, the near one left hanging.
+    expect(dist(holdPoint(g, pose, true), spot)).toBeGreaterThan(80);
+    expect(Math.abs(pose.rot.armR ?? 0)).toBeLessThan(15);
+    expect(reach(p)).toEqual([]);
+  });
+
   it('dips into something low beside its holder from above', () => {
     const bowl = { x: 520, y: 636 };
     const p = hold(bowl);

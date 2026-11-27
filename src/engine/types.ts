@@ -301,7 +301,7 @@ export const CharacterSchema = z.object({
     .enum(['armL', 'armR'])
     .optional()
     .describe(
-      "Humanoid only: the arm drawn in front of the body (default armR, on the right of the picture). A body drawn three-quarters facing right has its right shoulder, on the left of the picture, nearer the viewer: set armL, and the right-hand arm goes behind the body. armR still points, waves and holds, reaching out from behind the chest; seen from behind the order is the default's"
+      "Humanoid only: the arm drawn in front of the body (default armR, on the right of the picture). A body drawn three-quarters facing right has its right shoulder, on the left of the picture, nearer the viewer: set armL, and the right-hand arm goes behind the body. One-handed verbs still use armR, the front shoulder's arm, reaching out in front as Gemini draws it; an action's hand: 'near' takes the arm drawn in front instead. Seen from behind the order is the default's"
     ),
   relaxed: z
     .array(z.enum(['armL', 'armR']))
@@ -1012,7 +1012,7 @@ export const ActionSchema = z
       .enum(['near', 'far'])
       .optional()
       .describe(
-        "Which of a person's hands: on an attach (with or without pickup or give) the one that takes the prop, on a hold or a wipe the one that goes to `to`. near (default) is the arm drawn in front; far, the one behind the body, so a person can carry two things, one in each hand. A prop in the far hand is drawn behind its holder"
+        "Which of a person's hands, instead of the one that holds unless told (armR, on the side the person faces: the far arm of a body drawn three-quarters, the near one front-on): on an attach (with or without pickup or give) the one that takes the prop, on a hold or a wipe the one that goes to `to` (with the tool it carries, if any), on a point, a wave or a strike the one raised. near is the arm drawn in front, far the one behind the body, so a person can carry two things, one in each hand. A prop in an arm drawn behind the body is drawn behind its holder. An empty-handed hold or wipe that doesn't say takes the other hand where only that one reaches"
       ),
     amount: z
       .number()
@@ -1047,7 +1047,7 @@ export const ActionSchema = z
       .union([IdSchema, z.literal(false)])
       .optional()
       .describe(
-        "Carry this actor (a prop): the id of the carrier, whose near hand (`hand: 'far'`: the far one; a four-legged animal's mouth) holds it at the prop's grip (`grips` per look), wherever the arm is, a drawn arm pose too (`hands`); false lets go, and it falls straight down to the floor its carrier stands on. With do: 'pickup' the carrier takes it from where it is, stooping to the floor for it or reaching out to it on a table or a shelf; with attach false and do: 'putdown' the carrier sets it down (at `to`, a table top reached out to, else on the floor under the hand); with do: 'give' whoever holds it hands it over: both reach out, it changes hands where their hands meet, half way through, and both arms come back (stand them close enough for their hands to meet); with do: 'pull' the carrier hauls on it with both hands, jerking (`count`), and it comes free into the near hand on the last jerk, the carrier staggering back a step (sat, rocking back)"
+        "Carry this actor (a prop): the id of the carrier, whose holding hand (armR, on the side it faces; `hand` names the other: 'near' the arm drawn in front, 'far' the one behind; a four-legged animal's mouth) holds it at the prop's grip (`grips` per look), wherever the arm is, a drawn arm pose too (`hands`); false lets go, and it falls straight down to the floor its carrier stands on. With do: 'pickup' the carrier takes it from where it is, stooping to the floor for it or reaching out to it on a table or a shelf; with attach false and do: 'putdown' the carrier sets it down (at `to`, a table top reached out to, else on the floor under the hand); with do: 'give' whoever holds it hands it over: both reach out, it changes hands where their hands meet, half way through, and both arms come back (stand them close enough for their hands to meet); with do: 'pull' the carrier hauls on it with both hands, jerking (`count`), and it comes free into the near hand on the last jerk, the carrier staggering back a step (sat, rocking back)"
       ),
     catch: z
       .union([z.string().min(1), z.literal(false)])

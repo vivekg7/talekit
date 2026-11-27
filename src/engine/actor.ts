@@ -22,8 +22,11 @@ import {
   drawsViews,
   emptyPose,
   faceView,
+  otherArmOf,
   inView,
+  isPosture,
   laughFace,
+  holdArmOf,
   NOCKED_DOWN,
   pickVariant,
   quadrupedTurn,
@@ -65,14 +68,23 @@ export function poseFor(actor: ActorState, t: number): Pose {
   // it: after, a hand sent to a spot is off by however far the drawing moved the shoulder.
   // A kneel (a verb) and a drawing lying are placed last instead, where the body has got to.
   if (seenFromBehind(rig, actor)) pose.back = true;
-  sitPosture(actor.character, rig, pose, actor.face);
+  const holds =
+    actor.holding && rig.name === 'humanoid'
+      ? actor.hands
+        ? [
+            ...(actor.hands.near ? [holdArmOf(rig)] : []),
+            ...(actor.hands.far ? [otherArmOf(rig)] : []),
+          ]
+        : [holdArmOf(rig)]
+      : [];
+  // An arm drawn sitting is shown as drawn, which can't hold anything or go anywhere: while
+  // its hand is busy the rig's arm is posed instead.
+  const busy = handsBusy(rig, actor, loco, holds);
+  sitPosture(actor.character, rig, pose, actor.face, busy);
   // Carrying: the arm that holds hangs a little forward and swings less, under the weight.
   // Climbing, both hands are on the rungs and what the near one holds goes up with it.
-  if (actor.holding && rig.name === 'humanoid' && loco !== 'climb') {
-    const arms = actor.hands
-      ? [...(actor.hands.near ? ['armR'] : []), ...(actor.hands.far ? ['armL'] : [])]
-      : ['armR'];
-    for (const arm of arms) {
+  if (loco !== 'climb') {
+    for (const arm of holds) {
       pose.rot[arm] = 0.35 * (pose.rot[arm] ?? 0) - 12;
       pose.bend[arm] = restBend(rig, arm) - 12;
     }
@@ -160,11 +172,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
     if (pose.view) inView(actor.character.parts, pose.face, pose.view);
   }
   // An arm drawn in a pose of its own is held as drawn, unless a verb takes its hand.
-  const busy = new Set<string>(loco === 'climb' ? ['armL', 'armR'] : []);
-  for (const v of actor.verbs)
-    if (TWO_HANDS.has(v.verb)) ['armL', 'armR'].forEach((arm) => busy.add(arm));
-    else if (HAND_VERBS.has(v.verb)) busy.add(v.far ? 'armL' : 'armR');
-  holdDrawnArms(actor.character, pose, busy);
+  holdDrawnArms(actor.character, pose, handsBusy(rig, actor, loco));
   beatWings(
     actor.character,
     pose,
@@ -172,7 +180,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
     (actor.locoT * WINGBEAT.hz + actor.phase) % 1,
     actor.face
   );
-  if (!pose.posed) takePosture(actor.character, rig, pose, actor.face);
+  if (!pose.posed) takePosture(actor.character, rig, pose, actor.face, busy);
   // Last, once the body is where it will be drawn: what was let go of swinging back, and
   // the parts caught at a point bent to keep their tips there.
   for (const f of actor.freed ?? []) swingBack(rig, pose, f);
@@ -399,17 +407,22 @@ export function takePosture(
   character: Character,
   rig: Rig,
   pose: Pose,
-  overrides: Record<string, string> = {}
+  overrides: Record<string, string> = {},
+  busy: ReadonlySet<string> = new Set()
 ): void {
-  if (!lieDown(character, rig, pose, overrides)) sitPosture(character, rig, pose, overrides);
+  if (!lieDown(character, rig, pose, overrides)) sitPosture(character, rig, pose, overrides, busy);
 }
 
-/** `takePosture` for sitting: the parts drawn sat take over, the body at their height. */
+/**
+ * `takePosture` for sitting: the parts drawn sat take over, the body at their height, all
+ * but the `busy` ones (an arm whose hand holds something or is taken somewhere).
+ */
 function sitPosture(
   character: Character,
   rig: Rig,
   pose: Pose,
-  overrides: Record<string, string>
+  overrides: Record<string, string>,
+  busy: ReadonlySet<string> = new Set()
 ): void {
   const p = pose.posture;
   if (!p || pose.back || !rig.parts.legR) return;
@@ -418,6 +431,7 @@ function sitPosture(
     let bottom = -Infinity;
     for (const [name, part] of Object.entries(character.parts)) {
       if (typeof part === 'string' || part[variant] === undefined || overrides[name]) continue;
+      if (busy.has(name)) continue;
       names.push(name);
       for (const piece of topLevelPieces(part[variant])) {
         const e = verticalExtent(piece);
@@ -480,6 +494,23 @@ function lieDown(
   const at: [number, number] = [hx - rig.width / 2, rig.height - bottom - pose.dy];
   pose.posed = { parts: ['torso'], variant, f, whole: true, at };
   return true;
+}
+
+/**
+ * The arms whose hands are taken: by a verb (`HAND_VERBS` the near one, or the far one it
+ * names; `TWO_HANDS` both), by climbing, and `holds` (the arms that carry something).
+ */
+function handsBusy(rig: Rig, actor: ActorState, loco: string, holds: string[] = []): Set<string> {
+  // An arm drawn sitting that says where its hand is (`Character.hands`) holds as drawn.
+  const drawnHand = (arm: string) =>
+    Object.keys(actor.character.hands?.[arm] ?? {}).some(isPosture);
+  const busy = new Set<string>(
+    loco === 'climb' ? ['armL', 'armR'] : holds.filter((arm) => !drawnHand(arm))
+  );
+  for (const v of actor.verbs)
+    if (TWO_HANDS.has(v.verb)) ['armL', 'armR'].forEach((arm) => busy.add(arm));
+    else if (HAND_VERBS.has(v.verb)) busy.add(v.far ? otherArmOf(rig) : holdArmOf(rig));
+  return busy;
 }
 
 /** Verbs that take a hand somewhere (the near one, or the far one they name), and those that take both. */

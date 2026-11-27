@@ -51,7 +51,7 @@ import {
   type Pose,
   type VerbHow,
 } from '../engine/motion.js';
-import { rigOf } from '../engine/rigs.js';
+import { otherHand, rigOf } from '../engine/rigs.js';
 import { escapeXml, n, scopeIds } from '../engine/svg.js';
 import {
   STAGE_SHORTCUTS,
@@ -298,9 +298,9 @@ function gripCells(character: Character): Cell[] {
       hand === 'near' ? 'holds: fingers' : 'holds far: fingers',
       1
     );
-    const arm = grippingArm(character, cell.pose, hand === 'far');
+    const arm = grippingArm(character, cell.pose, otherHand(character, hand));
     if (!arm) return [];
-    // The pole in the far hand is drawn behind the body: between its palm and fingers here.
+    // A pole in a hand drawn behind the body is drawn behind it: between its palm and fingers here.
     return [{ ...cell, extra: cell.under! + cell.extra!, under: '', nearOver: false, grip: arm }];
   });
 }
