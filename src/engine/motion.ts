@@ -9,7 +9,7 @@ import {
   type Pt,
   type Travel,
 } from './gait.js';
-import { HUMANOID, QUADRUPED, SEAT_DEPTH, type Rig } from './rigs.js';
+import { HUMANOID, QUADRUPED, REST_BEND, SEAT_DEPTH, type Rig } from './rigs.js';
 import type { Emotion, Verb } from './types.js';
 
 /** Everything the composer needs to draw one actor at one instant. */
@@ -442,6 +442,13 @@ function quadrupedBase(
 }
 
 /**
+ * An arm's elbow bend hanging at rest: none for an arm drawn relaxed (`Rig.relaxed`), which
+ * hangs as drawn. What bends it further (a walk, a run, sitting) adds to this.
+ */
+export const restBend = (rig: Rig, arm: string): number =>
+  rig.relaxed?.includes(arm) ? 0 : REST_BEND;
+
+/**
  * Base locomotion cycle, `t` seconds in. `travel` drives the leg cycle so feet do not slide;
  * without it (sheets, tests) a gait cycles at its own cadence. `height` only damps breathing.
  */
@@ -467,7 +474,8 @@ export function basePose(
         p.rot.armL = sway;
         p.rot.armR = -sway;
         // A hanging arm is never quite straight.
-        p.bend.armL = p.bend.armR = -8;
+        p.bend.armL = restBend(rig, 'armL');
+        p.bend.armR = restBend(rig, 'armR');
         p.rot.head = 1.5 * Math.sin((TAU * (t + phase * 5)) / 5);
       }
       break;
@@ -496,7 +504,8 @@ export function basePose(
         ]) {
           const a = run ? 6 * env - p.rot[leg]! : -0.6 * p.rot[leg]!;
           p.rot[arm] = a;
-          p.bend[arm] = run ? -8 + (-72 + 0.4 * a) * env : -8 - 0.5 * Math.max(0, -a);
+          const rest = restBend(rig, arm);
+          p.bend[arm] = run ? rest + (-72 + 0.4 * a) * env : rest - 0.5 * Math.max(0, -a);
         }
         p.rot.torso = (run ? 9 : 3) + (run ? 2 : 1) * Math.cos(2 * phi);
         p.rot.head = -(run ? 6 : 2) - (run ? 2 : 1) * Math.cos(2 * phi);
@@ -2358,7 +2367,7 @@ export function applyVerb(
         // Hands come to rest on the thighs.
         pose.rot.armL = -10 * k;
         pose.rot.armR = -10 * k;
-        pose.bend.armL = pose.bend.armR = lerp(-8, -25, k);
+        for (const arm of ['armL', 'armR']) pose.bend[arm] = restBend(rig, arm) - 17 * k;
         // Standing, the feet are on the floor `seat` below the anchor; sat, the hips are on it.
         pose.dy += fall * k + seat * (1 - k);
         pose.rot.torso = 0;

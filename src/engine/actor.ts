@@ -28,6 +28,7 @@ import {
   pickVariant,
   quadrupedTurn,
   resolveFace,
+  restBend,
   sitAstride,
   SOIL_TIME,
   wrap180,
@@ -73,7 +74,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
       : ['armR'];
     for (const arm of arms) {
       pose.rot[arm] = 0.35 * (pose.rot[arm] ?? 0) - 12;
-      pose.bend[arm] = -20;
+      pose.bend[arm] = restBend(rig, arm) - 12;
     }
   }
   const head = rig.name === 'simple' ? 'body' : 'head';

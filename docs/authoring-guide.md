@@ -300,6 +300,16 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   elbow. The hand holds what it carries in the fist as drawn, however long
   the arm (0.88 of the way from the shoulder to the fingertips); an arm in
   a group or a relative path holds where the rig's own hand would.
+- **A straight arm hangs bent 8° at the elbow**, the hand a little toward
+  the way the person faces, so a straight stroke doesn't stand stiff. An
+  arm drawn bent at least that far (the forearm turned that way from the
+  upper arm's line) is already relaxed and hangs as drawn. An arm traced
+  from a picture of the person standing hangs as the picture has it even
+  when it is straight there: list it in `relaxed`
+  (`"relaxed": ["armL", "armR"]`) and the hand stays where it is drawn.
+  Never turn a forearm back by hand to cancel the bend: walking, running
+  and sitting bend a relaxed arm by as much more than at rest as any, and
+  a reach puts its drawn hand on what it reaches for.
 - **The torso bends along its spine**: leaning or bowing, the chest turns
   whole (the head and arms with it), the hips by about half, and the back
   curves between; a kurta below the hips hangs, and a `skirt` stays on the

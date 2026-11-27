@@ -47,6 +47,12 @@ export interface Rig {
    */
   fingers?: Record<string, number>;
   /**
+   * Arms drawn hanging as a relaxed arm hangs, which rest as drawn: the engine's resting
+   * elbow bend (`REST_BEND`) is for an arm drawn as a straight stroke. The
+   * character's `relaxed`, and any arm drawn bent at least that far. Set by `rigOf`.
+   */
+  relaxed?: string[];
+  /**
    * A person's lower body drawn sitting (`legR.sit`): how far in front of the front hip the
    * drawn thighs reach, read across the drawing at the hips, and how far down the drawings
    * for the posture go. A lap drawn as seen (a three-quarter body's thighs come toward the
@@ -302,8 +308,8 @@ export function rigPart(rig: Rig, name: string): RigPart {
 export function rigOf(character: RigSource): Rig {
   const own = JOINTED.get(character);
   if (own) return own;
-  const rig = knelt(
-    lapped(handed(jointed(shaped(character), character), character), character),
+  const rig = relaxed(
+    knelt(lapped(handed(jointed(shaped(character), character), character), character), character),
     character
   );
   JOINTED.set(character, rig);
@@ -312,7 +318,7 @@ export function rigOf(character: RigSource): Rig {
 
 type RigSource = Pick<
   Character,
-  'rig' | 'hangs' | 'belly' | 'hem' | 'lapSeat' | 'hooves' | 'muzzle'
+  'rig' | 'hangs' | 'belly' | 'hem' | 'lapSeat' | 'hooves' | 'muzzle' | 'relaxed'
 > &
   Partial<Pick<Character, 'pivots' | 'bends' | 'chains' | 'sprawl' | 'parts'>>;
 
@@ -432,6 +438,73 @@ function handed(rig: Rig, character: RigSource): Rig {
   return { ...rig, hold, farHold, fingers };
 }
 
+/**
+ * How far a hanging arm is bent at the elbow at rest, degrees (`Pose.bend`): a straight
+ * stroke hung straight looks stiff.
+ */
+export const REST_BEND = -8;
+
+/**
+ * The rig with the arms that rest as drawn (`Rig.relaxed`): those the character lists, and
+ * those drawn bent at the elbow at least as far as the engine would bend them (most near
+ * arms traced from Gemini's standing figures), which bent again hung their hands out past
+ * where they were drawn. A straight one can't be told from a library stroke by its shape.
+ */
+function relaxed(rig: Rig, character: RigSource): Rig {
+  if (rig.name !== 'humanoid') return rig;
+  const listed = new Set<string>(character.relaxed ?? []);
+  const arms = ['armL', 'armR'].filter((arm) => {
+    if (listed.has(arm)) return true;
+    const svg = defaultDrawing(character, arm);
+    const fold = svg && rig.bends[arm] && drawnFold(svg, rig.parts[arm].pivot, rig.bends[arm]);
+    return !!fold && fold >= -REST_BEND;
+  });
+  return arms.length ? { ...rig, relaxed: arms } : rig;
+}
+
+/**
+ * How far an arm is drawn bent at its elbow, degrees, positive with the forearm turned the
+ * way the engine bends one (the hand toward the way the person faces): the slant of the
+ * drawing's middle down the forearm less its slant down the upper arm, each fitted through
+ * the middle of the drawing across a dozen lines. The ends are left out: the shoulder's
+ * cap, the elbow's turn and the hand. What can't be read cheaply (a group: shading laid
+ * over the arm) is left out; undefined when the arm itself can't be read across.
+ */
+export function drawnFold(
+  svg: string,
+  [, py]: [number, number],
+  [ex, ey]: [number, number]
+): number | undefined {
+  let bottom = -Infinity;
+  for (const piece of topLevelPieces(svg))
+    bottom = Math.max(bottom, verticalExtent(piece)?.[1] ?? -Infinity);
+  if (bottom <= ey + 10 || ey <= py + 10) return undefined;
+  const slant = (y0: number, y1: number): number | undefined => {
+    const pts: Pt[] = [];
+    let x = ex;
+    for (let i = 0; i <= 12; i++) {
+      const y = y0 + ((y1 - y0) * i) / 12;
+      const span = spanAt(svg, y, x);
+      if (!span) continue;
+      x = (span[0] + span[1]) / 2;
+      pts.push([x, y]);
+    }
+    if (pts.length < 6) return undefined;
+    const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    let num = 0;
+    let den = 0;
+    for (const [x2, y] of pts) {
+      num += (y - my) * (x2 - mx);
+      den += (y - my) ** 2;
+    }
+    return (Math.atan(num / den) * 180) / Math.PI;
+  };
+  const upper = slant(py + 0.3 * (ey - py), ey - 0.1 * (ey - py));
+  const fore = slant(ey + 0.1 * (bottom - ey), ey + 0.6 * (bottom - ey));
+  return upper === undefined || fore === undefined ? undefined : fore - upper;
+}
+
 /** How far below the hips a person sits: on the seat of the trousers. */
 export const SEAT_DEPTH = 12;
 
@@ -499,6 +572,12 @@ function drawnBottom(character: RigSource, variant: string): number | undefined 
         if (e) bottom = Math.max(bottom, e[1]);
       }
   return Number.isFinite(bottom) ? bottom : undefined;
+}
+
+/** Its only drawing, or its default variant's (its first, if it has no default). */
+function defaultDrawing(character: RigSource, name: string): string | undefined {
+  const part = character.parts?.[name];
+  return typeof part === 'string' ? part : part && (part.default ?? Object.values(part)[0]);
 }
 
 /** Its only drawing, or its first variant's. */

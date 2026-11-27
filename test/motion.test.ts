@@ -771,6 +771,56 @@ describe('people', () => {
   });
 });
 
+describe('the resting elbow', () => {
+  /** An arm 16 wide from the shoulder to the elbow (y 226), its forearm turned `fold` degrees
+   * toward the way the engine bends one (the hand to the right). */
+  const arm = (sx: number, ex: number, fold: number) => {
+    const a = (fold * Math.PI) / 180;
+    const [hx, hy] = [ex + 60 * Math.sin(a), 226 + 60 * Math.cos(a)];
+    const p = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+    return (
+      `<path d='M${p(sx - 8, 170)} L${p(ex - 8, 226)} L${p(hx - 8 * Math.cos(a), hy + 8 * Math.sin(a))} ` +
+      `L${p(hx + 8 * Math.cos(a), hy - 8 * Math.sin(a))} L${p(ex + 8, 226)} L${p(sx + 8, 170)} Z' fill='{skin}'/>`
+    );
+  };
+  const kid = (parts: Record<string, string>, extra: Record<string, unknown> = {}) => {
+    const c = structuredClone(LIBRARY.characters.kid) as any;
+    return CharacterSchema.parse({ ...c, parts: { ...c.parts, ...parts }, ...extra });
+  };
+  const standing = (c: ReturnType<typeof kid>) => basePose(rigOf(c), 'idle', 0, 0);
+
+  it('bends a straight-drawn hanging arm, as the library draws them', () => {
+    for (const c of Object.values(LIBRARY.characters).filter((c) => c.rig === 'humanoid')) {
+      const pose = standing(c);
+      expect([c.id, pose.bend.armL, pose.bend.armR]).toEqual([c.id, -8, -8]);
+    }
+    const pose = standing(kid({ armL: arm(76, 73, 0), armR: arm(124, 127, 3) }));
+    expect([pose.bend.armL, pose.bend.armR]).toEqual([-8, -8]);
+  });
+
+  it('holds an arm drawn bent at least that far as drawn', () => {
+    const pose = standing(kid({ armL: arm(76, 73, 0), armR: arm(124, 127, 16) }));
+    expect([pose.bend.armL, pose.bend.armR]).toEqual([-8, 0]);
+  });
+
+  it('holds the arms a character says are drawn relaxed as drawn, moving as others do', () => {
+    const relaxed = kid({}, { relaxed: ['armL', 'armR'] });
+    expect(standing(relaxed).bend).toMatchObject({ armL: 0, armR: 0 });
+    // Walking and running bend them by as much more than at rest as anyone's.
+    const rig = rigOf(relaxed);
+    const plain = rigOf(LIBRARY.characters.kid);
+    for (const loco of ['walk', 'run'] as const)
+      for (let t = 0; t < 1.2; t += 0.1) {
+        const a = basePose(rig, loco, t, 0);
+        const b = basePose(plain, loco, t, 0);
+        for (const side of ['armL', 'armR']) {
+          expect(a.rot[side]).toBeCloseTo(b.rot[side], 6);
+          expect(a.bend[side]).toBeCloseTo(b.bend[side] + 8, 6);
+        }
+      }
+  });
+});
+
 describe('wings', () => {
   const bird = CharacterSchema.parse({
     id: 'goose',

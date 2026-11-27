@@ -111,7 +111,8 @@ def complete(colors, used):
 
 def character(id, name, rig, height, parts, colors, description="", voice=None, **more):
     """A character dict with its colours completed. `more` takes any other field of the
-    format as it is: hem, shadow, grip, hangs, springs, pivots, bends, chains, sprawl, nearArm, and
+    format as it is: hem, shadow, grip, hangs, springs, pivots, bends, chains, sprawl, nearArm,
+    relaxed (arms traced from a picture, which hang as drawn: relaxed=["armL", "armR"]), and
     hands: where the hand is in an arm variant drawn in another position,
     hands={"armR": {"up": (176, 158)}}, so what that hand carries goes there and the arm is
     held as drawn..."""

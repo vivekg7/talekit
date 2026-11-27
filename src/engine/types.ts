@@ -297,6 +297,12 @@ export const CharacterSchema = z.object({
     .describe(
       "Humanoid only: the arm drawn in front of the body (default armR, on the right of the picture). A body drawn three-quarters facing right has its right shoulder, on the left of the picture, nearer the viewer: set armL, and the right-hand arm goes behind the body. armR still points, waves and holds, reaching out from behind the chest; seen from behind the order is the default's"
     ),
+  relaxed: z
+    .array(z.enum(['armL', 'armR']))
+    .optional()
+    .describe(
+      "Humanoid only: arms whose default drawing already hangs as a relaxed arm does (traced from a picture of the person standing), not as the guide's straight stroke. The engine bends a straight-drawn arm 8 degrees at the elbow at rest so it doesn't look stiff; a listed arm rests as drawn, the hand where it is drawn, and walking, running and sitting bend it by as much more than at rest as any arm. An arm drawn bent at least that far at the elbow (the forearm turned toward the way the person faces) rests as drawn without being listed"
+    ),
   habitat: z
     .array(HabitatSchema)
     .min(1)

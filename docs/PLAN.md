@@ -206,6 +206,19 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   drawing there tears it. A verb that needs the hand gets the default drawing
   back for its span, so writing `give` mid-pose is never wrong. Agents had been
   drawing the prop into the arm and hiding the real one on the same frame.
+- **The resting elbow bend is for straight strokes** (`relaxed`, `Rig.relaxed`).
+  Every hanging arm was bent 8° at the elbow so a library arm, drawn as one
+  straight stroke, didn't stand stiff. On a cast traced from Gemini's standing
+  figures that swung each drawn hand 8-11 units off where Gemini put it, and
+  every drawing agent turned its forearms back 6-10° in the drawing to cancel
+  it. The engine now reads the elbow off the drawing (the slant of the middle
+  of the forearm against the upper arm's): an arm drawn bent 8° or more is
+  already relaxed and rests as drawn. That alone can't tell Gemini's straight
+  far arm from a library stroke (both measure 0-5°; the library's most is the
+  woman's 5.3°), so a traced arm that hangs straight in its picture is listed
+  in `relaxed`, a fact about the drawing, not an angle. Bending is measured
+  from rest, so a walk, a run, sitting or carrying bend a relaxed arm by as
+  much more than at rest as anyone's.
 - **A grip per look** (`grips`, keyed by variant name) and not per part: a prop
   usually has one part, and the cast already names its looks (`kandha`,
   `khada`); a lying stick and the same stick stood on end are held at
