@@ -660,6 +660,19 @@ stroke='{skin}' stroke-width='18' stroke-linecap='round' fill='none'/>`
   group, a shared stroke, a `clip-path`), not one with a `transform`.
 - **Sink, do not touch**: limbs overlap torso or body by ≥ 12 units, as do
   neck into head and ears into it; thin pieces sink ¾ of their width; pieces inside a part sink likewise.
+- **Joints hold as the engine moves them**, standing and in each drawn
+  posture (`sit`, `floor`, `kneel`, `knees`), where the head and any arm a verb
+  takes hang on the body drawn there. A person's head is posed in each
+  emotion's take (surprised: 11° back, lifted 9) alone and while looking up or
+  down at someone (10° more); an arm in a `point`, a `wave` and a jump's throw.
+  Where the head moves off an edge it covered at rest, of the same fill as its
+  own (a neck, hair down the back; not a collar), and leaves background
+  between them along 12 units or more of the join, the join has opened; an arm
+  with nothing left in the body round its pivot has come off. A gap 4 units
+  wide, or a thinner one long enough to show (60 square units), is an error;
+  less is a warning. Draw the neck in the head deep into the body, a posture's
+  body up under the head and under each shoulder pivot, and hair that falls
+  onto the body in one part (or hung on springs).
 - **Bend where drawn**: more than 4 units past the round joint at a knee (a
   wide cuff) splits the joint; a person's arm, bent point by point, needs
   only its `bends` on the middle of the drawing.

@@ -417,6 +417,27 @@ export function takePosture(
 }
 
 /**
+ * The parts swapped for their drawing in a posture: every part drawn in it, but those a
+ * `face` action names and the `busy` arms (posed by the rig, since a verb takes the hand).
+ */
+export function postureParts(
+  character: Character,
+  variant: Posture,
+  overrides: Record<string, string> = {},
+  busy: ReadonlySet<string> = new Set()
+): string[] {
+  return Object.entries(character.parts)
+    .filter(
+      ([name, part]) =>
+        typeof part !== 'string' &&
+        part[variant] !== undefined &&
+        !overrides[name] &&
+        !busy.has(name)
+    )
+    .map(([name]) => name);
+}
+
+/**
  * `takePosture` for sitting: the parts drawn sat take over, the body at their height, all
  * but the `busy` ones (an arm whose hand holds something or is taken somewhere).
  */
@@ -432,12 +453,10 @@ function sitPosture(
   moveShoulders(rig, pose, 0);
   if (!p || pose.back || !rig.parts.legR) return;
   const drawn = (variant: Posture) => {
-    const names: string[] = [];
+    const names = postureParts(character, variant, overrides, busy);
     let bottom = -Infinity;
-    for (const [name, part] of Object.entries(character.parts)) {
-      if (typeof part === 'string' || part[variant] === undefined || overrides[name]) continue;
-      if (busy.has(name)) continue;
-      names.push(name);
+    for (const name of names) {
+      const part = character.parts[name] as Record<string, string>;
       for (const piece of topLevelPieces(part[variant])) {
         const e = verticalExtent(piece);
         if (e) bottom = Math.max(bottom, e[1]);

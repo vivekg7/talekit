@@ -806,6 +806,25 @@ are a few lines of our own.
   overlap, and it cost a quarter of `check`); a check for swaying art touching
   still art (all art touches its background). The guide says to sway pieces
   held where they hang instead.
+- **Joints as the engine moves them** came back for the traced cast, whose
+  faults review kept finding instead: a head on a drawn `sit` body (a different
+  drawing from the standing torso) that a surprised take lifted off its neck,
+  hair down the back cut where a look down tipped the head, an arm that a point
+  swung off a body drawn sat elsewhere. Standing overlap no longer implies
+  moved overlap once postures are drawn and takes lift the head. It poses with
+  the engine's own `applyTake`, `applyVerb` and `LOOK_LIMIT` and draws through
+  `characterBody`, so it follows motion changes; only the part that moves is
+  moved, since what moves the whole body moves both sides of a joint alike.
+  Arms are judged round their pivot (a raised arm uncovers the torso's side,
+  which is right). The head is judged along its seam, and three things tell a
+  cut from a head lifting as it should: background straight out from the edge
+  it left (not open space past the figure's outline), the same fill on both
+  sides (skin on skin, hair on hair; not a chin over a collar, by hue rather
+  than RGB, since skin and a yellow sleeve are as near in RGB as skin and its
+  shadow), and at least 12 units of it (where the head's outline crosses the
+  body's, lifting it only moves that outline). Animals are left out: a
+  quadruped's throat runs into its chest, and lifting the head opens its line.
+  It adds about 4 s to `check` on a 46-character traced film (of ~170 s).
 
 ### 8.4 A vision critic
 

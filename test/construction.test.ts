@@ -157,6 +157,85 @@ describe('construction linter', () => {
     expect(turning[0]).toMatch(/move it into the 'face' part/);
   });
 
+  it('finds a neck that holds standing but comes apart sat, as a take lifts the head', () => {
+    // Standing, the neck drawn in the head sinks 20 into the torso; sat, the body is drawn
+    // 16 lower, so the neck reaches only 4 into it, and a surprised take lifts the head 9.
+    // (Unoutlined: an outline round each part closes a gap that narrow.)
+    const skin = '#fc9';
+    const c = CharacterSchema.parse({
+      id: 'x',
+      name: 'X',
+      rig: 'humanoid',
+      outline: false,
+      parts: {
+        head: `<circle cx='100' cy='100' r='40' fill='${skin}'/><rect x='90' y='130' width='20' height='40' fill='${skin}'/>`,
+        torso: {
+          default: `<rect x='70' y='150' width='60' height='130' fill='${skin}'/>`,
+          sit: `<rect x='70' y='166' width='60' height='130' fill='${skin}'/>`,
+        },
+      },
+    });
+    const moved = lintCharacter(c).problems.filter((p) => /take|looking/.test(p.message));
+    expect(moved).toHaveLength(1);
+    expect(moved[0].level).toBe('error');
+    expect(moved[0].message).toMatch(
+      /^\[\d+\] In its drawn 'sit', a surprised take .*\(the head tipped \d+° back, lifted 9\) opens a gap of about \d+ units between 'head' and 'torso' \('sit'\)/
+    );
+    // Drawn sat as deep as it stands, the join holds.
+    const deep = CharacterSchema.parse({
+      ...c,
+      parts: {
+        ...c.parts,
+        torso: {
+          default: (c.parts.torso as Record<string, string>).default,
+          sit: (c.parts.torso as Record<string, string>).default,
+        },
+      },
+    });
+    expect(lintCharacter(deep).problems.filter((p) => /take|looking/.test(p.message))).toEqual([]);
+  });
+
+  it('lets a chin lift off a collar of another colour', () => {
+    // The chin covers the top of the shirt; lifted, it shows the background between two
+    // things, which is how a person looks up. The neck itself is sunk deep.
+    const c = CharacterSchema.parse({
+      id: 'x',
+      name: 'X',
+      rig: 'humanoid',
+      outline: false,
+      parts: {
+        torso: `<rect x='60' y='150' width='80' height='130' fill='#36c'/>`,
+        head: `<circle cx='100' cy='112' r='45' fill='#fc9'/><rect x='90' y='140' width='20' height='40' fill='#fc9'/>`,
+      },
+    });
+    expect(lintCharacter(c).problems.filter((p) => /take|looking/.test(p.message))).toEqual([]);
+  });
+
+  it('finds an arm that comes off a body drawn sat elsewhere when it points', () => {
+    // A verb takes the hand, so the standing arm points from its pivot (124, 170); the body
+    // drawn sat has its shoulder 30 to the left of it.
+    const c = CharacterSchema.parse({
+      id: 'x',
+      name: 'X',
+      rig: 'humanoid',
+      outline: false,
+      parts: {
+        head: `<circle cx='100' cy='110' r='40' fill='#fc9'/><rect x='90' y='140' width='20' height='30' fill='#fc9'/>`,
+        torso: {
+          default: `<rect x='70' y='150' width='64' height='130' fill='#36c'/>`,
+          sit: `<rect x='40' y='150' width='64' height='130' fill='#36c'/>`,
+        },
+        armR: `<path d='M124 170 L129 274' stroke='#fc9' stroke-width='16' stroke-linecap='round' fill='none'/>`,
+      },
+    });
+    const off = lintCharacter(c).problems.filter((p) => /comes off/.test(p.message));
+    expect(off).toHaveLength(1);
+    expect(off[0].level).toBe('error');
+    expect(off[0].message).toMatch(
+      /'armR' comes off the body in its drawn 'sit' in a 'point' \(turned \d+°\): .* a gap of \d+ units opens there/
+    );
+  });
+
   // One test per character: each rasterises its whole construction sheet, and a failure
   // names the character.
   it.each(Object.keys(LIBRARY.characters))(
