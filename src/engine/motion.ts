@@ -525,6 +525,9 @@ export function basePose(
         // foot lands, the arm behind thrown well back and the one in front held up, folded
         // tight with the fist at the chest. Following the thigh, which drives up in front
         // late, the arm on its side flung back past 65° mid-flight.
+        // A walking arm is never straight, even one that hangs straight standing (`relaxed`):
+        // into the stride its elbow takes the bend a straight stroke rests at. Walking from a
+        // straight rest, the forearm swung through less of a fold than Gemini's walkers'.
         const [left, right] = sideways(rig, 'legL', 'legR');
         const [leftArm, rightArm] = sideways(rig, 'armL', 'armR');
         for (const [arm, leg] of [
@@ -534,7 +537,8 @@ export function basePose(
           const a = run ? 10 * env - 30 * swing[leg] : -0.6 * p.rot[leg]!;
           p.rot[arm] = a;
           const rest = restBend(rig, arm);
-          p.bend[arm] = run ? rest + (-110 + 0.6 * a) * env : rest - 0.5 * Math.max(0, -a);
+          const held = rest + (REST_BEND - rest) * env;
+          p.bend[arm] = run ? rest + (-110 + 0.6 * a) * env : held - 0.5 * Math.max(0, -a);
         }
         p.rot.torso = (run ? 9 : 3) + (run ? 2 : 1) * Math.cos(2 * phi);
         p.rot.head = -(run ? 6 : 2) - (run ? 2 : 1) * Math.cos(2 * phi);

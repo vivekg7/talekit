@@ -240,8 +240,11 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   far arm from a library stroke (both measure 0-5°; the library's most is the
   woman's 5.3°), so a traced arm that hangs straight in its picture is listed
   in `relaxed`, a fact about the drawing, not an angle. Bending is measured
-  from rest, so a walk, a run, sitting or carrying bend a relaxed arm by as
-  much more than at rest as anyone's.
+  from rest, so a run, sitting or carrying bend a relaxed arm by as much more
+  than at rest as anyone's. A walk is the exception: swung from a straight
+  rest, a relaxed forearm folded less than Gemini's walkers' and Orpheus and
+  Eurydice lost 1-2 points on the walk, so into the stride a relaxed elbow
+  takes up the straight stroke's 8° and then swings as anyone's does.
 - **A grip per look** (`grips`, keyed by variant name) and not per part: a prop
   usually has one part, and the cast already names its looks (`kandha`,
   `khada`); a lying stick and the same stick stood on end are held at

@@ -854,7 +854,8 @@ describe('the resting elbow', () => {
   it('holds the arms a character says are drawn relaxed as drawn, moving as others do', () => {
     const relaxed = kid({}, { relaxed: ['armL', 'armR'] });
     expect(standing(relaxed).bend).toMatchObject({ armL: 0, armR: 0 });
-    // Walking and running bend them by as much more than at rest as anyone's.
+    // Running bends them by as much more than at rest as anyone's; walking, in full stride,
+    // by as much as anyone's: a walking arm is never straight.
     const rig = rigOf(relaxed);
     const plain = rigOf(LIBRARY.characters.kid);
     for (const loco of ['walk', 'run'] as const)
@@ -863,9 +864,14 @@ describe('the resting elbow', () => {
         const b = basePose(plain, loco, t, 0);
         for (const side of ['armL', 'armR']) {
           expect(a.rot[side]).toBeCloseTo(b.rot[side], 6);
-          expect(a.bend[side]).toBeCloseTo(b.bend[side] + 8, 6);
+          expect(a.bend[side]).toBeCloseTo(b.bend[side] + (loco === 'run' ? 8 : 0), 6);
         }
       }
+    // Into a walk from standing, the elbow takes up that bend with the stride.
+    const p = project([{ t: 0.5, actor: 'kid', do: 'walk', to: { x: 900, y: 640 }, duration: 3 }]);
+    p.characters.kid = relaxed;
+    const start = poseFor(actorAt(p, 'kid', 0.51), 0.51);
+    expect(start.bend.armL).toBeGreaterThan(-1);
   });
 });
 

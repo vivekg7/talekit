@@ -332,9 +332,10 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   from a picture of the person standing hangs as the picture has it even
   when it is straight there: list it in `relaxed`
   (`"relaxed": ["armL", "armR"]`) and the hand stays where it is drawn.
-  Never turn a forearm back by hand to cancel the bend: walking, running
-  and sitting bend a relaxed arm by as much more than at rest as any, and
-  a reach puts its drawn hand on what it reaches for.
+  Never turn a forearm back by hand to cancel the bend: running and
+  sitting bend a relaxed arm by as much more than at rest as any, a walk
+  bends it into the stride as far as any (a walking arm is never straight),
+  and a reach puts its drawn hand on what it reaches for.
 - **The torso bends along its spine**: leaning or bowing, the chest turns
   whole (the head and arms with it), the hips by about half, and the back
   curves between; a kurta below the hips hangs, and a `skirt` stays on the
