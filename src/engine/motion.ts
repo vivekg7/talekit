@@ -1211,9 +1211,11 @@ function aimPose(
  * strings held `out` of the hip-to-shoulder length in front of the hips and `up` of it above
  * them, whatever the instrument; the head bowed `nod` degrees to it. `up` puts the strings at
  * the chest, where a lyre is held against it: half the length is the belly, which hangs the
- * instrument at the belt and the plucking hand under it.
+ * instrument at the belt and the plucking hand under it. Sat, `sat` instead: a player rests
+ * the instrument on the thigh, as a lyre is played seated; held up at the chest it floated in
+ * front of him over an empty lap.
  */
-const PLAY = { hz: 1.6, sweep: 9, out: 0.56, up: 0.72, nod: 7 };
+const PLAY = { hz: 1.6, sweep: 9, out: 0.56, up: 0.72, sat: 0.55, nod: 7 };
 
 /**
  * An instrument played `e` seconds in, `k` of the way into the pose: the arm drawn behind
@@ -1229,7 +1231,9 @@ function playPose(rig: Rig, pose: Pose, k: number, e: number, strings: Pt): void
   const hip = rig.parts.torso.pivot;
   const shoulder = rig.parts.armR.pivot;
   const len = hip[1] - shoulder[1];
-  const [x, y] = toRoot(rig, pose, 'torso', [hip[0] + PLAY.out * len, hip[1] - PLAY.up * len]);
+  const seated = pose.posture?.name === 'sit' || pose.posture?.name === 'floor';
+  const up = lerp(PLAY.up, PLAY.sat, seated ? pose.posture!.w : 0);
+  const [x, y] = toRoot(rig, pose, 'torso', [hip[0] + PLAY.out * len, hip[1] - up * len]);
   const chest: Pt = [x + pose.dx, y + pose.dy];
   const at: Pt = [chest[0] - strings[0], chest[1] - strings[1]];
   pose.rot.head = (pose.rot.head ?? 0) + PLAY.nod * k;

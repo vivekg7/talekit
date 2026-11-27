@@ -351,6 +351,25 @@ describe('play', () => {
     expect(kid.y - strings(0.5).y).toBeLessThan(kid.y - s.y - 0.1 * h);
   });
 
+  it('rests the instrument lower, on the lap, played sat', () => {
+    const sat = project(cast, [
+      { t: 0, actor: 'kid', do: 'sit', duration: 0.05 },
+      { t: 0, actor: 'lyre', attach: 'kid' },
+      { t: 1, actor: 'kid', do: 'play', duration: 4 },
+    ]);
+    // Strings over the hips, as a share of the hip-to-shoulder length (the body's own frame).
+    const height = (q: Project) => {
+      const kid = at(q, 'kid', 3);
+      const rig = rigOf(kid.character);
+      const p = poseFor(kid, 3);
+      const len = rig.parts.torso.pivot[1] - rig.parts.armR.pivot[1];
+      const hip = toRoot(rig, p, 'torso', rig.parts.torso.pivot)[1];
+      const far = toRoot(rig, p, rig.farHold!.part, rig.farHold!.point)[1];
+      return (hip - far) / len;
+    };
+    expect(height(playing) - height(sat)).toBeCloseTo(0.72 - 0.55, 1);
+  });
+
   it('strokes across the strings, and lets go of them when it ends', () => {
     const xs = [3, 3.15, 3.3, 3.45].map((t) => hands(t).near.x);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(3);

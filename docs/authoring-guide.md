@@ -1218,7 +1218,8 @@ Default durations in brackets.
   comes up before the chest in the arm drawn behind the body (taken from
   the other hand if it was there, and back after), and the arm drawn in
   front strokes its strings, drawn over it, the fingertips on them and the palm
-  before them; stood, sat or cross-legged. Add the
+  before them; stood, sat or cross-legged (sat, lower, resting on the
+  thigh, as a lyre is played seated). Add the
   music yourself (a `sound` every phrase).
 
 `duration` overrides any default. Left out, a walk lasts its distance ÷
@@ -1300,8 +1301,9 @@ carrier.
   harp, a lute): the middle of its strings in the box,
   `"strings": [100, 104]`. Draw it upright as held to play, the `grip`
   where the holding hand takes it: on its outer edge (a lyre's far arm),
-  or the hand is hidden behind it. A `play` puts the strings before the chest whatever the
-  grip, held by the arm drawn behind, and the arm drawn in front on them.
+  or the hand is hidden behind it. A `play` puts the strings before the chest (sat, lower,
+  the instrument on the lap) whatever the grip, held by the arm drawn behind, and the arm
+  drawn in front on them.
 - **Let go**: `"attach": false`; it falls to its carrier's floor (past the
   branch of someone up a tree) and bounces once. Use `putdown` to place it
   (never `move`); `set.at` places it instantly. Let go or put down, it
