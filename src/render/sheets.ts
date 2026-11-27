@@ -51,6 +51,7 @@ import {
   type Pose,
   type VerbHow,
 } from '../engine/motion.js';
+import { landingTime } from '../engine/gait.js';
 import { otherHand, rigOf } from '../engine/rigs.js';
 import { escapeXml, n, scopeIds } from '../engine/svg.js';
 import {
@@ -410,6 +411,9 @@ export function characterSheetSvg(character: Character): string {
     return { ...cell, mark: [to[0] + p.dx, to[1] + p.dy], shift: -20 };
   };
   const quad = rig.name === 'quadruped';
+  const far =
+    rig.feet.length === 2 && [...rig.feet].sort((a, b) => rig.parts[a].z - rig.parts[b].z)[0];
+  const farLanding = far ? landingTime(rig, 'run', far) : undefined;
   // The follow-through parts that turn about a pivot of the rig's.
   // A draped skirt trails as cloth does (springs.ts), though it is no spring part.
   const thrown = [
@@ -424,7 +428,8 @@ export function characterSheetSvg(character: Character): string {
           make('run: stretched', () => base('run', 0.12)),
           make('run: gathered', () => base('run', 0.36)),
         ]
-      : [make('run', () => base('run', 0.1))]),
+      : // As the far foot lands, the near heel kicked up behind it.
+        [make('run', () => base('run', farLanding ?? 0.1))]),
     // Wings at the top and the bottom of the beat.
     ...(character.flaps?.length
       ? (

@@ -353,6 +353,17 @@ export function gaitPhase(rig: Rig, loco: 'walk' | 'run', travel: Travel): numbe
   return gait && plan(rig, gait, 0, travel).phase;
 }
 
+/**
+ * Seconds into a steady cycle at the gait's own cadence (a sheet's) when `leg` lands: the
+ * moment a run is drawn at, the other heel kicked up behind. None for a rig with no such gait.
+ */
+export function landingTime(rig: Rig, loco: 'walk' | 'run', leg: string): number | undefined {
+  const gait = gaitOf(rig, loco);
+  if (gait?.legs[leg] === undefined) return undefined;
+  const { phase } = plan(rig, gait, 0);
+  return frac(gait.legs[leg] - phase) / cadenceOf(rig, gait, Object.keys(gait.legs)[0]);
+}
+
 /** The points in a cycle where feet land, a pair landing together counted once. */
 export function footfalls(rig: Rig, loco: 'walk' | 'run'): number[] {
   const gait = gaitOf(rig, loco);
