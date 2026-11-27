@@ -76,7 +76,7 @@ function kid(fingers: boolean): Character {
   };
 }
 
-function holding(fingers: boolean, hand?: 'far'): Project {
+function holding(fingers: boolean, hand?: 'near' | 'far'): Project {
   const shot = ShotSchema.parse({
     id: 's',
     scene: 'park',
@@ -158,6 +158,42 @@ describe('fingers closed round a held prop', () => {
     expect(svg.lastIndexOf("class='part-armR'")).toBeLessThan(
       svg.indexOf("class='actor actor-pole'")
     );
+  });
+
+  // A body drawn three-quarters (`nearArm: 'armL'`) holds in the arm drawn behind its chest
+  // (armR) unless told, and in the one drawn in front (armL) on `near`: what each holds goes
+  // with the hand as drawn.
+  const turned = (p: Project): Project => ({
+    ...p,
+    characters: { ...p.characters, kid: { ...p.characters.kid, nearArm: 'armL' } },
+  });
+
+  it('covers a prop in its holding hand, drawn behind the body, with the body', () => {
+    const svg = frame(turned(holding(false)));
+    const prop = svg.indexOf("class='actor actor-pole'");
+    for (const part of ['armR', 'torso', 'head', 'armL'])
+      expect(svg.lastIndexOf(`class='part-${part}'`), part).toBeGreaterThan(prop);
+    // With fingers drawn apart, only the palm goes under it.
+    const fist = frame(turned(holding(true)));
+    const held = fist.indexOf("class='actor actor-pole'");
+    expect(fist.indexOf("class='part-armR'")).toBeLessThan(held);
+    for (const part of ['armR', 'torso', 'head'])
+      expect(fist.lastIndexOf(`class='part-${part}'`), part).toBeGreaterThan(held);
+  });
+
+  it('draws a prop in a hand drawn in front of the body over the body', () => {
+    const svg = frame(turned(holding(false, 'near')));
+    const prop = svg.indexOf("class='actor actor-pole'");
+    for (const part of ['armR', 'torso', 'head', 'armL'])
+      expect(svg.lastIndexOf(`class='part-${part}'`), part).toBeLessThan(prop);
+  });
+
+  it('shows a pole in the holding hand of a body drawn three-quarters on the pose sheet', () => {
+    const sheet = characterSheetSvg(turned(holding(false)).characters.kid);
+    // The holding hand, behind the chest; the near one draws its pole over the body anyway.
+    expect(sheet).toMatch(/>holds far</);
+    expect(sheet).not.toMatch(/>holds</);
+    expect(characterSheetSvg(kid(false))).not.toMatch(/>holds( far)?</);
   });
 });
 

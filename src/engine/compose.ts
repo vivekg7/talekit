@@ -1,6 +1,6 @@
 import {
   drawnOver,
-  grippingArm,
+  heldAmong,
   poseFor,
   onNearArm,
   type PartPick,
@@ -744,11 +744,13 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     if (j >= 0) played.set(i, j);
   }
   const playedBy = new Set(played.values());
-  // A prop in a hand drawn with its fingers apart goes between the palm and the fingers:
-  // drawn in its holder's turn (each hand's, back to front), not its own. Not a bow, whose
-  // hand changes and which an archer draws round the string, nor anything an archer or a
-  // player holds, drawn in passes of their own.
-  const grips = new Map<string, { j: number; arm: string }[]>();
+  // A prop in a hand goes in among its holder's parts where that hand is drawn (heldAmong):
+  // between the palm and the fingers drawn apart round it, or behind the body of a hand
+  // drawn behind it. Drawn in its holder's turn (each hand's, back to front), not its own.
+  // Not a bow, whose hand changes and which an archer draws round the string, nor anything
+  // an archer or a player holds, drawn in passes of their own.
+  type Grip = { j: number; arm: string; fingers: boolean; front: boolean };
+  const grips = new Map<string, Grip[]>();
   const withHolder = new Set<number>();
   for (const [j, { actor }] of posed.entries()) {
     const h = actor.heldBy ? posed.findIndex((p) => p.actor.id === actor.heldBy) : -1;
@@ -756,10 +758,10 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     const behind = actor.behind ?? 0;
     if (!holder || actor.bowstring || (behind && behind < 1)) continue;
     if (holder.actor.character.ends || holder.pose.bow || played.has(h)) continue;
-    const arm = grippingArm(holder.actor.character, holder.pose, !!actor.heldFar);
-    if (!arm) continue;
+    const among = heldAmong(holder.actor.character, holder.pose, !!actor.heldFar);
+    if (!among) continue;
     const held = grips.get(holder.actor.id) ?? [];
-    grips.set(holder.actor.id, [...held, { j, arm }]);
+    grips.set(holder.actor.id, [...held, { j, ...among }]);
     withHolder.add(j);
   }
   const bubbles: string[] = [];
@@ -862,16 +864,21 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
         lit(renderActor(o.actor, frame.t, o.pose, ol.light), `tk-lit-${i}-played`, ol.tone) +
         lit(renderActor(actor, frame.t, pose, light, only(hand)), `tk-lit-${i}-pluck`, tone);
     } else if (grips.has(actor.id)) {
-      // The body in passes split at each gripping hand, the prop between its palm and fingers.
+      // The body in passes split at each holding hand, the prop between its palm and
+      // fingers, or over or under the whole hand (heldAmong).
       const over = (arm: string) => drawnOver(actor.character, pose, arm);
       const held = grips.get(actor.id)!.sort((a, b) => (over(a.arm)(b.arm) ? -1 : 1));
       const above = held.map((h) => over(h.arm));
+      // Drawn before the prop in that hand: what is under its arm, and the arm in front.
+      const before = held.map(
+        (h, i) => (part: string) => (part === h.arm ? h.front : !above[i](part))
+      );
       for (let k = 0; k <= held.length; k++) {
         const pick = (part: string): PartPick => {
           if (kept && !kept(part)) return false;
-          if (k > 0 && part === held[k - 1].arm) return 'fingers';
-          if (k < held.length && part === held[k].arm) return 'palm';
-          return (k === 0 || above[k - 1](part)) && (k === held.length || !above[k](part));
+          if (k > 0 && held[k - 1].fingers && part === held[k - 1].arm) return 'fingers';
+          if (k < held.length && held[k].fingers && part === held[k].arm) return 'palm';
+          return (k === 0 || !before[k - 1](part)) && (k === held.length || before[k](part));
         };
         const last = k === held.length;
         world += lit(

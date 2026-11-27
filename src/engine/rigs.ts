@@ -556,6 +556,14 @@ function nearSide(rig: Rig, character: RigSource): Rig {
 }
 
 /**
+ * Whether what the rig's other hand (`Rig.farHold`) carries goes behind the holder: unless
+ * that arm is the one drawn in front (`Rig.near`, a body drawn three-quarters).
+ */
+export function otherHandBehind(rig: Rig): boolean {
+  return !!rig.farHold && rig.farHold.part !== rig.near;
+}
+
+/**
  * Whether an action's `hand` names the rig's other hand (`Rig.farHold`) rather than the one
  * that holds unless told (`Rig.hold`, `armR`). `near` is the arm drawn in front and `far`
  * the one behind the body: on a body drawn three-quarters (`nearArm: armL`) the holding

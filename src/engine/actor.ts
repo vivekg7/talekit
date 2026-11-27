@@ -38,7 +38,7 @@ import {
   type Pose,
   type Posture,
 } from './motion.js';
-import { rigPart, rigOf, type Rig } from './rigs.js';
+import { otherHandBehind, rigPart, rigOf, type Rig } from './rigs.js';
 import { DEFAULT_LINE_COLOR, limbWidth, OUTLINE_PX, outlineFor } from './outline.js';
 import { DAYLIGHT, shadePart, silhouette, type Light } from './shade.js';
 import { endBody, endOf, endPhase, endSquash } from './ends.js';
@@ -1654,6 +1654,32 @@ export function grippingArm(character: Character, pose: Pose, far = false): stri
   if (!part) return undefined;
   const svg = typeof part === 'string' ? part : part[pose.face[arm!] ?? Object.keys(part)[0]];
   return svg && splitFingers(svg) ? arm : undefined;
+}
+
+/**
+ * Where among its holder's parts a prop in a hand (the rig's other one with `far`) is drawn,
+ * when not just in front of the holder or just behind (`otherHandBehind`): between
+ * the palm and the fingers of a hand drawn with them apart (`fingers`), else over the whole
+ * hand of an arm drawn in front of the body (`front`) and under one drawn behind it; what
+ * is drawn over that arm (the torso, the head, the near arm) covers it either way: a body
+ * drawn three-quarters (`Character.nearArm`) holds in the arm drawn behind its chest unless
+ * told. Undefined when the plain order does that already.
+ */
+export function heldAmong(
+  character: Character,
+  pose: Pose,
+  far = false
+): { arm: string; fingers: boolean; front: boolean } | undefined {
+  const rig = rigOf(character);
+  const arm = (far ? rig.farHold : rig.hold)?.part;
+  if (!arm || !rig.farHold || !character.parts[arm]) return undefined;
+  const over = drawnOver(character, pose, arm);
+  const front = !over('torso');
+  if (grippingArm(character, pose, far)) return { arm, fingers: true, front };
+  const others = Object.keys(character.parts).filter((name) => name !== arm);
+  const plain =
+    far && otherHandBehind(rig) ? !front && others.every(over) : front && !others.some(over);
+  return plain ? undefined : { arm, fingers: false, front };
 }
 
 /**

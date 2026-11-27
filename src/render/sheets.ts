@@ -9,7 +9,7 @@ import {
   catchPart,
   characterBody,
   drawnOver,
-  grippingArm,
+  heldAmong,
   holdDrawnArms,
   keepOffFloor,
   onNearArm,
@@ -104,8 +104,11 @@ interface Cell {
   tilt?: number;
   /** A point marked in the character's box: where a drawn arm pose's hand holds (`hands`). */
   mark?: [number, number];
-  /** The arm holding `extra` in a fist (`splitFingers`): its fingers drawn again over it. */
-  grip?: string;
+  /**
+   * The arm holding `extra` and how it is drawn round it (`heldAmong`): its fingers again
+   * over it, and what is drawn over that arm.
+   */
+  grip?: { arm: string; fingers: boolean; front: boolean };
 }
 
 /** A bow with its string drawn into its main part, straight from tip to tip, for a sheet. */
@@ -281,7 +284,8 @@ function playCell(character: Character): Cell {
 
 /**
  * A pole held upright in each hand drawn with its fingers apart (`splitFingers`), between
- * the palm and the fingers as a frame draws it.
+ * the palm and the fingers as a frame draws it; and in each hand of a body that draws it
+ * in among its parts otherwise (`heldAmong`: a body drawn three-quarters).
  */
 function gripCells(character: Character): Cell[] {
   const pole = CharacterSchema.parse({
@@ -296,13 +300,14 @@ function gripCells(character: Character): Cell[] {
       character,
       [pole],
       [{ t: 0, actor: 'sheet-pole', attach: character.id, hand }],
-      hand === 'near' ? 'holds: fingers' : 'holds far: fingers',
+      hand === 'near' ? 'holds' : 'holds far',
       1
     );
-    const arm = grippingArm(character, cell.pose, otherHand(character, hand));
-    if (!arm) return [];
-    // A pole in a hand drawn behind the body is drawn behind it: between its palm and fingers here.
-    return [{ ...cell, extra: cell.under! + cell.extra!, under: '', nearOver: false, grip: arm }];
+    const grip = heldAmong(character, cell.pose, otherHand(character, hand));
+    if (!grip) return [];
+    const label = grip.fingers ? `${cell.label}: fingers` : cell.label;
+    // A pole in a hand drawn behind the body is drawn behind it: in among its parts here.
+    return [{ ...cell, label, extra: cell.under! + cell.extra!, under: '', nearOver: false, grip }];
   });
 }
 
@@ -647,9 +652,16 @@ export function characterSheetSvg(character: Character): string {
     // Drawn again over `extra`: the near arm, or the hand on an instrument's strings.
     const near = (part: string) => onNearArm(rig, part, cell.pose.pluck);
     // A fist round `extra`: the palm and what is under it, then over it the fingers and the rest.
-    const over = cell.grip ? drawnOver(strung, cell.pose, cell.grip) : undefined;
-    const side = (fingers: boolean) => (part: string) =>
-      part === cell.grip ? (fingers ? 'fingers' : 'palm') : over!(part) === fingers;
+    const grip = cell.grip;
+    const over = grip ? drawnOver(strung, cell.pose, grip.arm) : undefined;
+    const side = (after: boolean) => (part: string) =>
+      part !== grip!.arm
+        ? over!(part) === after
+        : grip!.fingers
+          ? after
+            ? 'fingers'
+            : 'palm'
+          : grip!.front !== after;
     let body = cell.end
       ? endBody(character, cell.end.view, 'walk', cell.end.phase, DAYLIGHT)
       : cell.grip

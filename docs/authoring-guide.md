@@ -365,8 +365,8 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   through the middle of the fingers, down the hanging arm (a fist ends a
   few units past the grip, where an open hand reaches a hand's length), so
   draw the fingers only where they wrap it. Without it
-  the prop covers the whole hand. In the far hand the body still covers
-  the prop. A hand traced as one shape can redraw its own fist inside a
+  the prop covers the whole hand. In a hand drawn behind the body the body
+  still covers the prop (torso, head, near arm, all but the fingers). A hand traced as one shape can redraw its own fist inside a
   clip: `<g class='fingers'><defs><clipPath id='fury-1-fist'><rect
 x='125' y='210' width='45' height='40'/></clipPath></defs><g
 clip-path='url(#fury-1-fist)'>…the arm again…</g></g>`. Not for a bow
@@ -1260,7 +1260,11 @@ carrier.
   in, and a `hold`, `wipe` or `strike` naming that hand puts a tool in it
   to work; digs and sails work with the holding hand only. Sat, the
   carrying hand rests on the lap with what it holds (a fruit in the lap,
-  not held out).
+  not held out). A prop goes with the hand as drawn: behind the body in
+  an arm drawn behind it (the holding arm of a body drawn three-quarters
+  too, its head and near arm over the prop), over the body in one drawn
+  in front; the pose sheet shows a pole in each hand that holds this way
+  (`holds far`).
 - **Wherever the arm is**: the grip stays in the hand through every verb
   and through an arm pose drawn in another position, once that variant
   says where its hand is (`hands`, see the humanoid rig). Hold a stick up

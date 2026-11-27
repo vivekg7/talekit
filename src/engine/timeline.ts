@@ -42,7 +42,7 @@ import {
   uiScale,
 } from './format.js';
 import { textWidth, wrapText } from './bubble.js';
-import { otherHand, rigOf } from './rigs.js';
+import { otherHand, otherHandBehind, rigOf } from './rigs.js';
 import { follows, leftAs, staged } from './stage.js';
 import { groundOf, habitatOf, landing, snapDown } from './area.js';
 import {
@@ -1163,7 +1163,7 @@ function behindHolder(prop: Character, held: Held | undefined): number {
   if (!held || prop.bowstring) return held?.far ?? 0;
   if (prop.strings && held.pose.played) return 0;
   const rig = rigOf(held.holder.character);
-  return rig.farHold && rig.farHold.part === rig.near ? 0 : held.far;
+  return otherHandBehind(rig) ? held.far : 0;
 }
 
 const DEG = 180 / Math.PI;
