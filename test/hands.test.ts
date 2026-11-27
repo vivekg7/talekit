@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { holdPoint, poseFor } from '../src/engine/actor.js';
+import { backPoint, holdPoint, poseFor } from '../src/engine/actor.js';
 import { gripAt, resolveFrame, wipeSpot, type ActorState } from '../src/engine/timeline.js';
 import { CharacterSchema, ShotSchema, type Character, type Project } from '../src/engine/types.js';
 import { shotFindings } from '../src/engine/world.js';
@@ -171,6 +171,75 @@ describe('the far hand (`hand: far`)', () => {
     expect(validateShot(two.shots[0], two).some((w) => /already holds/.test(w.message))).toBe(
       false
     );
+  });
+});
+
+describe('on the back (`hand: back`)', () => {
+  const p = project(
+    {
+      grownup: { at: { x: 400, y: 640 }, facing: 'right' },
+      stick: { at: { x: 400, y: 640 } },
+      lantern: { at: { x: 400, y: 640 } },
+    },
+    [
+      { t: 0, actor: 'stick', attach: 'grownup', hand: 'back' },
+      { t: 0, actor: 'lantern', attach: 'grownup' },
+      { t: 0.5, actor: 'grownup', do: 'walk', to: { x: 700, y: 640 }, duration: 2 },
+      { t: 3, actor: 'grownup', do: 'bow', amount: 1, duration: 1.5 },
+      { t: 5, actor: 'grownup', do: 'walk', to: { x: 400, y: 640 }, duration: 2 },
+    ]
+  );
+  const back = (t: number) => {
+    const a = at(p, 'grownup', t);
+    return backPoint(a, poseFor(a, t));
+  };
+
+  it('hangs by its grip from high on the back, behind the body, leaving the hands', () => {
+    const a = at(p, 'grownup', 0.2);
+    for (const t of [0.2, 1.3, 1.5, 3.7, 6, 6.2])
+      expect(dist(grip(p, 'stick', t), back(t))).toBeLessThan(1);
+    // Behind the body (facing right, on its left), at the shoulder blades, not the hip.
+    expect(back(0.2).x).toBeLessThan(a.x);
+    expect(back(0.2).y).toBeLessThan(a.y - 0.5 * a.character.height * a.scale);
+    const ids = resolveFrame(p, p.shots[0], 1).actors.map((x) => x.id);
+    expect(ids.indexOf('stick')).toBeLessThan(ids.indexOf('grownup'));
+    expect(at(p, 'stick', 1).behind).toBe(1);
+    // The lantern is still in the near hand; nothing is in the far one.
+    expect(dist(grip(p, 'lantern', 1), hand(p, 'grownup', 1))).toBeLessThan(1);
+    expect(at(p, 'grownup', 1).hands).toBeUndefined();
+  });
+
+  it('bobs with the walk, leans with the torso and faces with its carrier', () => {
+    const ys = [1, 1.1, 1.2, 1.3, 1.4].map((t) => back(t).y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.5);
+    expect(at(p, 'stick', 3.7).tilt?.deg).toBeGreaterThan(20);
+    expect(at(p, 'stick', 6).facing).toBe('left');
+    expect(back(6).x).toBeGreaterThan(at(p, 'grownup', 6).x);
+  });
+
+  it('fades out while its carrier lies down', () => {
+    const q = project({ grownup: { at: { x: 400, y: 640 } }, stick: { at: { x: 400, y: 640 } } }, [
+      { t: 0, actor: 'stick', attach: 'grownup', hand: 'back' },
+      { t: 1, actor: 'grownup', do: 'lie', duration: 3 },
+    ]);
+    expect(at(q, 'stick', 0.5).opacity).toBe(1);
+    expect(at(q, 'stick', 7).opacity).toBeLessThan(0.01);
+  });
+
+  it('carries one thing on the back', () => {
+    const q = project(
+      {
+        grownup: { at: { x: 400, y: 640 } },
+        stick: { at: { x: 400, y: 640 } },
+        lantern: { at: { x: 400, y: 640 } },
+      },
+      [
+        { t: 0, actor: 'stick', attach: 'grownup', hand: 'back' },
+        { t: 1, actor: 'lantern', attach: 'grownup', hand: 'back' },
+      ]
+    );
+    const warned = validateShot(q.shots[0], q).map((w) => w.message);
+    expect(warned.some((m) => /already carries 'stick' on the back/.test(m))).toBe(true);
   });
 });
 

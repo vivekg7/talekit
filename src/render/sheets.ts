@@ -5,6 +5,7 @@ import type { Area } from '../engine/types.js';
 import {
   beatWings,
   bowFlex,
+  backOf,
   castsShadow,
   catchPart,
   characterBody,
@@ -1237,6 +1238,8 @@ export function constructionSheetSvg(character: Character): string {
     `<path d='M${x - 6 / scale} ${y} L${x + 6 / scale} ${y} M${x} ${y - 6 / scale} L${x} ${y + 6 / scale}' stroke='#0a7' stroke-width='${2 / scale}'/><text x='${x + 7 / scale}' y='${y + 4 / scale}' font-family='${LABEL_FONT}' font-size='${11 / scale}' fill='#0a7'>${label}</text>`;
   if (character.parts[rig.hold.part] && character.parts.eyes)
     parts += marker(...rig.hold.point, 'hold');
+  if (rig.name === 'humanoid' && character.parts.torso)
+    parts += marker(...backOf(character), 'back');
   if (character.grip) parts += marker(...character.grip, 'grip');
   for (const [look, at] of Object.entries(character.grips ?? {}))
     parts += marker(...at, `grip: ${escapeXml(look)}`);

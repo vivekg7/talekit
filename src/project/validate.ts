@@ -12,6 +12,7 @@ import {
   gripAt,
   holderAt,
   inFarHand,
+  onBack,
   movieDuration,
   releases,
   resolveActor,
@@ -618,25 +619,40 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
       else if (a.attach === a.actor) error(w, `attach: '${a.actor}' cannot carry itself`);
       else if (shot.actions.some((b) => b.actor === a.attach && b.attach))
         warn(w, `attach: '${a.attach}' is itself carried in this shot; carry one thing at a time`);
-      // One thing to a hand: the other hand is free for a second.
+      // One thing to a hand, and one on the back: the other hand is free for a second.
       const carrier = project.characters[a.attach];
+      const back = a.hand === 'back';
       const far = !!carrier && otherHand(carrier, a.hand);
       const [taken, other] = carrier
         ? [handWord(carrier, far), handWord(carrier, !far)]
         : ['near', 'far'];
+      const before = attachTime(a) - 1e-6;
       const held = Object.keys(shot.cast).find(
         (id) =>
           id !== a.actor &&
-          holderAt(shot, id, attachTime(a) - 1e-6) === a.attach &&
-          inFarHand(project, shot, id, attachTime(a) - 1e-6) === far
+          holderAt(shot, id, before) === a.attach &&
+          onBack(shot, id, before) === back &&
+          (back || inFarHand(project, shot, id, before) === far)
       );
-      if (held)
+      if (held && back)
+        warn(w, `attach: '${a.attach}' already carries '${held}' on the back; let go of it first`);
+      else if (held)
         warn(
           w,
           `attach: '${a.attach}''s ${taken} hand already holds '${held}'; let go of it first, or take '${a.actor}' in the ${other} hand (hand: '${other}')`
         );
+      if (back && carrier && carrier.rig !== 'humanoid')
+        warn(w, `hand: 'back' is for a person; stand '${a.actor}' on the animal ('on') instead`);
     }
-    if (a.hand && a.attach === undefined && !(a.do && HANDED.includes(a.do)))
+    if (a.hand === 'back') {
+      if (a.attach === undefined)
+        warn(w, `hand: 'back' is only read on an attach (with or without pickup)`);
+      else if (a.do === 'give')
+        warn(
+          w,
+          `give hands '${a.actor}' over hand to hand; give it into a hand, then attach it with hand: 'back'`
+        );
+    } else if (a.hand && a.attach === undefined && !(a.do && HANDED.includes(a.do)))
       warn(w, `'hand' is only read on an attach, a hold, a wipe, a point, a wave or a strike`);
     if (a.amount !== undefined && !(a.do && ['bow', 'duck', 'laugh', 'pull'].includes(a.do)))
       warn(w, `'amount' is only read on a bow, a duck, a laugh or a pull`);

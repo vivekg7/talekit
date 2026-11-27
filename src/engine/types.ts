@@ -1009,10 +1009,10 @@ export const ActionSchema = z
     /** Camera target, tweened over `duration` (default 1s; 0.05 for a cut). */
     camera: CameraSchema.partial().optional(),
     hand: z
-      .enum(['near', 'far'])
+      .enum(['near', 'far', 'back'])
       .optional()
       .describe(
-        "Which of a person's hands, instead of the one that holds unless told (armR, on the side the person faces: the far arm of a body drawn three-quarters, the near one front-on): on an attach (with or without pickup or give) the one that takes the prop, on a hold or a wipe the one that goes to `to` (with the tool it carries, if any), on a point, a wave or a strike the one raised. near is the arm drawn in front, far the one behind the body, so a person can carry two things, one in each hand. A prop in an arm drawn behind the body is drawn behind its holder. An empty-handed hold or wipe that doesn't say takes the other hand where only that one reaches"
+        "Which of a person's hands, instead of the one that holds unless told (armR, on the side the person faces: the far arm of a body drawn three-quarters, the near one front-on): on an attach (with or without pickup or give) the one that takes the prop, on a hold or a wipe the one that goes to `to` (with the tool it carries, if any), on a point, a wave or a strike the one raised. near is the arm drawn in front, far the one behind the body, so a person can carry two things, one in each hand. A prop in an arm drawn behind the body is drawn behind its holder. An empty-handed hold or wipe that doesn't say takes the other hand where only that one reaches. back (on an attach, with or without pickup): carried on the back, hung by its grip from high between the shoulders and drawn behind the whole body (a bundle of firewood on shoulder ropes, a cloth bundle tied on, a baby), leaving both hands free; it leans, bobs, turns and sits or kneels with the torso. One thing on the back; a pickup lifts it there from the holding hand, a putdown (no hand needed) takes it off with that hand. Lying down, it fades out (back as they get up): put it down first to leave it in sight"
       ),
     amount: z
       .number()

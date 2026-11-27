@@ -570,9 +570,9 @@ export function otherHandBehind(rig: Rig): boolean {
  * the one behind the body: on a body drawn three-quarters (`nearArm: armL`) the holding
  * hand is the far one, the front shoulder's, which reaches out in front as Gemini draws it.
  */
-export function otherHand(character: RigSource, hand?: 'near' | 'far'): boolean {
+export function otherHand(character: RigSource, hand?: 'near' | 'far' | 'back'): boolean {
   const rig = rigOf(character);
-  if (!hand || !rig.farHold) return false;
+  if (!hand || hand === 'back' || !rig.farHold) return false;
   const near = rig.near ?? rig.hold.part;
   const far = near === rig.hold.part ? rig.farHold.part : rig.hold.part;
   return (hand === 'near' ? near : far) !== rig.hold.part;
@@ -671,7 +671,7 @@ function defaultDrawing(character: RigSource, name: string): string | undefined 
 }
 
 /** Its only drawing, or its first variant's. */
-function drawingOf(character: RigSource, name: string): string | undefined {
+export function drawingOf(character: RigSource, name: string): string | undefined {
   const part = character.parts?.[name];
   return typeof part === 'string' ? part : part && Object.values(part)[0];
 }

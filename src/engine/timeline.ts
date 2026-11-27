@@ -2,6 +2,7 @@ import { anchorScale, depthOf, perspectiveAt } from './depth.js';
 import { clamp01, easeInOut, easeOut, hash01, lerp, ramp } from './easing.js';
 import {
   actorHeadTop,
+  backPoint,
   bowFlex,
   catchTurns,
   holdPoint,
@@ -177,6 +178,8 @@ export interface ActorState {
   behind?: number;
   /** Carried in its holder's other hand (`Rig.farHold`), whichever side that is drawn on. */
   heldFar?: boolean;
+  /** Carried on its holder's back (`Action.hand` 'back'): drawn on its own, not with a hand. */
+  onBack?: boolean;
   /** Has begun an `aim` this shot: a bow it carries is in its far hand from then on. */
   aimed?: boolean;
   /** A bow: how far its limbs are bent back by the draw, 0..1. */
@@ -827,6 +830,15 @@ export function inFarHand(project: Project, shot: Shot, prop: string, t: number)
   return far;
 }
 
+/** Whether `prop` is carried on its holder's back at t (`Action.hand` 'back'). */
+export function onBack(shot: Shot, prop: string, t: number): boolean {
+  let back = false;
+  for (const a of shot.actions)
+    if (a.actor === prop && a.attach !== undefined && attachTime(a) <= t)
+      back = !!a.attach && a.hand === 'back';
+  return back;
+}
+
 /** How a carried prop looks at t: the variants `face` actions have set on it. */
 function lookAt(shot: Shot, prop: string, t: number): Record<string, string> {
   const look: Record<string, string> = {};
@@ -841,7 +853,7 @@ function lookAt(shot: Shot, prop: string, t: number): Record<string, string> {
 
 /**
  * The first prop `id` carries at t that `is` picks (any, without it), in either hand or,
- * with `hand`, in that one: tools, sails and what a hand touches with are in the near hand.
+ * with `hand`, in that one (or on the back): tools, sails and what a hand touches with are in the near hand.
  */
 function carrying(
   project: Project,
@@ -849,14 +861,13 @@ function carrying(
   id: string,
   t: number,
   is: (c: Character | undefined) => unknown = () => true,
-  hand?: 'near' | 'far'
+  hand?: 'near' | 'far' | 'back'
 ): string | undefined {
-  return Object.keys(shot.cast).find(
-    (pid) =>
-      is(project.characters[pid]) &&
-      holderAt(shot, pid, t) === id &&
-      (!hand || inFarHand(project, shot, pid, t) === (hand === 'far'))
-  );
+  return Object.keys(shot.cast).find((pid) => {
+    if (!is(project.characters[pid]) || holderAt(shot, pid, t) !== id) return false;
+    if (onBack(shot, pid, t)) return hand === 'back';
+    return hand !== 'back' && (!hand || inFarHand(project, shot, pid, t) === (hand === 'far'));
+  });
 }
 
 /** How far a held sail leans at wind 1 before it gusts (degrees), and the most it ever does. */
@@ -943,6 +954,12 @@ function heldPoint(
   const holder = resolveActor(project, scene, shot, holderId, t, depth + 1);
   const far = propId !== undefined && inFarHand(project, shot, propId, t);
   const look = propId === undefined ? {} : lookAt(shot, propId, t);
+  if (
+    propId !== undefined &&
+    onBack(shot, propId, t) &&
+    rigOf(holder.character).name === 'humanoid'
+  )
+    return onTheBack(holder, poseFor(holder, t), prop, propScale, look);
   return heldFrom(holder, poseFor(holder, t), prop, propScale, far, look);
 }
 
@@ -1041,8 +1058,10 @@ interface Held {
   tip: { x: number; y: number };
   holder: ActorState;
   pose: Pose;
-  /** How far it has passed to the far hand (a bow), 0..1: drawn behind its holder. */
+  /** How far it has passed to the far hand (a bow), 0..1, or on the back: drawn behind its holder. */
   far: number;
+  /** Carried on the back (`onTheBack`), not in a hand. */
+  back?: boolean;
 }
 
 function heldFrom(
@@ -1162,10 +1181,52 @@ function heldFrom(
  * played, which is drawn over its player (compose.ts), whichever hand holds it.
  */
 function behindHolder(prop: Character, held: Held | undefined): number {
-  if (!held || prop.bowstring) return held?.far ?? 0;
+  if (!held || prop.bowstring || held.back) return held?.far ?? 0;
   if (prop.strings && held.pose.played) return 0;
   const rig = rigOf(held.holder.character);
   return otherHandBehind(rig) ? held.far : 0;
+}
+
+/**
+ * A prop carried on the back: hung by its grip from high on the back (`backPoint`), facing
+ * as its carrier does, and turned with the torso as it leans and bobs. Drawn behind the
+ * whole body, unless the carrier is seen from behind, walking into the screen.
+ */
+function onTheBack(
+  holder: ActorState,
+  pose: Pose,
+  prop: Character,
+  propScale: number,
+  look: Record<string, string>
+): Held {
+  const back = backPoint(holder, pose);
+  const rig = rigOf(prop);
+  const [gx, gy] = gripOf(prop, look);
+  const [tx, ty] = prop.tip ?? [gx, 0];
+  const k = (prop.height / rig.height) * propScale * holder.perspective;
+  // Through a turn it flips over when the body does, at full width: narrowed with the body
+  // as a prop in the hand is, a load as deep as a bundle of firewood thins to a sliver.
+  const side = sideOf(holder) < 0 ? -1 : 1;
+  const rad = (back.deg * Math.PI) / 180;
+  const dx = k * (tx - gx);
+  const dy = k * (ty - gy);
+  return {
+    point: {
+      x: back.x - k * side * (gx - rig.width / 2),
+      y: back.y + k * (rig.height - gy),
+      scale: holder.perspective,
+    },
+    facing: side < 0 ? 'left' : 'right',
+    tilt: back.deg ? { deg: side * back.deg, x: back.x, y: back.y } : undefined,
+    tip: {
+      x: back.x + side * (dx * Math.cos(rad) - dy * Math.sin(rad)),
+      y: back.y + dx * Math.sin(rad) + dy * Math.cos(rad),
+    },
+    holder,
+    pose,
+    far: pose.back ? 0 : 1,
+    back: true,
+  };
 }
 
 const DEG = 180 / Math.PI;
@@ -1984,7 +2045,9 @@ export function resolveActor(
     ...(pace ? { pace } : {}),
     visible,
     ...(hidden ? { hidden } : {}),
-    opacity,
+    // A load on the back fades as its carrier lies down: a lying body is drawn flat
+    // (`torso.lie`), with no back for it to hang on.
+    opacity: bowHeld?.back ? opacity * (1 - bowHeld.holder.lie) : opacity,
     locomotion,
     locoT: t - locoStart,
     travel,
@@ -2009,7 +2072,8 @@ export function resolveActor(
       shot.actions.some((a) => a.actor === id && a.do === 'aim' && a.t <= t) ||
       undefined,
     behind: behindHolder(character, bowHeld) || undefined,
-    heldFar: bowHeld?.far === 1 || undefined,
+    heldFar: (bowHeld?.far === 1 && !bowHeld.back) || undefined,
+    onBack: bowHeld?.back,
     holding,
     ...(farHeld ? { hands: { near, far: true } } : {}),
     ...(blown ? { blown } : {}),

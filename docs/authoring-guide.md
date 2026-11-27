@@ -1300,6 +1300,19 @@ carrier.
   too, its head and near arm over the prop), over the body in one drawn
   in front; the pose sheet shows a pole in each hand that holds this way
   (`holds far`).
+- **On the back** (a person): `"hand": "back"` on the attach or `pickup`
+  hangs the prop by its `grip` from high on the back, between the
+  shoulders, drawn behind the whole body (torso, far arm, skirt) and
+  facing, flipping, leaning and bobbing with the torso, through a
+  three-quarter turn too: `{ "actor": "firewood", "attach": "minokichi",
+"hand": "back" }`. Both hands stay free (an axe in the holding one). Put
+  the grip where the load hangs from: the strap loop of a bundle of
+  firewood on the side toward the chest, the knot of a cloth bundle, a
+  baby's shoulders. It stays on through a kneel, a sit and a bow; lying
+  down, it fades out until they get up, so `putdown` it first to leave it
+  in sight (the holding hand takes it off and sets it down). A pickup lifts it from the holding hand
+  onto the back. One thing on the back; a `give` goes hand to hand.
+  Walking into the screen, seen from behind, it is drawn over the back.
 - **Wherever the arm is**: the grip stays in the hand through every verb
   and through an arm pose drawn in another position, once that variant
   says where its hand is (`hands`, see the humanoid rig). Hold a stick up
@@ -1315,7 +1328,7 @@ carrier.
   makes it a tool (hoe blade, ladle bowl, brush; default the box top above
   the grip); `dig`, `strike`, and `hold`/`wipe` with `to` land it. The
   construction sheet marks `hold`, `grip`, `tip`, bowstring, `nock`,
-  `mark`.
+  `mark`, and on a person `back`, where a load on the back hangs.
 - **`strings`**: makes the prop an instrument played by hand (a lyre, a
   harp, a lute): the middle of its strings in the box,
   `"strings": [100, 104]`. Draw it upright as held to play, the `grip`

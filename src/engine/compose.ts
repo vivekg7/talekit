@@ -756,7 +756,7 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     const h = actor.heldBy ? posed.findIndex((p) => p.actor.id === actor.heldBy) : -1;
     const holder = posed[h];
     const behind = actor.behind ?? 0;
-    if (!holder || actor.bowstring || (behind && behind < 1)) continue;
+    if (!holder || actor.bowstring || actor.onBack || (behind && behind < 1)) continue;
     if (holder.actor.character.ends || holder.pose.bow || played.has(h)) continue;
     const among = heldAmong(holder.actor.character, holder.pose, !!actor.heldFar);
     if (!among) continue;

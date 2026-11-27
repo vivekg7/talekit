@@ -1,4 +1,4 @@
-import { linkAngles, linkFor, type Link } from './chain.js';
+import { linkAngles, linkFor, rotate, type Link } from './chain.js';
 import { clamp01, easeInOut, easeOut, hash01, lerp } from './easing.js';
 import { bendCloth } from './cloth.js';
 import {
@@ -41,7 +41,7 @@ import {
   type Pose,
   type Posture,
 } from './motion.js';
-import { otherHandBehind, rigPart, rigOf, type Rig } from './rigs.js';
+import { drawingOf, otherHandBehind, rigPart, rigOf, type Rig } from './rigs.js';
 import { DEFAULT_LINE_COLOR, limbWidth, OUTLINE_PX, outlineFor } from './outline.js';
 import { DAYLIGHT, shadePart, silhouette, type Light } from './shade.js';
 import { endBody, endOf, endPhase, endSquash } from './ends.js';
@@ -1650,6 +1650,47 @@ export function shoulderPoint(
   const rig = rigOf(actor.character);
   const { part } = (far && rig.farHold) || rig.hold;
   return boxToScene(actor, pose, toRoot(rig, pose, part, rigPart(rig, part).pivot));
+}
+
+/** How far down from the shoulders toward the hips a load on the back hangs from. */
+const BACK_DOWN = 0.18;
+/** How far in from the back's edge, as a share of the torso's width there. */
+const BACK_IN = 0.2;
+
+const BACKS = new WeakMap<Character, [number, number]>();
+
+/** Where on its torso a person carries on the back (`backPoint`), in the torso's own box. */
+export function backOf(character: Character, rig: Rig = rigOf(character)): [number, number] {
+  let got = BACKS.get(character);
+  if (got) return got;
+  const pivot = (name: string) => rigPart(rig, name).pivot;
+  const shoulders = (pivot('armL')[1] + pivot('armR')[1]) / 2;
+  const hips = (pivot('legL')[1] + pivot('legR')[1]) / 2;
+  const y = shoulders + BACK_DOWN * (hips - shoulders);
+  // The back is the edge away from the way a person is drawn facing (right): the left one.
+  const span = spanAt(drawingOf(character, 'torso') ?? '', y, rig.width / 2);
+  const [l, r] = span ?? [rig.width / 2 - 30, rig.width / 2 + 30];
+  got = [l + BACK_IN * (r - l), y];
+  BACKS.set(character, got);
+  return got;
+}
+
+/**
+ * Where a person carries something on the back (`Action.hand` 'back'), in the scene: high on
+ * the back, a little in from its edge, carried through the torso's lean, the body's bob and
+ * its narrowing with the turn (`Rig.turn`); and `deg`, how far the torso is turned, clockwise
+ * in the own frame, which the load turns by too.
+ */
+export function backPoint(actor: ActorState, pose: Pose): { x: number; y: number; deg: number } {
+  const rig = rigOf(actor.character);
+  let [x, y] = backOf(actor.character, rig);
+  if (rig.turn?.body.includes('torso')) {
+    const k = bodyWidth(rig, pose);
+    x = rig.turn.centre + (x - rig.turn.centre) * k;
+  }
+  let p = toRoot(rig, pose, 'torso', [x, y]);
+  if (pose.spin) p = rotate(p, pose.spin, [rig.width / 2, rig.height / 2]);
+  return { ...boxToScene(actor, pose, p), deg: turnOf(rig, pose, 'torso') };
 }
 
 /** Where a hand is in its arm as drawn now: an arm pose's own (`Character.hands`), else the rig's. */

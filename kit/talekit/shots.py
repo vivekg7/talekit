@@ -434,14 +434,15 @@ def _hand(hand):
 def attach(t, prop, holder, hand=None):
     """The holder takes the prop in hand; it moves with them until released. hand puts it
     in the hand named instead of the holding one (armR, the front shoulder's): 'far' the arm
-    drawn behind (the prop drawn behind them), 'near' the one in front, leaving the other free."""
+    drawn behind (the prop drawn behind them), 'near' the one in front, leaving the other free;
+    'back' carries it on the back, hung by its grip, drawn behind the whole body."""
     return {**_when(t), "actor": prop, "attach": holder, **_hand(hand)}
 
 
 def pickup(t, prop, holder, duration=None, hand=None, stoop=None):
     """The holder takes the prop up from where it is: stooping to the floor for it, or
     reaching out to it on a table or a shelf. The hand closes on it halfway through.
-    hand ('near'/'far') takes it in that hand; stoop='waist' bends over from the waist, legs
+    hand ('near'/'far') takes it in that hand, 'back' lifts it onto the back; stoop='waist' bends over from the waist, legs
     straight, instead of crouching."""
     how = {"stoop": stoop} if stoop else {}
     return {**_when(t), "actor": prop, "attach": holder, "do": "pickup", **_hand(hand), **how, **_dur(duration)}
