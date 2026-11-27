@@ -1035,6 +1035,17 @@ export function characterBody(
     /** A leg's halves foreshortened (`Pose.fore`): none, drawn in a posture. */
     fore?: [number, number];
   }[] = [];
+  // A part drawn in its posture is drawn as it stands, unturned and unbent, and so is what
+  // hangs from it: a head on a drawn torso goes where the drawing puts the neck, not where the
+  // turned rig would (kneeling to reach down to someone left the head floating beside it).
+  const held = swapped ? posed!.parts : [];
+  const upright = held.length
+    ? {
+        ...pose,
+        rot: { ...pose.rot, ...Object.fromEntries(held.map((p) => [p, 0])) },
+        bend: { ...pose.bend, ...Object.fromEntries(held.map((p) => [p, 0])) },
+      }
+    : pose;
   for (const { name, fade, posed: inPosture } of names) {
     if (only && !only(name)) continue;
     const part = character.parts[name];
@@ -1051,20 +1062,20 @@ export function characterBody(
       ? drapeSkirt(
           applyColors(svg, character.colors),
           rig,
-          pose,
+          upright,
           name === 'skirtBack' ? 'inside' : character.parts.skirtBack ? 'outside' : 'sheet'
         )
       : cloth && !inPosture
         ? bendCloth(
             applyColors(svg, character.colors),
             cloth,
-            linkAngles(cloth, pose, name),
+            linkAngles(cloth, upright, name),
             rigPart(rig, name).pivot
           )
         : skinned
           ? name === 'torso'
-            ? bendTorso(applyColors(svg, character.colors), rig, pose)
-            : bendArm(applyColors(svg, character.colors), rig, pose, name)
+            ? bendTorso(applyColors(svg, character.colors), rig, upright)
+            : bendArm(applyColors(svg, character.colors), rig, upright, name)
           : applyColors(svg, character.colors);
     // The face is detail on top of the head: a lighter line, or it looks stamped on.
     const under = character.outline
@@ -1072,10 +1083,7 @@ export function characterBody(
       : '';
     // Seen from behind there is no face.
     if (pose.back && rig.turn?.parts.includes(name)) continue;
-    // Drawn in its posture, a part is neither turned nor bent.
-    const as = inPosture
-      ? { ...pose, rot: { ...pose.rot, [name]: 0 }, bend: { ...pose.bend, [name]: 0 } }
-      : pose;
+    const as = upright;
     // A whole lying drawing goes where the body lies (`posed.at`).
     const at = inPosture ? posed!.at : undefined;
     const tf = draped

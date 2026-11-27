@@ -275,7 +275,10 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   never sinks the kneel. The front knee is read off the drawing as its
   frontmost point between the hips and halfway down to the foot, so
   draw nothing further out there. The arms are still the body's: the
-  holding hand comes to rest on top of the drawn knee. Both knees down
+  holding hand comes to rest on top of the drawn knee. A posture may draw
+  the `torso` too (a bow over the knee): it is drawn upright as it is,
+  and the head and arms hang from it where the drawing puts the neck and
+  shoulders, however far the verb bends the rig. Both knees down
   (`knees: 2`) keeps the bent legs.
 - **Lying drawn (`lie`)**: a person turned onto their back by `lie` is
   their standing drawing on its side, flat as a paper cut-out. Give

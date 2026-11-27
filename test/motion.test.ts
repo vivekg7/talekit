@@ -1062,6 +1062,30 @@ describe('postures', () => {
     expect(sitOn(kid, 30).posed).toBeUndefined();
   });
 
+  it('hangs the head where a drawn torso puts the neck, however the rig is turned', () => {
+    const kid = LIBRARY.characters.kid;
+    const knelt = "<rect x='40' y='260' width='120' height='140' fill='#123456'/>";
+    const p = project([{ t: 0.5, actor: 'kid', do: 'kneel', duration: 4 }]);
+    const torso = kid.parts.torso;
+    const drawn = typeof torso === 'string' ? { default: torso } : torso;
+    const c = CharacterSchema.parse({
+      ...kid,
+      parts: {
+        ...kid.parts,
+        torso: { ...drawn, kneel: drawn.default },
+        legR: { default: kid.parts.legR, kneel: knelt },
+        legL: { default: kid.parts.legL, kneel: '' },
+      },
+    });
+    p.characters.kid = c;
+    const down = poseFor(actorAt(p, 'kid', 2.5), 2.5);
+    expect(down.posed?.parts).toContain('torso');
+    const bowed = (torso: number) =>
+      characterBody(c, { ...down, rot: { ...down.rot, torso }, bend: { ...down.bend, torso } });
+    // A bow reaching down turned the rig's torso and left the head floating off the drawn one.
+    expect(bowed(35)).toBe(bowed(0));
+  });
+
   it('never picks a posture as a fallback variant', () => {
     const kid = skirted();
     const face = resolveFace(
