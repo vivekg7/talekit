@@ -50,13 +50,33 @@ describe('skirt', () => {
     pose.rot.skirt = 10;
     const c = corners(drapeSkirt(sari, rig, pose));
     expect(Math.abs(c.waistBack[0] - 60) + Math.abs(c.waistFront[0] - 140)).toBeLessThan(0.5);
-    // The back of the hem flares back and lifts; the front drops a little, still over the
-    // thigh ahead.
+    // The back of the hem flares back; the front stays over the thigh ahead. The hem stays
+    // level: swung about the waist's middle, its back corner rose and the thigh behind showed.
     expect(c.hemBack[0]).toBeLessThan(60 - 15);
-    expect(c.hemBack[1]).toBeLessThan(390 - 4);
     expect(c.hemFront[0]).toBeGreaterThan(140 - 10);
     expect(c.hemFront[0]).toBeLessThan(140 - 3);
-    expect(c.hemFront[1]).toBeGreaterThan(390 + 0.5);
+    expect(Math.abs(c.hemBack[1] - c.hemFront[1])).toBeLessThan(1.5);
+  });
+
+  it('swung forward (a walk stopping), flares its front and keeps its back on the thighs', () => {
+    const pose = still();
+    pose.rot.skirt = -10;
+    const c = corners(drapeSkirt(sari, rig, pose));
+    expect(c.hemFront[0]).toBeGreaterThan(140 + 15);
+    expect(c.hemBack[0]).toBeGreaterThan(60);
+    expect(c.hemBack[0]).toBeLessThan(60 + 8);
+    expect(Math.abs(c.hemBack[1] - c.hemFront[1])).toBeLessThan(1.5);
+  });
+
+  it('hangs from both thighs raised (sitting down), not flattened up onto them', () => {
+    const pose = still();
+    pose.rot.legL = -80;
+    pose.rot.legR = -80;
+    const c = corners(drapeSkirt(sari, rig, pose));
+    // Forward over the lap with the thighs, and still most of its drawn length below the
+    // waist: lifted with them, it rose to a plank 85 units deep over a bare lap.
+    expect(c.hemFront[0]).toBeGreaterThan(140 + 60);
+    expect(c.hemFront[1] - c.waistFront[1]).toBeGreaterThan(110);
   });
 
   it('keeps a curved hem in one piece: its lowest pleat is not torn between the legs', () => {

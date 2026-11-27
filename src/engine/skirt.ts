@@ -18,14 +18,19 @@ import { mapPoints, pointsOf, smooth, spineTurn } from './skin.js';
 const KNEE_SPREAD = 28;
 /** Below the hips, over how far the cloth goes from the body's motion to the legs'. */
 const HIP_BAND: [number, number] = [-6, 40];
+/** How much of the raised thighs' lift a lap's cloth is spared: the rest keeps it on them. */
+const LAP_HANG = 0.6;
+/** How much sooner (units) a lap's cloth is handed from the body to the raised thighs. */
+const LAP_BAND = 30;
 /** Across the cloth, where the back leg's hold gives way to the front leg's (0 back, 1 front). */
 const ACROSS: [number, number] = [0.1, 0.9];
 /** How far ahead (units) one leg's carry must be of the other's to count as in front. */
 const AHEAD = 6;
 /**
- * The share of its swing (`Pose.rot.skirt`, from the cloth springs) a skirt leans back by
- * at its hem, at its back edge and at its front. The front stays over the leading thigh:
- * leaned back as far as the back, it slid off the thigh and the leg showed past it.
+ * The share of its swing (`Pose.rot.skirt`, from the cloth springs) a skirt leans by at its
+ * hem, at the edge it swings toward and at the other (trailing a walk: the back, the front).
+ * The front stays over the leading thigh: leaned back as far as the back, it slid off the
+ * thigh and the leg showed past it.
  */
 const TRAIL: [number, number] = [0.7, 0.2];
 
@@ -72,7 +77,7 @@ const HANG = 0.35;
  * apart, a three-quarter body's), and a border along it tore at the corner that rose.
  * Cloth hangs: the leg carries it along and lifts it only as far as the leg itself rises.
  */
-function sweptBy(rig: Rig, pose: Pose, leg: string, p: Pt): Pt {
+function sweptBy(rig: Rig, pose: Pose, leg: string, p: Pt, wrap: number): Pt {
   const [ox, oy] = partOffset(rig, pose, leg);
   const off = pose.off[leg] ?? [0, 0];
   const pivot = rigPart(rig, leg).pivot;
@@ -85,8 +90,18 @@ function sweptBy(rig: Rig, pose: Pose, leg: string, p: Pt): Pt {
   }
   const mid: Pt = [x + ox - off[0], p[1] + oy - off[1]];
   const to = byLeg(rig, pose, leg, mid);
-  return [p[0] + to[0] - mid[0], p[1] + to[1] - mid[1]];
+  // Both thighs raised (a sit), the cloth goes forward with them but hangs from them rather
+  // than rising with them: lifted too, every row from hip to knee rose to the hip and the
+  // skirt flattened into a plank over a bare lap; turned with them, its border stood on end.
+  return [p[0] + to[0] - mid[0], p[1] + (to[1] - mid[1]) * (1 - LAP_HANG * wrap)];
 }
+
+/**
+ * Over which turn (degrees) the thighs share, both raised the same way, the cloth goes from
+ * lifted with them to hanging from them. A stride swings them opposite ways and shares
+ * none, so a walking hem stays level; a sit raises both.
+ */
+const WRAP: [number, number] = [8, 50];
 
 const lerp = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
@@ -191,17 +206,22 @@ export function drapeSkirt(svg: string, rig: Rig, pose: Pose): string {
   const hip = (rigPart(rig, legs[0]).pivot[1] + rigPart(rig, legs[1]).pivot[1]) / 2;
   const k = bodyWidth(rig, pose);
   const centre = rig.turn?.centre ?? rig.width / 2;
+  const [ra, rb] = legs.map((l) => swingOf(rig, pose, l)[0]);
+  const shared = ra * rb > 0 ? Math.min(Math.abs(ra), Math.abs(rb)) : 0;
+  const wrap = smooth(WRAP[0], WRAP[1], shared);
   const draped = (p: Pt): Pt => {
     const q: Pt = [centre + (p[0] - centre) * k, p[1]];
-    const a = sweptBy(rig, pose, legs[0], q);
-    const b = sweptBy(rig, pose, legs[1], q);
+    const a = sweptBy(rig, pose, legs[0], q, wrap);
+    const b = sweptBy(rig, pose, legs[1], q, wrap);
     // The front edge goes with the leg ahead, the back edge with the one behind.
     const ahead = smooth(-AHEAD, AHEAD, b[0] - a[0]);
     const g = smooth(ACROSS[0], ACROSS[1], across(rows, p));
     const wb = ahead * g + (1 - ahead) * (1 - g);
     const leg: Pt = [a[0] + (b[0] - a[0]) * wb, a[1] + (b[1] - a[1]) * wb];
     const body = byBody(rig, pose, q);
-    const wl = smooth(hip + HIP_BAND[0], hip + HIP_BAND[1], p[1]);
+    // A lap goes with the thighs from just under the hips: handed over as slowly as a standing
+    // skirt is, the thighs rose out past the cloth at its front and back corners.
+    const wl = smooth(hip + HIP_BAND[0], hip + HIP_BAND[1] - LAP_BAND * wrap, p[1]);
     return [body[0] + (leg[0] - body[0]) * wl, body[1] + (leg[1] - body[1]) * wl];
   };
   // Trailing a walk, the cloth leans back from the waist, more the further down it is and
@@ -210,8 +230,17 @@ export function drapeSkirt(svg: string, rig: Rig, pose: Pose): string {
   const top = rows.y0;
   const hem = rows.y0 + (rows.lo.length - 1) * rows.step;
   const waist = byBody(rig, pose, [centre, top]);
-  const leanAt = (p: Pt) => trail * (TRAIL[0] + (TRAIL[1] - TRAIL[0]) * across(rows, p));
-  return mapPoints(svg, (p) =>
-    trail ? rotate(draped(p), leanAt(p) * smooth(top, hem, p[1]), waist) : draped(p)
-  );
+  // Swung forward (a walk stopping) the shares swap: the front flares and the back stays on the
+  // thighs. With the back leaning most either way, it swept forward off the thigh behind.
+  const leanAt = (p: Pt) => {
+    const g = across(rows, p);
+    return trail * (TRAIL[0] + (TRAIL[1] - TRAIL[0]) * (trail > 0 ? g : 1 - g));
+  };
+  // Each column swings from the waist above it, not all from the waist's middle: turned about
+  // one point, the back corner rose by its distance behind it, the hem tipped and the thigh
+  // behind showed under a cloth that read as a sheet hung in front (worst as a walk stops).
+  return mapPoints(svg, (p) => {
+    const d = draped(p);
+    return trail ? rotate(d, leanAt(p) * smooth(top, hem, p[1]), [d[0], waist[1]]) : d;
+  });
 }
