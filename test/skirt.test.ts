@@ -182,6 +182,30 @@ describe('skirt', () => {
     expect(Math.abs(tilt)).toBeLessThan(12);
   });
 
+  it('rides up on a shin kicked up behind (a run), the hem rising from the leg ahead', () => {
+    const stride = still();
+    stride.rot.legR = -25;
+    stride.rot.legL = 20;
+    const kicked = { ...stride, bend: { legL: 70 } }; // the shin about level behind
+    for (const layer of ['sheet', 'outside', 'inside'] as const) {
+      const plain = corners(drapeSkirt(sari, rig, stride, layer));
+      const c = corners(drapeSkirt(sari, rig, kicked, layer));
+      // Its back lifts with the shin and goes back with it, lined or not: held at the ankles,
+      // the shin came out through the cloth at the knee.
+      expect(c.hemBack[1]).toBeLessThan(plain.hemBack[1] - 40);
+      expect(c.hemBack[0]).toBeLessThan(60 - 40);
+      // The front stays down over the leg ahead, so the hem slants up to the back.
+      expect(c.hemFront[1] - c.hemBack[1]).toBeGreaterThan(40);
+      expect(Math.abs(c.hemFront[0] - plain.hemFront[0])).toBeLessThan(1);
+    }
+    // A walk's back knee, bent a little, keeps the hem as it was.
+    const walk = { ...stride, bend: { legL: 15 } };
+    const w = corners(drapeSkirt(sari, rig, walk, 'outside'));
+    const plain = corners(drapeSkirt(sari, rig, stride, 'outside'));
+    expect(Math.abs(w.hemBack[0] - plain.hemBack[0])).toBeLessThan(8);
+    expect(Math.abs(w.hemBack[1] - plain.hemBack[1])).toBeLessThan(5);
+  });
+
   it('draws the skirt bent in place, with no transform of its own', () => {
     const kid = LIBRARY.characters.kid;
     const c = CharacterSchema.parse({ ...kid, id: 'saried', parts: { ...kid.parts, skirt: sari } });

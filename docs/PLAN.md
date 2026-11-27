@@ -205,7 +205,14 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   about 15°), a stiffer spring and a shorter throw, since the legs inside
   stop it. With a cape's linear drag a long gown trailed 17° behind a walk,
   its hem far past the back foot, where Gemini's walking pictures (and
-  real gowns) hang nearly plumb, the legs doing the moving.
+  real gowns) hang nearly plumb, the legs doing the moving. In a run the
+  kicked-up shin lifts it (`skirt.ts`, `kickOf`): below that knee the cloth
+  turns most of the way with the shin instead of a third, its fall drawn in
+  a third as it bunches, and its back edge goes all the way with that leg.
+  Hung as in a walk, a gown stayed a column to the ankles and the shin came
+  out through it at the knee; laid out its whole length along the shin, it
+  covered the foot that Gemini's runners show below the billow. A walk's
+  back shin slants about 30°, short of the 45° where the lift begins.
 
 ### 7.4 Acting
 

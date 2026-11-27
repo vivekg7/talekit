@@ -71,14 +71,19 @@ function byLeg(rig: Rig, pose: Pose, leg: string, p: Pt): Pt {
   if (!knee) return carry(q);
   // Below the knee the cloth hangs from it rather than wrapping the shin: it turns only
   // part of the way with the thigh and the bend together, so a stride swings the hem
-  // forward without tipping it, and a run's kick never folds the cloth over itself.
+  // forward without tipping it. A shin kicked up behind (a run) lifts it, though: the cloth
+  // turns most of the way with it; hung as from a walking knee, the shin came out through it.
   const bend = pose.bend[leg] ?? 0;
   const below = smooth(-KNEE_SPREAD, KNEE_SPREAD, q[1] - knee[1]);
   const onShin = carry(foreshorten(rig, pose, leg, rotate(q, bend * below, knee), q, below));
   const k2 = carry(foreshorten(rig, pose, leg, knee, knee, 0));
+  // Over the shin it bunches as it rises, its fall from the knee drawn in: laid out its whole
+  // length, it reached past the foot, where in a run the calf and foot show below it.
+  const kick = kickOf(rig, pose, leg);
+  const hang = HANG + (KICK_HANG - HANG) * kick;
   const hung = rotate(
-    [k2[0] + q[0] - knee[0], k2[1] + (q[1] - knee[1]) * len],
-    HANG * (rot + bend),
+    [k2[0] + q[0] - knee[0], k2[1] + (q[1] - knee[1]) * len * (1 - KICK_GATHER * kick)],
+    hang * (rot + bend),
     k2
   );
   return below ? lerp(onShin, hung, below) : onShin;
@@ -86,6 +91,21 @@ function byLeg(rig: Rig, pose: Pose, leg: string, p: Pt): Pt {
 
 /** How much of the leg's whole turn (thigh and knee) the cloth below the knee takes. */
 const HANG = 0.35;
+/** As much, under a shin kicked up behind: the cloth rides on it, short of lying flat along it. */
+const KICK_HANG = 0.85;
+/** How much shorter its fall below the knee is, bunched over that shin. */
+const KICK_GATHER = 0.35;
+/**
+ * Over what slant of the shin (degrees from straight down, back) it goes from leaving the cloth
+ * hanging to lifting it. A walk's back shin comes to about 30°; a run's kick to level and past.
+ */
+const KICK: [number, number] = [45, 85];
+
+/** 0..1: how far a leg's shin, kicked up behind, lifts the cloth hung over it. */
+function kickOf(rig: Rig, pose: Pose, leg: string): number {
+  if (!rig.bends[leg]) return 0;
+  return smooth(KICK[0], KICK[1], swingOf(rig, pose, leg)[0] + (pose.bend[leg] ?? 0));
+}
 
 /**
  * Where a leg pushes a point of the cloth: by as far as the leg's middle line moves at the
@@ -225,6 +245,7 @@ export function drapeSkirt(svg: string, rig: Rig, pose: Pose, layer: SkirtLayer 
   const k = bodyWidth(rig, pose);
   const centre = rig.turn?.centre ?? rig.width / 2;
   const [ra, rb] = legs.map((l) => swingOf(rig, pose, l)[0]);
+  const [ka, kb] = legs.map((l) => kickOf(rig, pose, l));
   const shared = ra * rb > 0 ? Math.min(Math.abs(ra), Math.abs(rb)) : 0;
   const wrap = smooth(WRAP[0], WRAP[1], shared);
   const draped = (p: Pt): Pt => {
@@ -242,7 +263,10 @@ export function drapeSkirt(svg: string, rig: Rig, pose: Pose, layer: SkirtLayer 
     const wl = smooth(hip + HIP_BAND[0], hip + HIP_BAND[1] - LAP_BAND * wrap, p[1]);
     // A lined skirt gives the legs of a stride only part of the way: they come out from inside
     // it. Both raised to sit, it goes all the way with them over the lap, or the knees poke out.
-    const [back, front] = LINED[layer];
+    // A shin kicked up behind takes the back all the way with it: it is lifting the cloth.
+    const kicked = ahead * ka + (1 - ahead) * kb;
+    const back = LINED[layer][0] + (1 - LINED[layer][0]) * kicked;
+    const front = LINED[layer][1];
     const give = leg[0] < body[0] ? 1 - (1 - back) * (1 - g) : 1 - (1 - front) * g * (1 - wrap);
     return [body[0] + (leg[0] - body[0]) * wl * give, body[1] + (leg[1] - body[1]) * wl];
   };
