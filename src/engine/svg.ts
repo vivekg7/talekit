@@ -68,6 +68,23 @@ export function liftGroups(
   return { rest, groups };
 }
 
+/**
+ * A hand drawing cut in two round what it holds: the fingers (its top-level `<g
+ * class='fingers'>` groups, drawn over the prop) and the palm (the rest, under it).
+ * Undefined when it has no fingers drawn apart.
+ */
+export function splitFingers(svg: string): { palm: string; fingers: string } | undefined {
+  let palm = svg;
+  let fingers = '';
+  for (const piece of topLevelPieces(svg)) {
+    if (!/^<g\b[^>]*?\sclass=(['"])(?:[^'"]*\s)?fingers(?:\s[^'"]*)?\1/.test(piece)) continue;
+    fingers += piece;
+    const i = palm.indexOf(piece);
+    palm = palm.slice(0, i) + palm.slice(i + piece.length);
+  }
+  return fingers ? { palm, fingers } : undefined;
+}
+
 /** Paint a shape takes from the groups round it unless it sets its own. */
 const INHERITED = ['fill', 'stroke', 'stroke-width'];
 

@@ -2,7 +2,7 @@ import { Resvg } from '@resvg/resvg-js';
 import { jointRadius, skins } from '../engine/actor.js';
 import { isPosture } from '../engine/motion.js';
 import { rigOf, type Rig } from '../engine/rigs.js';
-import { applyColors, topLevelPieces } from '../engine/svg.js';
+import { applyColors, splitFingers, topLevelPieces } from '../engine/svg.js';
 import type { Character } from '../engine/types.js';
 import type { Problem } from './validate.js';
 
@@ -493,6 +493,24 @@ export function lintCharacter(c: Character): Construction {
             : `Draw it narrower at the ${knee}`),
         { x0: run[0], y0: ky - 6, x1: run[1], y1: ky + 6 }
       );
+    }
+  }
+
+  // Fingers drawn apart close round a prop only in a hand that holds, at the top level.
+  const hands = new Set([rig.hold.part, rig.farHold?.part]);
+  for (const [name, part] of Object.entries(c.parts)) {
+    const variants = typeof part === 'string' ? { '': part } : part;
+    for (const [variant, svg] of Object.entries(variants)) {
+      if (!/\sclass=(['"])(?:[^'"]*\s)?fingers[\s'"]/.test(svg)) continue;
+      const which = `'${name}'${variant ? ` variant '${variant}'` : ''}`;
+      if (!hands.has(name))
+        warn(
+          `${which} has fingers drawn apart (class 'fingers'), but only a hand that holds (${[...hands].filter(Boolean).join(', ')}) closes them over what it carries: move them into that arm`
+        );
+      else if (!splitFingers(svg))
+        warn(
+          `${which} has a group with class 'fingers' inside another element: put it at the top level of the drawing, or the fingers are drawn under what the hand holds`
+        );
     }
   }
 

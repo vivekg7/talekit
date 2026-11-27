@@ -8,6 +8,8 @@ import {
   castsShadow,
   catchPart,
   characterBody,
+  drawnOver,
+  grippingArm,
   holdDrawnArms,
   keepOffFloor,
   onNearArm,
@@ -101,6 +103,8 @@ interface Cell {
   tilt?: number;
   /** A point marked in the character's box: where a drawn arm pose's hand holds (`hands`). */
   mark?: [number, number];
+  /** The arm holding `extra` in a fist (`splitFingers`): its fingers drawn again over it. */
+  grip?: string;
 }
 
 /** A bow with its string drawn into its main part, straight from tip to tip, for a sheet. */
@@ -272,6 +276,33 @@ function playCell(character: Character): Cell {
     'play',
     2
   );
+}
+
+/**
+ * A pole held upright in each hand drawn with its fingers apart (`splitFingers`), between
+ * the palm and the fingers as a frame draws it.
+ */
+function gripCells(character: Character): Cell[] {
+  const pole = CharacterSchema.parse({
+    id: 'sheet-pole',
+    name: 'pole',
+    rig: 'simple',
+    height: Math.round(character.height * 0.6),
+    parts: { body: `<rect x='93' y='0' width='14' height='200' rx='4' fill='#8a5a32'/>` },
+  });
+  return (['near', 'far'] as const).flatMap((hand) => {
+    const cell = shotCell(
+      character,
+      [pole],
+      [{ t: 0, actor: 'sheet-pole', attach: character.id, hand }],
+      hand === 'near' ? 'holds: fingers' : 'holds far: fingers',
+      1
+    );
+    const arm = grippingArm(character, cell.pose, hand === 'far');
+    if (!arm) return [];
+    // The pole in the far hand is drawn behind the body: between its palm and fingers here.
+    return [{ ...cell, extra: cell.under! + cell.extra!, under: '', nearOver: false, grip: arm }];
+  });
 }
 
 /** A bow's own cells: its string, straight, and the bow drawn with the string pulled back. */
@@ -455,6 +486,8 @@ export function characterSheetSvg(character: Character): string {
           ...archeryCells(character).map((c) => ({ ...c, pose: faced(c.pose) })),
           // Playing an instrument, a hand on its strings.
           ...[playCell(character)].map((c) => ({ ...c, pose: faced(c.pose) })),
+          // A pole closed in each fist drawn with its fingers apart.
+          ...gripCells(character).map((c) => ({ ...c, pose: faced(c.pose) })),
           // A small bow and a deep one, a duck, kneeling on one knee and on both, a laugh
           // and a chuckle.
           {
@@ -608,11 +641,17 @@ export function characterSheetSvg(character: Character): string {
     const strung = character.bowstring && !cell.extra ? withString(character) : character;
     // Drawn again over `extra`: the near arm, or the hand on an instrument's strings.
     const near = (part: string) => onNearArm(rig, part, cell.pose.pluck);
+    // A fist round `extra`: the palm and what is under it, then over it the fingers and the rest.
+    const over = cell.grip ? drawnOver(strung, cell.pose, cell.grip) : undefined;
+    const side = (fingers: boolean) => (part: string) =>
+      part === cell.grip ? (fingers ? 'fingers' : 'palm') : over!(part) === fingers;
     let body = cell.end
       ? endBody(character, cell.end.view, 'walk', cell.end.phase, DAYLIGHT)
-      : cell.nearOver
-        ? characterBody(strung, cell.pose, undefined, 1, (part) => !near(part))
-        : characterBody(strung, cell.pose);
+      : cell.grip
+        ? characterBody(strung, cell.pose, undefined, 1, side(false))
+        : cell.nearOver
+          ? characterBody(strung, cell.pose, undefined, 1, (part) => !near(part))
+          : characterBody(strung, cell.pose);
     if (cell.flex) body = `<g transform='${bowFlex(character, cell.flex).tf}'>${body}</g>`;
     if (cell.tilt) {
       const [gx, gy] = character.grip ?? [rig.width / 2, rig.height / 2];
@@ -621,6 +660,7 @@ export function characterSheetSvg(character: Character): string {
     if (cell.under) body = cell.under + body;
     if (cell.extra) body += cell.extra;
     if (cell.nearOver) body += characterBody(strung, cell.pose, undefined, 1, near);
+    if (cell.grip) body += characterBody(strung, cell.pose, undefined, 1, side(true));
     if (cell.mark)
       body += `<circle cx='${cell.mark[0]}' cy='${cell.mark[1]}' r='6' fill='none' stroke='#0a7' stroke-width='2.5'/>`;
     const x = cx + cellW / 2 - (cell.shift ?? 0);

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { spanAt, verticalExtent } from '../src/engine/svg.js';
+import { composeFrame } from '../src/engine/compose.js';
+import { splitFingers, spanAt, verticalExtent } from '../src/engine/svg.js';
+import { CharacterSchema, ShotSchema, type Character, type Project } from '../src/engine/types.js';
+import { LIBRARY } from '../src/library/index.js';
+import { lintCharacter } from '../src/project/construction.js';
+import { characterSheetSvg } from '../src/render/sheets.js';
 
 describe('measuring a drawing through its groups', () => {
   // A see-through shade: the whole limb inside one opacity group.
@@ -36,5 +41,119 @@ describe('measuring a drawing through its groups', () => {
     expect(verticalExtent(`<g transform='translate(0 50)'>${rect}</g>`)).toBe(undefined);
     expect(verticalExtent(faded(`${rect}<path d='m0 0 l10 10'/>`))).toBe(undefined);
     expect(spanAt(`<g transform='translate(0 50)'>${rect}</g>`, 55, 5)).toBe(undefined);
+  });
+});
+
+// Fingers drawn round the hand at the rig's hold points, in colours found nowhere else.
+const NEAR_FINGERS = `<g class='fingers'><rect x='122' y='278' width='14' height='12' fill='#a1b2c3'/></g>`;
+const FAR_FINGERS = `<g class='fingers'><rect x='64' y='278' width='14' height='12' fill='#c3b2a1'/></g>`;
+const POLE = CharacterSchema.parse({
+  id: 'pole',
+  name: 'Pole',
+  rig: 'simple',
+  height: 120,
+  parts: { body: `<rect x='94' y='0' width='12' height='200' fill='#5a3b22'/>` },
+});
+
+/** The kid, its arms drawn with fingers that close round what they hold (or not). */
+function kid(fingers: boolean): Character {
+  const k = LIBRARY.characters.kid;
+  const drawn = (part: string) => {
+    const p = k.parts[part];
+    return typeof p === 'string' ? p : p.default;
+  };
+  if (!fingers) return k;
+  return {
+    ...k,
+    parts: {
+      ...k.parts,
+      armR: drawn('armR') + NEAR_FINGERS,
+      armL: drawn('armL') + FAR_FINGERS,
+    },
+  };
+}
+
+function holding(fingers: boolean, hand?: 'far'): Project {
+  const shot = ShotSchema.parse({
+    id: 's',
+    scene: 'park',
+    duration: 2,
+    cast: { kid: { at: { x: 400, y: 640 } }, pole: { at: { x: 400, y: 640 } } },
+    actions: [{ t: 0, actor: 'pole', attach: 'kid', ...(hand ? { hand } : {}) }],
+  });
+  return {
+    meta: { title: 't', width: 1280, height: 720, fps: 24, font: 'sans-serif' },
+    characters: { kid: kid(fingers), pole: POLE },
+    scenes: { park: LIBRARY.scenes.park },
+    shots: [shot],
+  };
+}
+
+describe('fingers closed round a held prop', () => {
+  // The actors as drawn, after their shadows (cast ones are drawn from the same parts).
+  const frame = (p: Project) => {
+    const svg = composeFrame(p, p.shots[0], 1);
+    return svg.slice(svg.indexOf("class='actor actor-"));
+  };
+  const all = (svg: string, s: string) =>
+    [...svg.matchAll(new RegExp(s, 'g'))].map((m) => m.index!);
+
+  it('takes the fingers out of a hand drawing', () => {
+    const arm = `<path d='M124 170 L129 284' stroke='#000'/>${NEAR_FINGERS}`;
+    expect(splitFingers(arm)).toEqual({
+      palm: `<path d='M124 170 L129 284' stroke='#000'/>`,
+      fingers: NEAR_FINGERS,
+    });
+    expect(splitFingers(`<path d='M0 0 L1 1'/>`)).toBe(undefined);
+  });
+
+  it('draws the prop over the palm and the fingers over the prop', () => {
+    const svg = frame(holding(true));
+    const prop = svg.indexOf("class='actor actor-pole'");
+    const arm = all(svg, "class='part-armR'");
+    expect(arm).toHaveLength(2);
+    expect(arm[0]).toBeLessThan(prop);
+    expect(svg.indexOf('#a1b2c3')).toBeGreaterThan(prop);
+    // Drawn once: not again in the prop's own turn.
+    expect(all(svg, "class='actor actor-pole'")).toHaveLength(1);
+  });
+
+  it('does the same in the far hand, the rest of the body still over the prop', () => {
+    const svg = frame(holding(true, 'far'));
+    const prop = svg.indexOf("class='actor actor-pole'");
+    expect(all(svg, "class='part-armL'")[0]).toBeLessThan(prop);
+    expect(svg.indexOf('#c3b2a1')).toBeGreaterThan(prop);
+    expect(svg.lastIndexOf("class='part-torso'")).toBeGreaterThan(prop);
+    // The near hand holds nothing: its fingers are drawn with its arm, once.
+    expect(all(svg, "class='part-armR'")).toHaveLength(1);
+  });
+
+  it('shows a pole closed in each such fist on the pose sheet', () => {
+    expect(characterSheetSvg(kid(true))).toContain('holds far: fingers');
+    expect(characterSheetSvg(kid(false))).not.toContain('holds: fingers');
+  });
+
+  it('warns of fingers drawn where no hand holds, or not at the top level', () => {
+    const k = kid(true);
+    const warnings = (c: Character) =>
+      lintCharacter(c)
+        .problems.map((p) => p.message)
+        .filter((m) => m.includes("class 'fingers'"));
+    expect(warnings(k)).toEqual([]);
+    const head = k.parts.head as Record<string, string>;
+    const misplaced = {
+      ...k,
+      parts: { ...k.parts, head: { ...head, default: head.default + NEAR_FINGERS } },
+    };
+    expect(warnings(misplaced)[0]).toMatch(/^'head' variant 'default' has fingers/);
+    const buried = { ...k, parts: { ...k.parts, armR: `<g>${k.parts.armR as string}</g>` } };
+    expect(warnings(buried)[0]).toMatch(/inside another element/);
+  });
+
+  it('keeps a hand drawn without fingers under the prop', () => {
+    const svg = frame(holding(false));
+    expect(svg.lastIndexOf("class='part-armR'")).toBeLessThan(
+      svg.indexOf("class='actor actor-pole'")
+    );
   });
 });

@@ -339,6 +339,18 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   somewhere (`give`, `pickup`, `hold`, `point`, `wave`...). So draw the
   pose without the prop: attach the prop and it follows the hand. The pose
   sheet rings the hand on each such variant's cell.
+- **Fingers that close round what the hand holds**: put the fingers that
+  wrap a held prop in a `<g class='fingers'>…</g>` at the top level of
+  `armR` and `armL` (in every variant that holds). The prop is drawn
+  between: over the rest of the arm (palm, back of the hand, thumb behind),
+  under the fingers, so a fist closes round a torch or a pole. Without it
+  the prop covers the whole hand. In the far hand the body still covers
+  the prop. A hand traced as one shape can redraw its own fist inside a
+  clip: `<g class='fingers'><defs><clipPath id='fury-1-fist'><rect
+x='125' y='210' width='45' height='40'/></clipPath></defs><g
+clip-path='url(#fury-1-fist)'>…the arm again…</g></g>`. Not for a bow
+  or an instrument being played, which keep their own order. The pose
+  sheet shows a pole in each such fist (`holds: fingers`).
 - The neck is in the torso, reaching ≥ 12 units into the head; the torso
   ends ≥ 12 units below the hips.
 
@@ -1211,6 +1223,8 @@ carrier.
   and through an arm pose drawn in another position, once that variant
   says where its hand is (`hands`, see the humanoid rig). Hold a stick up
   before the face: switch the arm to its drawn `up` pose, the prop follows.
+- **In the fist**: draw the hand's fingers apart (`class='fingers'`, see
+  the humanoid rig) and the prop goes between the palm and the fingers.
 
 - **`grip`**: the held point in the prop's box (`[100, 22]` for a
   lantern's handle; default its middle). **`grips`**: another grip per

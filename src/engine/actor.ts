@@ -39,7 +39,7 @@ import { rigPart, rigOf, type Rig } from './rigs.js';
 import { DEFAULT_LINE_COLOR, limbWidth, OUTLINE_PX, outlineFor } from './outline.js';
 import { DAYLIGHT, shadePart, silhouette, type Light } from './shade.js';
 import { endBody, endOf, endPhase, endSquash } from './ends.js';
-import { applyColors, n, spanAt, topLevelPieces, verticalExtent } from './svg.js';
+import { applyColors, n, spanAt, splitFingers, topLevelPieces, verticalExtent } from './svg.js';
 import { drapeSkirt } from './skirt.js';
 import { bendArm, bendTorso } from './skin.js';
 import type { ActorState } from './timeline.js';
@@ -975,16 +975,23 @@ export function drawnOver(
 }
 
 /**
+ * Which of a part to draw: all of it, none, or one side of a hand cut round what it holds
+ * (`splitFingers`): the palm under the prop or the fingers over it.
+ */
+export type PartPick = boolean | 'palm' | 'fingers';
+
+/**
  * Draw the character's parts in canonical coordinates with the given pose, shaded by
  * `light` (none for `null`) as seen from `side` (1 facing right, -1 mirrored to the left);
- * with `only`, just the parts it picks (an archer drawn in two passes, round the string).
+ * with `only`, just the parts it picks (an archer drawn in two passes, round the string),
+ * or the side of a hand it picks.
  */
 export function characterBody(
   character: Character,
   pose: Pose,
   light: Light | null = DAYLIGHT,
   side = 1,
-  only?: (part: string) => boolean
+  only?: (part: string) => PartPick
 ): string {
   const rig = rigOf(character);
   const drawnViews = drawsViews(character.parts);
@@ -1049,10 +1056,13 @@ export function characterBody(
       }
     : pose;
   for (const { name, fade, posed: inPosture } of names) {
-    if (only && !only(name)) continue;
+    const pick = only ? only(name) : true;
+    if (!pick) continue;
     const part = character.parts[name];
     const variant = inPosture ? posed!.variant : (pose.face[name] ?? Object.keys(part)[0]);
-    const svg = typeof part === 'string' ? part : part[variant];
+    const whole = typeof part === 'string' ? part : part[variant];
+    const cut = pick === true || !whole ? undefined : splitFingers(whole);
+    const svg = cut ? cut[pick as 'palm' | 'fingers'] : whole;
     if (!svg) continue;
     // A skirt is bent by the legs point by point, so it has no transform of its own.
     const draped = (name === 'skirt' || name === 'skirtBack') && rig.parts[name] && !inPosture;
@@ -1234,7 +1244,7 @@ export function drawnBody(
   actor: ActorState,
   pose: Pose,
   light: Light | null,
-  only?: (part: string) => boolean
+  only?: (part: string) => PartPick
 ): { body: string; side: number } {
   const c = actor.character;
   const squash = c.ends ? endSquash(c, actor.view) : 1;
@@ -1252,7 +1262,7 @@ export function renderActor(
   t: number,
   pose = poseFor(actor, t),
   light: Light = DAYLIGHT,
-  only?: (part: string) => boolean
+  only?: (part: string) => PartPick
 ): string {
   if (!actor.visible || actor.opacity <= 0) return '';
   const drawn = drawnBody(actor, pose, light, only);
@@ -1594,6 +1604,19 @@ export function handIn(
  */
 export function onNearArm(rig: Rig, name: string, arm = rig.hold.part): boolean {
   return chainOf(rig, name).includes(arm);
+}
+
+/**
+ * The arm whose fingers close round a prop held in that hand (the far one with `far`), as
+ * it is drawn now: undefined unless its drawing has fingers drawn apart (`splitFingers`).
+ */
+export function grippingArm(character: Character, pose: Pose, far = false): string | undefined {
+  const rig = rigOf(character);
+  const arm = (far ? rig.farHold : rig.hold)?.part;
+  const part = arm ? character.parts[arm] : undefined;
+  if (!part) return undefined;
+  const svg = typeof part === 'string' ? part : part[pose.face[arm!] ?? Object.keys(part)[0]];
+  return svg && splitFingers(svg) ? arm : undefined;
 }
 
 /**

@@ -1,7 +1,9 @@
 import {
   drawnOver,
+  grippingArm,
   poseFor,
   onNearArm,
+  type PartPick,
   renderActor,
   renderArchery,
   renderShadow,
@@ -742,6 +744,24 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
     if (j >= 0) played.set(i, j);
   }
   const playedBy = new Set(played.values());
+  // A prop in a hand drawn with its fingers apart goes between the palm and the fingers:
+  // drawn in its holder's turn (each hand's, back to front), not its own. Not a bow, whose
+  // hand changes and which an archer draws round the string, nor anything an archer or a
+  // player holds, drawn in passes of their own.
+  const grips = new Map<string, { j: number; arm: string }[]>();
+  const withHolder = new Set<number>();
+  for (const [j, { actor }] of posed.entries()) {
+    const h = actor.heldBy ? posed.findIndex((p) => p.actor.id === actor.heldBy) : -1;
+    const holder = posed[h];
+    const behind = actor.behind ?? 0;
+    if (!holder || actor.bowstring || (behind && behind < 1)) continue;
+    if (holder.actor.character.ends || holder.pose.bow || played.has(h)) continue;
+    const arm = grippingArm(holder.actor.character, holder.pose, behind === 1);
+    if (!arm) continue;
+    const held = grips.get(holder.actor.id) ?? [];
+    grips.set(holder.actor.id, [...held, { j, arm }]);
+    withHolder.add(j);
+  }
   const bubbles: string[] = [];
   // The near side of a splash or ring on a waterline, over the water's foreground band.
   let onWater = '';
@@ -841,7 +861,38 @@ function frameBody(project: Project, frame: FrameState, opts: ComposeOptions): s
         ) +
         lit(renderActor(o.actor, frame.t, o.pose, ol.light), `tk-lit-${i}-played`, ol.tone) +
         lit(renderActor(actor, frame.t, pose, light, only(hand)), `tk-lit-${i}-pluck`, tone);
-    } else if (!playedBy.has(i))
+    } else if (grips.has(actor.id)) {
+      // The body in passes split at each gripping hand, the prop between its palm and fingers.
+      const over = (arm: string) => drawnOver(actor.character, pose, arm);
+      const held = grips.get(actor.id)!.sort((a, b) => (over(a.arm)(b.arm) ? -1 : 1));
+      const above = held.map((h) => over(h.arm));
+      for (let k = 0; k <= held.length; k++) {
+        const pick = (part: string): PartPick => {
+          if (kept && !kept(part)) return false;
+          if (k > 0 && part === held[k - 1].arm) return 'fingers';
+          if (k < held.length && part === held[k].arm) return 'palm';
+          return (k === 0 || above[k - 1](part)) && (k === held.length || !above[k](part));
+        };
+        const last = k === held.length;
+        world += lit(
+          renderActor(actor, frame.t, pose, light, pick) +
+            (last ? renderArchery(actor) + renderSoil(actor) : ''),
+          `tk-lit-${i}-${k}`,
+          tone
+        );
+        if (last) break;
+        const { j } = held[k];
+        const o = posed[j];
+        const ol = lightOf(o.actor, w, fires, sun, air, depth);
+        world += lit(
+          renderActor(o.actor, frame.t, o.pose, ol.light) +
+            renderArchery(o.actor) +
+            renderSoil(o.actor),
+          `tk-lit-${j}`,
+          ol.tone
+        );
+      }
+    } else if (!playedBy.has(i) && !withHolder.has(i))
       world += lit(
         renderActor(actor, frame.t, pose, light, kept) + renderArchery(actor) + renderSoil(actor),
         `tk-lit-${i}`,
