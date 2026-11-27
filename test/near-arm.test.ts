@@ -20,8 +20,9 @@ describe('nearArm', () => {
   });
 
   it('holds things in the hand of an arm hung from a shoulder of its own', () => {
-    // An arm that can't be read cheaply (a group) keeps the rig's hand, moved with the shoulder.
-    const grouped = (svg: string) => `<g>${svg}</g>`;
+    // An arm that can't be read cheaply (a moved group) keeps the rig's hand, moved with the
+    // shoulder.
+    const grouped = (svg: string) => `<g transform='translate(0 0)'>${svg}</g>`;
     const wide = CharacterSchema.parse({
       ...kid,
       id: 'wide',

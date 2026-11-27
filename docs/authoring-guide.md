@@ -307,7 +307,8 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   shoe at the end, sock or shoe below the knee; a sleeve may cross the
   elbow. The hand holds what it carries in the fist as drawn, however long
   the arm (0.88 of the way from the shoulder to the fingertips); an arm in
-  a group or a relative path holds where the rig's own hand would.
+  a moved group (a `transform`) or a relative path holds where the rig's
+  own hand would.
 - **A straight arm hangs bent 8° at the elbow**, the hand a little toward
   the way the person faces, so a straight stroke doesn't stand stiff. An
   arm drawn bent at least that far (the forearm turned that way from the
@@ -606,7 +607,9 @@ The library characters are the bar; read one before drawing.
 - **Limbs are strokes from their pivot**: `<path d='M124 170 L130 280'
 stroke='{skin}' stroke-width='18' stroke-linecap='round' fill='none'/>`
   plus a hand or shoe. Absolute box coordinates, no `transform` on outer
-  elements.
+  elements. The engine measures a limb (its width at a joint, its lowest
+  point) through a group that does not move what is in it (an `opacity`
+  group, a shared stroke, a `clip-path`), not one with a `transform`.
 - **Sink, do not touch**: limbs overlap torso or body by ≥ 12 units, as do
   neck into head and ears into it; thin pieces sink ¾ of their width; pieces inside a part sink likewise.
 - **Bend where drawn**: more than 4 units past the round joint at a knee (a

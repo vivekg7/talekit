@@ -68,12 +68,62 @@ export function liftGroups(
   return { rest, groups };
 }
 
+/** Paint a shape takes from the groups round it unless it sets its own. */
+const INHERITED = ['fill', 'stroke', 'stroke-width'];
+
+/** Elements that draw nothing where they stand: definitions, used only by reference. */
+const UNDRAWN =
+  /^<(defs|clipPath|mask|linearGradient|radialGradient|pattern|filter|symbol|title|desc|style)\b/;
+
+/**
+ * The shapes of a fragment to measure: its top-level pieces, with each group that does not
+ * move what is in it opened into its shapes, which take the group's paint: an opacity
+ * group, a shared stroke, a clip or a mask (which only cut away, so its shapes still bound
+ * what it draws). A group with a `transform` stays whole, as it cannot be measured cheaply.
+ * Definitions are left out.
+ */
+export function shapesOf(svg: string, paint = ''): string[] {
+  const out: string[] = [];
+  for (const piece of topLevelPieces(svg)) {
+    if (UNDRAWN.test(piece)) continue;
+    const g = /^<g\b([^>]*)>([\s\S]*)<\/g>$/.exec(piece);
+    if (g && !/\stransform=/.test(g[1])) {
+      out.push(...shapesOf(g[2], inherit(g[1], paint)));
+      continue;
+    }
+    const tag = /^<([a-zA-Z]+)\b([^>]*?)(\/?)>/.exec(piece);
+    const extra = tag && paint ? inherit(paint, '', tag[2]) : '';
+    out.push(extra ? `<${tag![1]}${extra}${piece.slice(tag![1].length + 1)}` : piece);
+  }
+  return out;
+}
+
+/** `paint` with the inherited attributes of `attrs` laid over it, less those `own` sets. */
+function inherit(attrs: string, paint: string, own = ''): string {
+  let out = '';
+  for (const k of INHERITED) {
+    const re = new RegExp(`\\s${k}='[^']*'`);
+    if (re.test(own)) continue;
+    const got = re.exec(attrs)?.[0] ?? re.exec(paint)?.[0];
+    if (got) out += got;
+  }
+  return out;
+}
+
 /**
  * How far down the page a top-level piece reaches, [top, bottom], stroke included, or
- * undefined when that cannot be told cheaply (a group, a transform, a path with relative
- * commands). Bezier control points and arc radii widen it, so it never comes out short.
+ * undefined when that cannot be told cheaply (a transform, a path with relative commands,
+ * or a group with either in it). Bezier control points and arc radii widen it, so it never
+ * comes out short.
  */
 export function verticalExtent(piece: string): [number, number] | undefined {
+  if (/^<g\b/.test(piece)) {
+    const shapes = shapesOf(piece);
+    if (shapes.length === 1 && shapes[0] === piece) return undefined;
+    const ext = shapes.map(verticalExtent);
+    if (!ext.length || ext.some((e) => !e)) return undefined;
+    return [Math.min(...ext.map((e) => e![0])), Math.max(...ext.map((e) => e![1]))];
+  }
   const m = piece.match(/^<([a-zA-Z]+)\b([^>]*?)\/?>$/);
   if (!m || / transform=/.test(m[2])) return undefined;
   const [, tag, attrs] = m;
@@ -106,12 +156,13 @@ export function verticalExtent(piece: string): [number, number] | undefined {
  * Where a limb's drawing lies across the line y = `y`, as [left, right]: the run of filled
  * shapes (and strokes, at their width) crossing that line around `x`, or the nearest run
  * when none covers `x`. Undefined when nothing crosses it or the drawing cannot be read
- * cheaply (a group, a transform, a path with relative commands). Curves are followed
+ * cheaply (a transform, a path with relative commands); groups that do not move what is in
+ * them are looked into (`shapesOf`). Curves are followed
  * through a few points each, close enough to find a limb's middle and width at a joint.
  */
 export function spanAt(svg: string, y: number, x: number): [number, number] | undefined {
   const runs: [number, number][] = [];
-  for (const piece of topLevelPieces(svg)) {
+  for (const piece of shapesOf(svg)) {
     const m = piece.match(/^<([a-zA-Z]+)\b([^>]*?)\/?>$/);
     if (!m || / transform=/.test(m[2])) continue;
     const [, tag, attrs] = m;
