@@ -189,7 +189,12 @@ Smoothness is contact, anticipation and follow-through, not interpolation.
   drawing), and hung behind it goes behind the legs and skirt, where a pallu
   down the back is. One pivot per part, so the back view's pallu is a second
   part (`back` drawn, default empty) rather than per-variant pivots. Opt-in,
-  so no built-in character changes.
+  so no built-in character changes. A `skirt` swings too, but as cloth held
+  round the legs: drag with the square of the speed (a walk about 4°, a run
+  about 15°), a stiffer spring and a shorter throw, since the legs inside
+  stop it. With a cape's linear drag a long gown trailed 17° behind a walk,
+  its hem far past the back foot, where Gemini's walking pictures (and
+  real gowns) hang nearly plumb, the legs doing the moving.
 
 ### 7.4 Acting
 

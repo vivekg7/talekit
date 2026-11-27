@@ -53,6 +53,16 @@ const CLOTH_DRAG = 0.04;
 const CLOTH_MAX_TURN = 40;
 /** At wind 1, how far cloth hanging straight down is blown (degrees). */
 const CLOTH_WIND_LEAN = 22;
+/**
+ * A skirt is cloth held round the legs, not hung free behind them: the air presses its front
+ * onto the legs and the back is in their lee, so it leans with the drag's true law, the
+ * square of the speed (degrees per (unit a second) squared: a walk ~4°, a run ~15°), where a
+ * cape's linear drag trailed a long gown 17° behind a walk and its hem far past the back
+ * foot. The legs inside stop it swinging far, as a stiffer spring and a shorter throw.
+ */
+const SKIRT_DRAG = 2.2e-5;
+const SKIRT_HZ = 2;
+const SKIRT_MAX_TURN = 20;
 
 /**
  * Where the pivots are, how far what they hang from is turned, which way it faces, and
@@ -111,6 +121,8 @@ interface Spring {
   lever: Pt;
   /** Cloth (`hangs` with `cloth`): drag, a softer spring, the drawn mirror's frame. */
   cloth: boolean;
+  /** A skirt: cloth held round the legs (`SKIRT_DRAG`). */
+  held: boolean;
   /** Natural angular frequency and damping ratio. */
   w: number;
   damping: number;
@@ -213,8 +225,12 @@ function windPush(
  */
 function clothAir(s: Spring, wind: number, v: Pt): Pt {
   const k = s.w * s.w * RAD * LEVER;
-  return [k * (CLOTH_DRAG * v[0] + (wind / (W0 * W0)) * CLOTH_WIND_LEAN), k * CLOTH_DRAG * v[1]];
+  const drag = s.held ? SKIRT_DRAG * Math.hypot(v[0], v[1]) : CLOTH_DRAG;
+  return [k * (drag * v[0] + (wind / (W0 * W0)) * CLOTH_WIND_LEAN), k * drag * v[1]];
 }
+
+/** How far (degrees) a cloth spring may be thrown. */
+const clothLimit = (s: Spring) => (s.held ? SKIRT_MAX_TURN : CLOTH_MAX_TURN);
 
 /** A spring's turn (radians) or sway thrown by a push, before the spring answers it. */
 function pushOf(s: Spring, turn: number, ax: number, ay: number): number {
@@ -240,7 +256,8 @@ function simFor(project: Project, shot: Shot, id: string): Sim {
       // A skirt hangs from its waist, whatever pivot the rig gives it.
       lever: skirt ? [0, 1] : leverOf(rig, character, part),
       cloth,
-      w: cloth ? 2 * Math.PI * CLOTH_HZ : W0,
+      held: skirt,
+      w: skirt ? 2 * Math.PI * SKIRT_HZ : cloth ? 2 * Math.PI * CLOTH_HZ : W0,
       damping: cloth ? CLOTH_DAMPING : DAMPING,
       values: [[0, 0]],
       v: [0, 0],
@@ -266,7 +283,7 @@ function simFor(project: Project, shot: Shot, id: string): Sim {
     const v: Pt = [0, 1].map((i) => (next.pos[j][i] - first.pos[j][i]) / STEP) as Pt;
     if (Math.hypot(v[0], v[1]) * STEP > JUMP_CUT) return;
     const [ax, ay] = clothAir(s, clothWind, v);
-    const lim = CLOTH_MAX_TURN * RAD;
+    const lim = clothLimit(s) * RAD;
     const x = pushOf(s, first.turn[j], ax, ay) / (s.w * s.w);
     s.x = [Math.max(-lim, Math.min(lim, x)), 0];
     s.values = [[s.x[0] / RAD, 0]];
@@ -334,7 +351,7 @@ function advance(sim: Sim, project: Project, shot: Shot, id: string): void {
       const push = pushOf(s, b.turn[j], ax + blow, ay) - spin;
       s.v[0] += (push - w * w * s.x[0] - 2 * s.damping * w * s.v[0]) * STEP;
       s.x[0] += s.v[0] * STEP;
-      const lim = (s.cloth ? CLOTH_MAX_TURN : MAX_TURN) * RAD;
+      const lim = (s.cloth ? clothLimit(s) : MAX_TURN) * RAD;
       s.x[0] = Math.max(-lim, Math.min(lim, s.x[0]));
       s.values.push([s.x[0] / RAD, 0]);
     } else {

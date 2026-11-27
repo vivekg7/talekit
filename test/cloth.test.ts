@@ -72,22 +72,43 @@ describe('cloth', () => {
   });
 
   it('trails a skirt behind a walk too, though it is no spring part', () => {
-    const p = film([{ t: 1, actor: 'woman', do: 'walk', to: { x: 1000, y: 640 } }]);
     const sari = "<path d='M60 250 L140 250 L140 390 L60 390 Z' fill='#c80'/>";
-    p.characters.woman = CharacterSchema.parse({
-      ...dupatta,
-      parts: { ...dupatta.parts, skirt: sari },
-    });
-    expect(springParts(p.characters.woman)).not.toContain('skirt');
-    const skirt = (t: number) => {
-      const actor = resolveFrame(p, p.shots[0], t).actors[0];
-      const pose = poseFor(actor, t);
-      applySprings(p, p.shots[0], actor, pose, t);
-      return pose.rot.skirt ?? 0;
+    const skirted = (verb: string) => {
+      const p = film([{ t: 1, actor: 'woman', do: verb, to: { x: 1200, y: 640 } }]);
+      p.characters.woman = CharacterSchema.parse({
+        ...dupatta,
+        parts: { ...dupatta.parts, skirt: sari },
+      });
+      return (t: number) => {
+        const actor = resolveFrame(p, p.shots[0], t).actors[0];
+        const pose = poseFor(actor, t);
+        applySprings(p, p.shots[0], actor, pose, t);
+        return {
+          skirt: pose.rot.skirt ?? 0,
+          cape: (pose.curl?.dupatta ?? []).reduce((s, v) => s + v, 0),
+        };
+      };
     };
-    expect(Math.abs(skirt(0.8))).toBeLessThan(0.5);
-    for (const t of [2.4, 2.6, 2.8, 3.0]) expect(skirt(t)).toBeGreaterThan(6);
-    expect(Math.abs(skirt(8.5))).toBeLessThan(1.5);
+    const walk = skirted('walk');
+    expect(springParts(dupatta)).not.toContain('skirt');
+    expect(Math.abs(walk(0.8).skirt)).toBeLessThan(0.5);
+    // Held round the legs, it leans a little behind a walk, far less than cloth hung free.
+    const walking = [2.4, 2.6, 2.8, 3.0].map(walk);
+    for (const s of walking) {
+      expect(s.skirt).toBeGreaterThan(2);
+      expect(s.skirt).toBeLessThan(7);
+      expect(s.skirt).toBeLessThan(s.cape / 2);
+    }
+    expect(Math.abs(walk(8.5).skirt)).toBeLessThan(1.5);
+    // Drag goes with the square of the speed: a run, about twice as fast, trails it about
+    // four times as far, still short of the legs stopping it.
+    const run = skirted('run');
+    const running = [1.8, 2.0, 2.2].map((t) => run(t).skirt);
+    const lean = walking.reduce((s, w) => s + w.skirt, 0) / walking.length;
+    for (const r of running) {
+      expect(r).toBeGreaterThan(2.5 * lean);
+      expect(r).toBeLessThan(20);
+    }
   });
 
   it('is flung out by a turn, and settles', () => {

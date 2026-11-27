@@ -215,12 +215,14 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   along (as far as each leg moves at that height), not tipped with the
   thigh, so a level hem stays nearly level in a stride and a border along
   it keeps its pattern; below the knee it hangs, turning about a third as
-  far as the shin. It is cloth: it trails behind a walk or a run (more the
-  faster), its back edge flaring back while the front stays over the leg
+  far as the shin. It is cloth held round the legs: it leans only a little
+  behind a walk (about 4°) and more behind a run (about 15°: the air's drag
+  goes with the square of the speed), far less than `hangs` cloth hung
+  free, its back edge flaring back while the front stays over the leg
   ahead, each part swinging from the waist above it so the hem stays level
-  and the thigh behind stays covered; it swings on past a stop (then the
-  front flares and the back stays on the thighs) and blows in the wind, as
-  `hangs` cloth does. Sitting down, the cloth goes forward with the raised
+  and the thigh behind stays covered; it swings on a little past a stop
+  (then the front flares and the back stays on the thighs) and blows in the
+  wind. Sitting down, the cloth goes forward with the raised
   thighs and hangs from them over the lap. The legs under it are
   shins and feet, starting part way down the thigh (one drawn up to the
   hip shows behind the cloth in a stoop); the check wants the skirt over
