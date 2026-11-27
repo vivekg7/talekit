@@ -33,6 +33,23 @@ const AHEAD = 6;
  * thigh and the leg showed past it.
  */
 const TRAIL: [number, number] = [0.7, 0.2];
+/**
+ * How far a skirt with an inside drawn (the humanoid's `skirtBack`) takes its back edge back
+ * with the leg behind: the thigh comes out from inside the cloth, the skirt's back showing
+ * round it. With nothing behind the legs it must go all the way, or the thigh shows against
+ * the ground, and the hem stretched far wider than cloth would go.
+ */
+const LINED: Record<SkirtLayer, [number, number]> = {
+  sheet: [1, 1],
+  outside: [0.35, 0.7],
+  inside: [0.45, 0.7],
+};
+
+/**
+ * Which of a skirt's layers is draped: `sheet`, one drawing over both legs; `outside`, its
+ * front with an inside drawn behind the legs; `inside`, that inside.
+ */
+export type SkirtLayer = 'sheet' | 'outside' | 'inside';
 
 /** Where a leg carries a point of the cloth, `p` already narrowed with the body's turn. */
 function byLeg(rig: Rig, pose: Pose, leg: string, p: Pt): Pt {
@@ -199,7 +216,7 @@ function across(rows: Rows, [x, y]: Pt): number {
  * transform): narrowed with the body's turn as the torso is, then carried by the torso and
  * the two legs.
  */
-export function drapeSkirt(svg: string, rig: Rig, pose: Pose): string {
+export function drapeSkirt(svg: string, rig: Rig, pose: Pose, layer: SkirtLayer = 'sheet'): string {
   const legs = ['legL', 'legR'].filter((l) => rig.parts[l]);
   if (legs.length < 2 || !svg) return svg;
   const rows = rowsOf(svg, pointsOf(svg));
@@ -222,7 +239,11 @@ export function drapeSkirt(svg: string, rig: Rig, pose: Pose): string {
     // A lap goes with the thighs from just under the hips: handed over as slowly as a standing
     // skirt is, the thighs rose out past the cloth at its front and back corners.
     const wl = smooth(hip + HIP_BAND[0], hip + HIP_BAND[1] - LAP_BAND * wrap, p[1]);
-    return [body[0] + (leg[0] - body[0]) * wl, body[1] + (leg[1] - body[1]) * wl];
+    // A lined skirt gives the legs of a stride only part of the way: they come out from inside
+    // it. Both raised to sit, it goes all the way with them over the lap, or the knees poke out.
+    const [back, front] = LINED[layer];
+    const give = leg[0] < body[0] ? 1 - (1 - back) * (1 - g) : 1 - (1 - front) * g * (1 - wrap);
+    return [body[0] + (leg[0] - body[0]) * wl * give, body[1] + (leg[1] - body[1]) * wl];
   };
   // Trailing a walk, the cloth leans back from the waist, more the further down it is and
   // more at the back: the back of the hem lifts and flares, its front drops a little.

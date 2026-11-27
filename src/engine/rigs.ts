@@ -145,6 +145,9 @@ export const HUMANOID: Rig = {
     legR: { pivot: [114, 272], z: 2 },
     // A long skirt or sari over both legs, bent by them (skirt.ts): under the torso's hem.
     skirt: { pivot: [100, 272], z: 2.5 },
+    // The skirt's inside, behind both legs and bent by them as the skirt is: where the legs
+    // part or the cloth swings off a thigh, the skirt shows round the leg, not the ground.
+    skirtBack: { pivot: [100, 272], z: 0.5 },
     torso: { pivot: [100, 272], z: 3 },
     head: { parent: 'torso', pivot: [100, 152], z: 5 },
     // Nose, cheeks, freckles, glasses: what is drawn on the face and turns with it.
@@ -549,10 +552,12 @@ function hungRig(character: Pick<Character, 'rig' | 'hangs'>): Rig {
     if (!from) return undefined;
     parts[name] = { parent: h.from, pivot: h.at, z: from.z + (h.front ? 0.05 : -0.05) };
     if (h.cloth) parts[name].cloth = true;
-    // Cloth down a person's back hangs behind all of them, the legs and a skirt too: hung
-    // just behind the torso, a pallu reaching below the hips would lie over the sari.
+    // Cloth down a person's back hangs behind all of them, the legs and a skirt too (its inside
+    // as well): hung just behind the torso, a pallu reaching below the hips lay over the sari.
     if (h.cloth && !h.front && base.turn?.body.includes(h.from)) {
-      const legs = base.feet.map((leg) => base.parts[leg]?.z).filter((z) => z !== undefined);
+      const legs = [...base.feet, 'skirtBack']
+        .map((leg) => base.parts[leg]?.z)
+        .filter((z) => z !== undefined);
       if (legs.length) parts[name].z = Math.min(...legs) - 0.05;
     }
     joints.push({ part: name, into: h.from, pivot: true });

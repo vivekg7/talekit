@@ -158,7 +158,7 @@ to `height` px, puts its bottom-centre on the anchor and mirrors it for
  y 400 ─┴─ FEET LINE (anchor point is (100,400))
 ```
 
-Draw order (back → front): `armL`, `legL`, `legR`, `skirt`, `torso` (required),
+Draw order (back → front): `armL`, `skirtBack`, `legL`, `legR`, `skirt`, `torso` (required),
 extras, `head`, `face`, `eyes`, `mouth`, `armR` (near arm: waves, points).
 A `hangs` part draws next to its parent; one hung behind the head (a
 plait) goes behind the torso while walking toward the viewer.
@@ -225,7 +225,16 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   shins and feet, starting part way down the thigh (one drawn up to the
   hip shows behind the cloth in a stoop); the check wants the skirt over
   both hips instead. Draw it in absolute path commands: a relative path
-  only moves whole.
+  only moves whole. Give it an inside, `skirtBack` (the same outline, a
+  shade darker, its border too), and it is a skirt round the legs rather
+  than a sheet in front of them: the inside is drawn behind both legs and
+  bent as the skirt is, and the skirt then gives a stride only part of the
+  way (its back edge about a third, its front most of it), so the hem keeps
+  near its drawn shape and the legs come out from inside the cloth, its
+  back showing round the thigh behind; without one the skirt stretches all
+  the way between the legs, or the thigh behind would show against the
+  ground. In a drawn posture (below) the skirt's drawing is all of it:
+  `skirtBack` needs no variants.
 - **Postures for a long skirt or sari**, which a bent leg folds badly:
   give `legR` variants `sit` (on a seat: thighs level, shins down, feet
   on the floor) and `floor` (sat cross-legged on the ground), each the

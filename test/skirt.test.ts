@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { characterBody } from '../src/engine/actor.js';
 import { emptyPose } from '../src/engine/motion.js';
-import { RIGS } from '../src/engine/rigs.js';
+import { RIGS, rigOf } from '../src/engine/rigs.js';
 import { drapeSkirt } from '../src/engine/skirt.js';
 import { CharacterSchema } from '../src/engine/types.js';
 import { LIBRARY } from '../src/library/index.js';
@@ -77,6 +77,49 @@ describe('skirt', () => {
     // waist: lifted with them, it rose to a plank 85 units deep over a bare lap.
     expect(c.hemFront[0]).toBeGreaterThan(140 + 60);
     expect(c.hemFront[1] - c.waistFront[1]).toBeGreaterThan(110);
+  });
+
+  it('with an inside drawn, gives a stride only part of the way: the legs come out of it', () => {
+    const pose = still();
+    pose.rot.legR = -25;
+    pose.rot.legL = 25;
+    const sheet = corners(drapeSkirt(sari, rig, pose));
+    const outside = corners(drapeSkirt(sari, rig, pose, 'outside'));
+    const inside = corners(drapeSkirt(sari, rig, pose, 'inside'));
+    // A sheet stretches between the legs; a lined skirt keeps nearer its drawn width, its
+    // inside showing just past its back edge but never past its front.
+    expect(sheet.hemBack[0]).toBeLessThan(60 - 20);
+    expect(outside.hemBack[0]).toBeGreaterThan(sheet.hemBack[0] + 15);
+    expect(outside.hemFront[0]).toBeLessThan(sheet.hemFront[0] - 4);
+    expect(inside.hemBack[0]).toBeLessThan(outside.hemBack[0]);
+    expect(inside.hemBack[0]).toBeGreaterThan(sheet.hemBack[0]);
+    expect(inside.hemFront[0]).toBeCloseTo(outside.hemFront[0], 5);
+    // Sitting down it goes all the way with the raised thighs, or the knees poke out.
+    pose.rot.legL = -80;
+    pose.rot.legR = -80;
+    const lap = corners(drapeSkirt(sari, rig, pose, 'outside'));
+    expect(lap.hemFront[0]).toBeCloseTo(corners(drapeSkirt(sari, rig, pose)).hemFront[0], 0);
+  });
+
+  it('draws the inside behind both legs, and cloth down the back behind that', () => {
+    const kid = LIBRARY.characters.kid;
+    const c = CharacterSchema.parse({
+      ...kid,
+      id: 'lined',
+      parts: { ...kid.parts, skirt: sari, skirtBack: sari.replace('#c80', '#a60') },
+    });
+    const svg = characterBody(c, still(), null);
+    expect(svg.indexOf("part-skirtBack'")).toBeGreaterThan(-1);
+    expect(svg.indexOf("part-skirtBack'")).toBeLessThan(svg.indexOf("part-legL'"));
+    const caped = rigOf(
+      CharacterSchema.parse({
+        ...c,
+        id: 'caped',
+        parts: { ...c.parts, cape: sari },
+        hangs: { cape: { from: 'torso', at: [100, 160], cloth: true } },
+      })
+    );
+    expect(caped.parts.cape.z).toBeLessThan(caped.parts.skirtBack.z);
   });
 
   it('keeps a curved hem in one piece: its lowest pleat is not torn between the legs', () => {

@@ -995,7 +995,12 @@ export function characterBody(
   // legs through the drawn ones, a second pair of feet beside the first.
   const posed = pose.posed;
   const swapped = !!posed && posed.f >= 0.5;
-  const settled = (name: string) => swapped && (posed!.whole || posed!.parts.includes(name));
+  // A skirt's inside goes with the skirt: drawn sitting, the skirt's drawing is all of it.
+  const settled = (name: string) =>
+    swapped &&
+    (posed!.whole ||
+      posed!.parts.includes(name) ||
+      (name === 'skirtBack' && posed!.parts.includes('skirt')));
   const names: { name: string; z: number; fade: number; posed?: boolean }[] = [
     ...Object.keys(character.parts)
       .filter((name) => !settled(name))
@@ -1037,13 +1042,18 @@ export function characterBody(
     const svg = typeof part === 'string' ? part : part[variant];
     if (!svg) continue;
     // A skirt is bent by the legs point by point, so it has no transform of its own.
-    const draped = name === 'skirt' && rig.parts.skirt && !inPosture;
+    const draped = (name === 'skirt' || name === 'skirtBack') && rig.parts[name] && !inPosture;
     // A person's arms bend at the elbow and the torso along the spine point by point too
     // (skin.ts), not cut and turned in stiff pieces.
     const skinned = !inPosture && skins(rig, name);
     const cloth = rig.parts[name]?.cloth && rig.links?.[name];
     const coloured = draped
-      ? drapeSkirt(applyColors(svg, character.colors), rig, pose)
+      ? drapeSkirt(
+          applyColors(svg, character.colors),
+          rig,
+          pose,
+          name === 'skirtBack' ? 'inside' : character.parts.skirtBack ? 'outside' : 'sheet'
+        )
       : cloth && !inPosture
         ? bendCloth(
             applyColors(svg, character.colors),
