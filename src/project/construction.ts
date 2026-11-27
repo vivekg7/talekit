@@ -13,6 +13,7 @@ import {
   applyVerb,
   emptyPose,
   isPosture,
+  moveShoulders,
   POSTURES,
   resolveFace,
   type Pose,
@@ -782,8 +783,12 @@ function posedAs(
   }
   pose.face = resolveFace(c.parts, { emotion, overrides: {}, talking: false, t: 1, phase: 0 });
   holdDrawnArms(c, pose, new Set(busy));
-  if (posture)
-    pose.posed = { parts: postureParts(c, posture, {}, new Set(busy)), variant: posture, f: 1 };
+  if (posture) {
+    const parts = postureParts(c, posture, {}, new Set(busy));
+    // Sat, the arms not drawn in it hang from the shoulders the drawing has, as `takePosture`.
+    if (posture === 'sit') moveShoulders(rigOf(c), pose, 1, parts);
+    pose.posed = { parts, variant: posture, f: 1 };
+  }
   return pose;
 }
 
@@ -898,6 +903,7 @@ function movedJoints(c: Character, rig: Rig): Moved[] {
         const off = cameOff(
           rig,
           part,
+          rest,
           bodyIn(rest).B,
           draw(rest, moving),
           where,
@@ -920,7 +926,7 @@ function movedJoints(c: Character, rig: Rig): Moved[] {
         if (!bounds(C) || !bounds(B)) continue;
         const say = `${m.name} (${m.how(pose)})`;
         const f = joint.pivot
-          ? cameOff(rig, part, B, C, where, posture, `in ${say}`)
+          ? cameOff(rig, part, pose, B, C, where, posture, `in ${say}`)
           : seamOpen(rig, part, pose, parts, B, draw(rest, moving), C, ink, where, posture, say);
         if (!f) continue;
         const was = worst.get(m.way);
@@ -950,14 +956,19 @@ function movedJoints(c: Character, rig: Rig): Moved[] {
 function cameOff(
   rig: Rig,
   part: string,
+  pose: Pose,
   B: Mask,
   C: Mask,
   where: string,
   posture: Posture | undefined,
   how: string
 ): Moved | undefined {
-  const [px, py] = rigPart(rig, part).pivot.map(Math.round);
-  const box = [px - SHOULDER, py - SHOULDER, px + SHOULDER + 1, py + SHOULDER + 1] as const;
+  // Judged where the pose draws the pivot (the body narrowed with its turn carries it in);
+  // named as the character gives it, sat at the shoulder the drawing has.
+  const pivot = rigPart(rig, part).pivot;
+  const [cx, cy] = toRoot(rig, pose, part, pivot).map(Math.round);
+  const box = [cx - SHOULDER, cy - SHOULDER, cx + SHOULDER + 1, cy + SHOULDER + 1] as const;
+  const [px, py] = pivot.map((v, i) => Math.round(v + (pose.shoulders?.[part]?.[i] ?? 0)));
   const near = crop(C, ...box);
   if (area(and(near, crop(B, ...box)))) return undefined;
   const d = distances(B);
@@ -974,9 +985,12 @@ function cameOff(
     box: bounds(m),
     message:
       `'${part}' comes off the body ${where} ${how}: nothing of it is left in the body round its pivot (${px}, ${py}), and a gap of ${gap} units opens there. The engine turns it about that point, so its top must stay sunk in the body all the way round it` +
-      (posture
-        ? `: draw the '${posture}' body under (${px}, ${py}) too, since an arm a verb takes is the standing arm, hung from there`
-        : ''),
+      (!posture || (part !== 'armL' && part !== 'armR')
+        ? ''
+        : `: an arm a verb takes is the rig's, not one drawn in '${posture}', so ` +
+          (posture === 'sit'
+            ? `give the shoulder the drawn sit has as "pivots": { "${part}.sit": [x, y] }, or draw the sit body under (${px}, ${py})`
+            : `draw the '${posture}' body under (${px}, ${py})`)),
   };
 }
 

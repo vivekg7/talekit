@@ -671,8 +671,9 @@ stroke='{skin}' stroke-width='18' stroke-linecap='round' fill='none'/>`
   with nothing left in the body round its pivot has come off. A gap 4 units
   wide, or a thinner one long enough to show (60 square units), is an error;
   less is a warning. Draw the neck in the head deep into the body, a posture's
-  body up under the head and under each shoulder pivot, and hair that falls
-  onto the body in one part (or hung on springs).
+  body up under the head and under each shoulder pivot (or give a drawn sit's
+  shoulders as `pivots` `armR.sit`), and hair that falls onto the body in one
+  part (or hung on springs).
 - **Bend where drawn**: more than 4 units past the round joint at a knee (a
   wide cuff) splits the joint; a person's arm, bent point by point, needs
   only its `bends` on the middle of the drawing.
