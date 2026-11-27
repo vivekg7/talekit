@@ -971,7 +971,8 @@ on the ground, fire-pit stones) and name the rest. Paint a fair sky and let
   leans `sail` props ([Carrying](#carrying-attach)). From 0.3 it also
   draws wavy white gust streaks; `"gusts": false` leaves them out (a
   painted, grown-up look, where they read as cartoon wind) and keeps
-  everything else the wind does.
+  everything else the wind does. It leans no walker: a walk into a gale
+  takes `lean` ([Verbs](#verbs-do)).
   `leaves: { "amount": 0.5 }` tumbles leaves (`colors` recolours).
 - `clouds`: drift down to `low` (default 0.32 × height); `dark` 0 white to
   1 storm (darkens the frame); from `amount` 0.4 they wash out `far`.
@@ -1170,7 +1171,16 @@ Default durations in brackets.
   steps: off the ground the heel kicks up behind (the shin near level, the
   thigh still back), then the knee drives up in front and the shin reaches
   out to land; the body sinks onto each step and rises through the flight,
-  and the arms pump folded, widest as each foot lands.
+  and the arms pump folded, widest as each foot lands. `lean` (0..1) bows
+  a person forward from the hips the whole way: 0.3 stooped under a load,
+  0.5 bowed into a gale or a blizzard, 1 doubled over (50°). The legs keep
+  walking under the hips (the steps up to a third shorter and quicker,
+  heavy going), the head comes a little back up to see ahead, the arms
+  hang and swing from the leaned shoulders, a held prop stays in the hand
+  and a load on the back (`hand: "back"`) goes over with the torso. It tips
+  over as the walk sets off and straightens as it stops. The weather's
+  `wind` leans no one by itself: a breeze doesn't bow a walker and a gale
+  doesn't bow everyone alike, so give it to whoever struggles.
 - `move` (distance ÷ 300): glide with no cycle (boat, sledge, ghost); never
   a prop to a hand or shelf, nor a walker through the air.
 - `fall` (from the height): drops under gravity to the ground below, one

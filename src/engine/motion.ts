@@ -1838,6 +1838,29 @@ function fromWaist(rig: Rig, pose: Pose, deg: number, head: number): void {
   pose.dy += legs * (1 - Math.cos(b));
 }
 
+/**
+ * A walk or run bowed forward (`Action.lean`): degrees from the hips at lean 1, the share of
+ * its usual step it gives up there, and seconds to tip over setting off and to come up.
+ */
+export const LEAN = { most: 50, step: 0.35, time: 0.5 };
+/** The share of a walking lean the head comes back up by, to see the way ahead. */
+const LEAN_LOOK = 0.35;
+
+/**
+ * Bowed forward from the hips by `k` of the way (`LEAN.most` at 1), on the move: the legs keep
+ * the gait's stride, so the hips stay over the feet rather than going back as a bow's do
+ * (planted feet would slide), and the arms keep their swing, about the vertical rather than
+ * about the leaned back.
+ */
+export function leanForward(rig: Rig, pose: Pose, k: number): void {
+  if (rig.name !== 'humanoid' || k <= 0) return;
+  const deg = LEAN.most * k;
+  pose.rot.torso = (pose.rot.torso ?? 0) + deg;
+  if (rig.waist) pose.bend.torso = (pose.bend.torso ?? 0) - SKIRT_HANG * deg;
+  pose.rot.head = (pose.rot.head ?? 0) - LEAN_LOOK * deg;
+  for (const arm of ['armL', 'armR']) pose.rot[arm] = (pose.rot[arm] ?? 0) - ARM_HANG * deg;
+}
+
 /** Down `l` of the way (0 upright, 1 as far as it goes) the way `stoop` says. */
 function stoopBy(rig: Rig, pose: Pose, l: number, stoop: Stoop): void {
   if (stoop === 'knees') lean(rig, pose, l);

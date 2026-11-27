@@ -26,6 +26,7 @@ import {
   inView,
   isPosture,
   laughFace,
+  leanForward,
   holdArmOf,
   moveShoulders,
   NOCKED_DOWN,
@@ -95,6 +96,9 @@ export function poseFor(actor: ActorState, t: number): Pose {
       pose.bend[arm] = lerp(restBend(rig, arm) - 12, pose.bend[arm] ?? 0, sat);
     }
   }
+  // Bowed forward after the carrying arm is settled, so it hangs from the leaned shoulder
+  // as the free one does rather than being swung forward with the back.
+  if (actor.lean && (loco === 'walk' || loco === 'run')) leanForward(rig, pose, actor.lean);
   const head = rig.name === 'simple' ? 'body' : 'head';
   if (actor.look) pose.rot[head] = (pose.rot[head] ?? 0) + actor.look;
   if (actor.take) applyTake(rig, pose, actor.take.emotion, actor.take.u);

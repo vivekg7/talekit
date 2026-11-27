@@ -44,6 +44,7 @@ import {
   EMOTION_FACE,
   isPosture,
   laughFace,
+  leanForward,
   pickVariant,
   propUp,
   pullAt,
@@ -437,6 +438,15 @@ export function characterSheetSvg(character: Character): string {
         ]
       : // As the far foot lands, the near heel kicked up behind it.
         [make('run', () => base('run', farLanding ?? 0.1))]),
+    ...(rig.name === 'humanoid'
+      ? [
+          make('walk: lean 0.5', () => {
+            const p = base('walk', 0.16);
+            leanForward(rig, p, 0.5);
+            return p;
+          }),
+        ]
+      : []),
     // Wings at the top and the bottom of the beat.
     ...(character.flaps?.length
       ? (

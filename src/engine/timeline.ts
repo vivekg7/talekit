@@ -22,6 +22,7 @@ import {
   pullBeats,
   pullFree,
   JUMP,
+  LEAN,
   SOIL_TIME,
   SPEED,
   STRIKE_HIT,
@@ -229,6 +230,11 @@ export interface ActorState {
   astride?: { lean: number };
   /** Running or flying, how far into its stride (0..1): eases up over the start, down at the end. */
   pace?: number;
+  /**
+   * A person walking or running bowed forward (`Action.lean`): how far now, 0..1, tipping
+   * over as the move sets off and straightening as it stops.
+   */
+  lean?: number;
   /** Carried by this actor (`attach`), and whether this actor is carrying something. */
   heldBy?: string;
   holding: boolean;
@@ -432,6 +438,8 @@ interface Move {
   fall?: boolean;
   /** The turns a walk takes round what is in the way, between `from` and `to` (route.ts). */
   via?: XY[];
+  /** A walk or run bowed forward (`Action.lean`), 0..1. */
+  lean?: number;
   /**
    * The scene's perspective, for a walk round turns on the floor: its size follows the depth
    * of each stretch (smaller round the back of a circle) rather than going evenly from
@@ -1662,6 +1670,7 @@ export function resolveActor(
           rest: locoStart,
           ...(via.length ? { via } : {}),
           ...sizing(scene, verb, point, to, via),
+          ...(a.lean && (verb === 'walk' || verb === 'run') ? { lean: a.lean } : {}),
         };
         locoStart = t0;
         // Up onto someone from when it sets off; off them once it lands somewhere else.
@@ -1924,6 +1933,7 @@ export function resolveActor(
           dist: canonicalDistance(m, moveProgress(m, t), k),
           total: canonicalDistance(m, 1, k),
           time: m.t1 - m.t0,
+          ...(m.lean && character.rig === 'humanoid' ? { step: 1 - LEAN.step * m.lean } : {}),
         };
       }
       locomotion =
@@ -2034,6 +2044,10 @@ export function resolveActor(
     move && (move.verb === 'run' || move.verb === 'fly') && t >= move.t0 && t < move.t1
       ? easeInOut(clamp01(Math.min(t - move.t0, move.t1 - t) / PACE_TIME))
       : 0;
+  const lean =
+    move?.lean && character.rig === 'humanoid' && !heldBy && t >= move.t0 && t < move.t1
+      ? move.lean * easeInOut(clamp01(Math.min(t - move.t0, move.t1 - t) / LEAN.time))
+      : 0;
   const state: ActorState = {
     id,
     character,
@@ -2043,6 +2057,7 @@ export function resolveActor(
     facing,
     ...(mount ? { astride: { lean: mount.pace ?? 0 } } : {}),
     ...(pace ? { pace } : {}),
+    ...(lean ? { lean } : {}),
     visible,
     ...(hidden ? { hidden } : {}),
     // A load on the back fades as its carrier lies down: a lying body is drawn flat

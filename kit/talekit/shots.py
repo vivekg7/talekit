@@ -384,7 +384,8 @@ def do(t, actor, verb, duration=None, **more):
     pull what both hands haul on (a person by the waist from behind, the next in a chain; a prop
     by its grip), for an aim what is aimed at (an actor's `mark`, an anchor, a spot); arrow, the
     arrow an aim puts on the string; amount (0..1) how big a bow, duck, laugh or pull is (bow 0.25
-    courtly, 1 deep; laugh 0.3 a chuckle, 1 a roar; pull 0.3 a tug, 1 all it has); count, a
+    courtly, 1 deep; laugh 0.3 a chuckle, 1 a roar; pull 0.3 a tug, 1 all it has); lean (0..1) a
+    walk or run bowed forward from the hips (0.3 under a load, 0.5 into a gale); count, a
     pull's jerks (default 3); knees=2 kneels on both knees; hand does a hold, wipe, point, wave
     or strike with the hand it names instead of the holding one (armR, the front shoulder's: the
     far arm of a body drawn three-quarters), and the tool carried in it: 'near' the arm drawn in

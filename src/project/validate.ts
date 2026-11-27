@@ -657,6 +657,8 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
     if (a.amount !== undefined && !(a.do && ['bow', 'duck', 'laugh', 'pull'].includes(a.do)))
       warn(w, `'amount' is only read on a bow, a duck, a laugh or a pull`);
     if (a.count !== undefined && a.do !== 'pull') warn(w, `'count' is only read on a pull`);
+    if (a.lean !== undefined && a.do !== 'walk' && a.do !== 'run')
+      warn(w, `'lean' is only read on a walk or a run`);
     out.push(...catchProblems(shot, project, a, w));
     if (a.knees !== undefined && a.do !== 'kneel') warn(w, `'knees' is only read on a kneel`);
     if (a.propped !== undefined && a.do !== 'lie') warn(w, `'propped' is only read on a lie`);

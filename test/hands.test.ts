@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { backPoint, holdPoint, poseFor } from '../src/engine/actor.js';
 import { gripAt, resolveFrame, wipeSpot, type ActorState } from '../src/engine/timeline.js';
 import { CharacterSchema, ShotSchema, type Character, type Project } from '../src/engine/types.js';
+import { gaitPhase } from '../src/engine/gait.js';
+import { rigOf } from '../src/engine/rigs.js';
 import { shotFindings } from '../src/engine/world.js';
 import { LIBRARY } from '../src/library/index.js';
 import { validateShot } from '../src/project/validate.js';
@@ -314,5 +316,65 @@ describe('a stoop from the waist (`stoop: waist`)', () => {
       // Turned with the body, it would point back past the hips, a right angle and more.
       expect(Math.abs((kid.rot.torso ?? 0) + (kid.rot.armL ?? 0))).toBeLessThan(15);
     }
+  });
+});
+
+describe('walking bowed forward (`lean`)', () => {
+  const walk = (lean?: number) =>
+    project(
+      {
+        grownup: { at: { x: 300, y: 640 }, facing: 'right' },
+        stick: { at: { x: 300, y: 640 } },
+        lantern: { at: { x: 300, y: 640 } },
+      },
+      [
+        { t: 0, actor: 'stick', attach: 'grownup', hand: 'back' },
+        { t: 0, actor: 'lantern', attach: 'grownup' },
+        { t: 0.5, actor: 'grownup', do: 'walk', to: { x: 800, y: 640 }, duration: 3, lean },
+        { t: 4, actor: 'grownup', do: 'walk', to: { x: 300, y: 640 }, duration: 3, lean },
+        { t: 7.5, actor: 'grownup', do: 'nod', lean },
+      ]
+    );
+  const p = walk(0.5);
+  const plain = walk();
+
+  it('tips the torso over as it sets off, holds it, and straightens as it stops', () => {
+    expect(at(p, 'grownup', 0.3).lean).toBeUndefined();
+    expect(at(p, 'grownup', 0.6).lean).toBeLessThan(0.1);
+    expect(at(p, 'grownup', 2).lean).toBeCloseTo(0.5);
+    expect(at(p, 'grownup', 3.6).lean).toBeUndefined();
+    for (const t of [2, 5.5]) {
+      const leant = poseFor(at(p, 'grownup', t), t);
+      const upright = poseFor(at(plain, 'grownup', t), t);
+      expect((leant.rot.torso ?? 0) - (upright.rot.torso ?? 0)).toBeGreaterThan(20);
+      // The arms hang from the leaned shoulders, swinging about the vertical.
+      for (const arm of ['armL', 'armR'])
+        expect(Math.abs((leant.rot.torso ?? 0) + (leant.rot[arm] ?? 0))).toBeLessThan(30);
+    }
+  });
+
+  it('takes shorter steps, more of them', () => {
+    const steps = (q: Project) => {
+      const a = at(q, 'grownup', 3.49);
+      return gaitPhase(rigOf(a.character), 'walk', a.travel!)!;
+    };
+    expect(at(p, 'grownup', 2).travel?.step).toBeCloseTo(1 - 0.35 * 0.5);
+    expect(steps(p)).toBeGreaterThan(steps(plain) + 0.5);
+  });
+
+  it('keeps the back load on the leaned back and the prop in the hand, facing either way', () => {
+    for (const t of [2, 5.5]) {
+      const a = at(p, 'grownup', t);
+      expect(dist(grip(p, 'stick', t), backPoint(a, poseFor(a, t)))).toBeLessThan(1);
+      expect(dist(grip(p, 'lantern', t), hand(p, 'grownup', t))).toBeLessThan(1);
+      const tilt = (q: Project) => Math.abs(at(q, 'stick', t).tilt?.deg ?? 0);
+      expect(tilt(p)).toBeGreaterThan(tilt(plain) + 20);
+    }
+    expect(at(p, 'grownup', 5.5).facing).toBe('left');
+  });
+
+  it('is read only on a walk or a run', () => {
+    const warned = validateShot(p.shots[0], p).map((w) => w.message);
+    expect(warned.filter((m) => /'lean' is only read/.test(m))).toHaveLength(1);
   });
 });

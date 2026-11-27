@@ -9,6 +9,8 @@ export interface Travel {
   total: number;
   /** Seconds. */
   time: number;
+  /** The share of its usual step it takes (a walk bowed forward, `Action.lean`): 1 when absent. */
+  step?: number;
 }
 
 /**
@@ -329,8 +331,9 @@ function plan(rig: Rig, gait: Gait, t: number, travel?: Travel): Plan {
   const leg = Object.keys(gait.legs)[0];
   const L = legLength(rig, leg);
   const cadence = cadenceOf(rig, gait, leg);
-  const sinMin = Math.sin(gait.minSwing * RAD);
-  const sinMax = Math.sin(gait.maxSwing * RAD);
+  const step = travel?.step ?? 1;
+  const sinMin = Math.sin(gait.minSwing * RAD) * step;
+  const sinMax = Math.sin(gait.maxSwing * RAD) * step;
   const start = gait.duty / 2;
   if (!travel) {
     // A sheet or a test: a steady cycle at the gait's own cadence.
@@ -339,7 +342,7 @@ function plan(rig: Rig, gait: Gait, t: number, travel?: Travel): Plan {
     return { gait, cycle, sinA, phase: start + t * cadence, env: 1 };
   }
   const speed = travel.total / Math.max(1e-6, travel.time);
-  const want = Math.min(sinMax, Math.max(sinMin, (speed * gait.duty) / (2 * L * cadence)));
+  const want = Math.min(sinMax, Math.max(sinMin, (step * speed * gait.duty) / (2 * L * cadence)));
   const halves = Math.max(1, Math.ceil((2 * travel.total * gait.duty) / (2 * L * want)));
   const cycle = (2 * travel.total) / halves;
   const sinA = Math.min(sinMax, (cycle * gait.duty) / (2 * L));

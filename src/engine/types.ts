@@ -1028,6 +1028,14 @@ export const ActionSchema = z
       .describe(
         'bow, duck, laugh, pull: how big, 0..1. A bow: 0.25 a small courtly bow, 0.5 (default) from the waist, 1 a deep one, the back level. A duck: how low (default 0.6). A laugh: 0.3 a chuckle, 0.6 (default) a laugh, 1 a roar with the head thrown right back. A pull: how hard, 0.3 a tug, 0.6 (default) a haul, 1 everything it has, leant right back'
       ),
+    lean: z
+      .number()
+      .min(0)
+      .max(1)
+      .optional()
+      .describe(
+        'walk, run: a person bowed forward from the hips the whole way, 0..1: 0.3 stooped under a load, 0.5 bowed into a gale or a blizzard, 1 doubled over, near level. The head comes up a little to see ahead, the arms hang and swing from the leaned shoulders (what a hand holds stays in it, a load on the back goes over with the torso), and the steps come shorter and quicker, heavy going; it tips over as the walk sets off and straightens as it stops. The wind leans no one by itself: give it to whoever struggles'
+      ),
     count: z
       .number()
       .int()
