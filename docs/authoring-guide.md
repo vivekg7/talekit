@@ -318,8 +318,12 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   back it takes the place of everything else halfway; its lowest point is
   set on the floor (or the bed). A `lie.closed` variant, the same with the
   eyes shut, shows once a `face` closes the eyes (a sleeper, a death).
-  Nothing moves in it, the mouth included: give the lines spoken lying to
-  someone else's close-up.
+  `lie.propped` (and `lie.propped.closed`) is the same person with the
+  head and shoulders raised about 28 degrees at the hips, as on someone's
+  lap (`lie` with `propped`), placed the same way (keep the hips and the
+  legs where `lie` has them: bend a copy of it up). Nothing moves in it,
+  the mouth included: give the lines spoken lying to someone else's
+  close-up.
 - **Legs bend at y=330, arms at y=226**: a leg's lower half turns, and
   the leg as drawn, its own line included, is swept round the outside of
   the knee; an arm bends point by point, the forearm turning and the
@@ -1243,7 +1247,12 @@ on its belly, paws out. A cot is a seat anchor with `floor`: cast a sleeper
 on it; getting up steps onto the floor in front. Sleepers need
 `face: { "eyes": "closed" }` (maybe a `"Zzz..."` thought). A person whose
 torso is drawn lying (`lie`, [Postures](#coordinate-boxes)) becomes that
-drawing. `stand` rises,
+drawing. `"propped": true` raises the head and shoulders, as on a lap, a
+pillow or a rock (the drawing `lie.propped`, else the body raised 28
+degrees); on someone already lying it raises them over its `duration`, so
+a body is taken up into a lap where it fell: sit the one whose lap it is
+on the ground just behind the head first (`sit` with no seat), then
+`hold` them; a `lie` without it lets the head back down. `stand` rises,
 `sit` sits back up. A `walk`, `run` or `jump` from sitting or lying
 rises first and ends 0.4 s or 1.3 s later; `stand` first for a slower rise.
 To open a shot already lying or sat, give the `lie` or `sit` at `t: 0` a

@@ -44,6 +44,7 @@ import {
   isPosture,
   laughFace,
   pickVariant,
+  propUp,
   pullAt,
   pullBeats,
   resolveFace,
@@ -545,6 +546,22 @@ export function characterSheetSvg(character: Character): string {
       }),
       ...(rig.name === 'humanoid' ? { zoom: 0.5, shift: -40 } : {}),
     },
+    // The head and shoulders raised, as on someone's lap.
+    ...(rig.name === 'humanoid'
+      ? [
+          {
+            ...make('lie: propped', () => {
+              const p = base('idle', 0);
+              applyVerb(rig, p, 'sit', 1);
+              applyVerb(rig, p, 'lie', 1);
+              propUp(rig, p, 1);
+              return p;
+            }),
+            zoom: 0.5,
+            shift: -40,
+          },
+        ]
+      : []),
     make('talking', () => base('idle', 0), 'neutral', true),
     // Halfway through a turn the face looks straight out: check it is centred on the head.
     ...(rig.turn

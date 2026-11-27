@@ -31,6 +31,11 @@ export interface Pose {
    * a torso drawn in `lie` becomes the whole person (`posed` with `whole`).
    */
   lying?: number;
+  /**
+   * Lying with the head and shoulders raised, 0..1 (`lie` with `propped`): on someone's lap,
+   * a pillow, a rock. A torso drawn in `lie.propped` is drawn instead of `lie` from halfway.
+   */
+  propped?: number;
   /** Pixel offsets per part in canonical units. */
   off: Record<string, [number, number]>;
   /** Whole-body offset and scale (about the feet). */
@@ -165,9 +170,19 @@ export interface Pose {
  * cloth skinned to a raised thigh juts out along it as a stiff sheet, and the shins of
  * knees on the floor lie back out from under it; drawn, it drapes and pools. `lie` (and `lie.closed`, the eyes shut) is the
  * torso's only: the whole person lying on their back, which a body turned onto its back
- * flattens into a paper cut-out.
+ * flattens into a paper cut-out; `lie.propped` (and `lie.propped.closed`) the same with the
+ * head and shoulders raised (`lie` with `propped`).
  */
-export const POSTURES = ['sit', 'floor', 'kneel', 'knees', 'lie', 'lie.closed'] as const;
+export const POSTURES = [
+  'sit',
+  'floor',
+  'kneel',
+  'knees',
+  'lie',
+  'lie.closed',
+  'lie.propped',
+  'lie.propped.closed',
+] as const;
 export type Posture = (typeof POSTURES)[number];
 export const isPosture = (k: string): boolean => (POSTURES as readonly string[]).includes(k);
 /** How far into a posture the body has settled before parts drawn in it start to show. */
@@ -675,6 +690,25 @@ const DEG = 180 / Math.PI;
 const BACK_DEPTH = 40;
 /** How far short of the floor a lying animal's folded feet stop (see `lie`). */
 const LIE_TUCK = 10;
+/**
+ * Lying propped up (`propped`), degrees the back is raised off the floor about the hips, as
+ * a lap raises it, and the head tipped on toward the chest; enough that a face drawn turned
+ * up to the sky is seen across the room.
+ */
+const PROPPED = { back: 28, head: 8 };
+
+/**
+ * A person lying (`lie`, `l` of the way down) with the head and shoulders raised, `p` of
+ * the way up: on someone's lap, a pillow, a rock. Only a person: an animal lies as it does.
+ */
+export function propUp(rig: Rig, pose: Pose, p: number, l = 1): void {
+  if (rig.name !== 'humanoid' || p <= 0) return;
+  const k = easeInOut(p) * easeInOut(l);
+  pose.rot.torso = (pose.rot.torso ?? 0) + PROPPED.back * k;
+  pose.rot.head = (pose.rot.head ?? 0) + PROPPED.head * k;
+  pose.propped = k;
+}
+
 /** How far a lying animal's head sinks into its shoulders. */
 const LIE_HEAD = 10;
 /** How steeply a lying animal's forearm comes down to the paw, at most, degrees. */

@@ -643,6 +643,7 @@ export function validateShot(shot: Shot, project: Project): Problem[] {
     if (a.count !== undefined && a.do !== 'pull') warn(w, `'count' is only read on a pull`);
     out.push(...catchProblems(shot, project, a, w));
     if (a.knees !== undefined && a.do !== 'kneel') warn(w, `'knees' is only read on a kneel`);
+    if (a.propped !== undefined && a.do !== 'lie') warn(w, `'propped' is only read on a lie`);
     if (a.stoop && !(a.do && ['pickup', 'putdown', 'hold', 'wipe'].includes(a.do)))
       warn(w, `'stoop' is only read on a pickup, putdown, hold or wipe`);
     if (a.do === 'pickup' && !a.attach)

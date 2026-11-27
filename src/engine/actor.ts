@@ -31,6 +31,7 @@ import {
   NOCKED_DOWN,
   pickVariant,
   postureShown,
+  propUp,
   quadrupedTurn,
   resolveFace,
   restBend,
@@ -66,6 +67,7 @@ export function poseFor(actor: ActorState, t: number): Pose {
   else if (sat || climbs) applyVerb(rig, pose, 'sit', actor.sit, seat);
   if (sat && actor.perched) pose.dy -= seat * (1 - easeInOut(actor.sit));
   if (actor.lie > 0) applyVerb(rig, pose, 'lie', actor.lie, seat);
+  if (actor.lie > 0 && actor.propped) propUp(rig, pose, actor.propped, actor.lie);
   // The body brought to the height a drawn posture puts it at before any verb reaches from
   // it: after, a hand sent to a spot is off by however far the drawing moved the shoulder.
   // A kneel (a verb) and a drawing lying are placed last instead, where the body has got to.
@@ -473,7 +475,8 @@ function sitPosture(
  * over the box's middle, so it is moved (`posed.at`) to lie where the body turned onto its
  * back has its hips, its lowest point on the floor (or the bed); the body itself stays put,
  * so a hand held to a shoulder or a bubble finds it there. `lie.closed`, if drawn, once a
- * `face` shuts the eyes. False when there is no such drawing or it has not started to show.
+ * `face` shuts the eyes; `lie.propped` (and `lie.propped.closed`), if drawn, from halfway up
+ * as the head and shoulders are raised (`Pose.propped`). False when there is no such drawing or it has not started to show.
  */
 function lieDown(
   character: Character,
@@ -486,8 +489,10 @@ function lieDown(
     return false;
   const f = postureShown(pose.lying);
   if (!f) return false;
-  const variant: Posture =
-    overrides.eyes === 'closed' && torso['lie.closed'] !== undefined ? 'lie.closed' : 'lie';
+  const up = (pose.propped ?? 0) >= 0.5 && torso['lie.propped'] !== undefined;
+  const open: Posture = up ? 'lie.propped' : 'lie';
+  const shut: Posture = up ? 'lie.propped.closed' : 'lie.closed';
+  const variant = overrides.eyes === 'closed' && torso[shut] !== undefined ? shut : open;
   let bottom = -Infinity;
   for (const piece of topLevelPieces(torso[variant])) {
     const e = verticalExtent(piece);
@@ -1697,6 +1702,7 @@ export function actorHeadTop(actor: ActorState, pose: Pose): { x: number; y: num
     const held = emptyPose();
     applyVerb(rig, held, 'sit', actor.sit);
     if (actor.lie > 0) applyVerb(rig, held, 'lie', actor.lie);
+    if (actor.lie > 0 && actor.propped) propUp(rig, held, actor.propped, actor.lie);
     [sx, sy] = toRoot(rig, held, 'head', rig.speaker);
   }
   const side = sideOf(actor);

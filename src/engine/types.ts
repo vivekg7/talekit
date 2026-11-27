@@ -1037,6 +1037,12 @@ export const ActionSchema = z
       .describe(
         'kneel: down on the back knee, the front foot planted ahead (1, default), or on both (2). A long skirt is drawn kneeling in legR.kneel (one knee) and legR.knees (both)'
       ),
+    propped: z
+      .boolean()
+      .optional()
+      .describe(
+        "lie: a person lies with the head and shoulders raised, as on someone's lap, a pillow or a rock; a lie with it while already lying raises them over its duration (taken up into someone's lap where they fell), one without lets them back down. A torso drawn so in lie.propped (and lie.propped.closed) is drawn instead of lie. Cast the one whose lap it is sitting just behind the head (sit with no seat), holding them (hold)"
+      ),
     stoop: z
       .enum(['knees', 'waist'])
       .optional()

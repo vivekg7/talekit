@@ -1325,6 +1325,49 @@ describe('postures', () => {
     expect(poseFor(actorAt(p, 'kid', 0.7), 0.7).posed?.variant).not.toBe('lie');
   });
 
+  it('raises a lying head and shoulders onto a lap, as drawn propped or bent', () => {
+    const kid = LIBRARY.characters.kid;
+    const flat = "<rect x='-100' y='330' width='300' height='60' fill='#123456'/>";
+    const up = "<rect x='-100' y='300' width='300' height='90' fill='#abcdef'/>";
+    const upShut = "<rect x='-100' y='300' width='300' height='90' fill='#fedcba'/>";
+    const torso =
+      typeof kid.parts.torso === 'string' ? { default: kid.parts.torso } : kid.parts.torso;
+    const lying = CharacterSchema.parse({
+      ...kid,
+      id: 'lying',
+      parts: {
+        ...kid.parts,
+        torso: { ...torso, lie: flat, 'lie.propped': up, 'lie.propped.closed': upShut },
+      },
+    });
+    // Fallen flat, then taken up into a lap where it lies, over a second.
+    const p = project([
+      { t: 0, actor: 'kid', do: 'lie', duration: 0.05 },
+      { t: 2, actor: 'kid', do: 'lie', propped: true, duration: 1 },
+    ]);
+    p.characters.kid = lying;
+    const at = (t: number) => poseFor(actorAt(p, 'kid', t), t);
+    expect(actorAt(p, 'kid', 1).propped).toBeUndefined();
+    expect(at(1).posed?.variant).toBe('lie');
+    // Swapped for the drawing halfway up, its lowest point still on the floor.
+    expect(at(2.4).posed?.variant).toBe('lie');
+    expect(at(2.6).posed?.variant).toBe('lie.propped');
+    const raised = at(4);
+    expect(actorAt(p, 'kid', 4).propped).toBe(1);
+    expect(raised.dy + raised.posed!.at![1]).toBeCloseTo(400 - 390, 0);
+    expect(characterBody(lying, raised)).toContain('#abcdef');
+    p.shots[0].actions.push({ t: 3.5, actor: 'kid', face: { eyes: 'closed' } } as never);
+    expect(characterBody(lying, at(4))).toContain('#fedcba');
+    // The body under the drawing (where a hand on the shoulder goes) is raised as much.
+    const plain = project([{ t: 0, actor: 'kid', do: 'lie', duration: 0.05 }]);
+    const bent = project([{ t: 0, actor: 'kid', do: 'lie', propped: true, duration: 0.05 }]);
+    const torsoAt = (q: typeof p) => poseFor(actorAt(q, 'kid', 1), 1).rot.torso;
+    expect(torsoAt(bent) - torsoAt(plain)).toBeCloseTo(28, 0);
+    // Sitting back up lets it down off the lap first.
+    bent.shots[0].actions.push({ t: 2, actor: 'kid', do: 'sit' } as never);
+    expect(actorAt(bent, 'kid', 4).propped).toBeUndefined();
+  });
+
   it('with no floor drawn, sits as drawn on a seat lower by up to a thigh, the feet forward', () => {
     const kid = skirted(false);
     // The drawing fits a seat 96 high and the thigh is 330 - 272 = 58: down to a seat 38 high.

@@ -211,6 +211,8 @@ export interface ActorState {
   falling?: boolean;
   /** 0 up, 1 lying down (from sitting); in between while lying back or sitting up. */
   lie: number;
+  /** Lying with the head and shoulders raised (`lie` with `propped`), 0..1; absent when not. */
+  propped?: number;
   /** The anchor's perspective scale under the actor (already folded into `scale`). */
   perspective: number;
   /** Stood or sat on a raised spot that gives its `ground` (a log, a branch): that y. */
@@ -1306,6 +1308,10 @@ export function resolveActor(
   let lying = false;
   let lieAt = -Infinity;
   let lieFrom = 0;
+  let propped = false;
+  let propAt = -Infinity;
+  let propFrom = 0;
+  let propTime = LIE_TIME;
   let turnAt = -Infinity;
   let turnFrom: Facing = facing;
   let holder: string | undefined;
@@ -1359,7 +1365,18 @@ export function resolveActor(
   };
   const lieAmount = (time: number) =>
     lerp(lieFrom, lying ? 1 : 0, clamp01((time - lieAt) / lieTime));
+  const propAmount = (time: number) =>
+    lerp(propFrom, propped ? 1 : 0, clamp01((time - propAt) / propTime));
+  const propTo = (up: boolean, at: number, time: number) => {
+    if (up === propped) return;
+    propFrom = propAmount(at);
+    propAt = at;
+    propTime = time;
+    propped = up;
+  };
   const lieTo = (down: boolean, at: number, time = LIE_TIME) => {
+    // Sitting up or getting up, the head comes down off the lap first.
+    if (!down) propTo(false, at, time);
     if (down === lying) return;
     lieFrom = lieAmount(at);
     lieAt = at;
@@ -1386,7 +1403,11 @@ export function resolveActor(
   };
   const stance = () => {
     const s = { sitting, sitFrom, sitAt, sitTime, lying, lieFrom, lieAt, lieTime };
-    return () => ({ sitting, sitFrom, sitAt, sitTime, lying, lieFrom, lieAt, lieTime } = s);
+    const p = { propped, propFrom, propAt, propTime };
+    return () => {
+      ({ sitting, sitFrom, sitAt, sitTime, lying, lieFrom, lieAt, lieTime } = s);
+      ({ propped, propFrom, propAt, propTime } = p);
+    };
   };
 
   for (const a of actions) {
@@ -1676,6 +1697,9 @@ export function resolveActor(
           const down = sitting ? 0 : SIT_TIME * k;
           if (!sitting && !perch) seat = 0;
           sitTo(true, at, SIT_TIME * k);
+          // Raised onto a lap (or let down off it) as it lies back, or, lying already, over
+          // the action: taken up into someone's lap where it fell.
+          propTo(!!a.propped, at + down, LIE_TIME * k);
           lieTo(true, at + down, LIE_TIME * k);
         }
       } else if (verb === 'stand') {
@@ -1972,6 +1996,7 @@ export function resolveActor(
     perched: perched && seat > 0,
     falling: !heldBy && !!move?.fall && t >= move.t0 && t < move.t1,
     lie: lieAmount(t),
+    ...(propAmount(t) > 0 ? { propped: propAmount(t) } : {}),
     perspective: point.scale,
     ...(point.ground !== undefined && !heldBy ? { ground: point.ground } : {}),
     on: heldBy ? undefined : on,
