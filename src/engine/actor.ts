@@ -27,8 +27,10 @@ import {
   isPosture,
   laughFace,
   holdArmOf,
+  moveShoulders,
   NOCKED_DOWN,
   pickVariant,
+  postureShown,
   quadrupedTurn,
   resolveFace,
   restBend,
@@ -393,9 +395,6 @@ function swingBack(rig: Rig, pose: Pose, f: { part: string; age: number; turns: 
   } else pose.rot[f.part] = (pose.rot[f.part] ?? 0) + (f.turns[0] ?? 0) * k;
 }
 
-/** How far into a posture the body has settled before parts drawn in it start to show. */
-const POSTURE_FROM = 0.6;
-
 /**
  * Parts with a variant for the posture the body is settling into (`Pose.posture`) take over
  * from the bent limbs as it gets there: drawn as they are, unturned and unbent, the body
@@ -427,6 +426,8 @@ function sitPosture(
   busy: ReadonlySet<string> = new Set()
 ): void {
   const p = pose.posture;
+  // Seen from behind, or with no drawing taking over, the arms hang from the rig's shoulders.
+  moveShoulders(rig, pose, 0);
   if (!p || pose.back || !rig.parts.legR) return;
   const drawn = (variant: Posture) => {
     const names: string[] = [];
@@ -459,9 +460,10 @@ function sitPosture(
     } else if (fits === undefined || p.seat > 1.5 * fits) return;
   }
   if (!got) return;
-  const f = easeInOut(clamp01((p.w - POSTURE_FROM) / (1 - POSTURE_FROM)));
+  const f = postureShown(p.w);
   if (!f) return;
   if (variant === 'floor') pose.dy += (rig.height - got.bottom - p.drop) * f;
+  if (variant === 'sit') moveShoulders(rig, pose, f, got.names);
   pose.posed = { parts: got.names, variant, f };
 }
 
@@ -482,7 +484,7 @@ function lieDown(
   const torso = character.parts.torso;
   if (!pose.lying || pose.back || typeof torso !== 'object' || torso.lie === undefined)
     return false;
-  const f = easeInOut(clamp01((pose.lying - POSTURE_FROM) / (1 - POSTURE_FROM)));
+  const f = postureShown(pose.lying);
   if (!f) return false;
   const variant: Posture =
     overrides.eyes === 'closed' && torso['lie.closed'] !== undefined ? 'lie.closed' : 'lie';

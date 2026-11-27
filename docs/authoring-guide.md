@@ -274,7 +274,13 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   little from above) sets `lapSeat`, the y where it does: the body comes
   down to it, and the lap is read and the hands rest that much lower. Don't
   squash the drawing up to the hips instead: the lap comes out short and
-  the hands high on it. An arm drawn in `sit` gives way to the rig's arm
+  the hands high on it. A body drawn sitting turned unlike the standing one
+  (a seat drawn side-on under a three-quarter figure, whose front shoulder
+  stands well forward of the side-on chest) gives the shoulder it has there
+  as `pivots` `armR.sit` (or `armL.sit`): sat in the drawing, the rig's arm
+  hangs, rests on the lap and points from there, not from a shoulder out in
+  front of the drawn chest (a far arm, drawn behind the body, a little inside
+  the chest, so its top stays hidden at every angle). An arm drawn in `sit` gives way to the rig's arm
   while its hand carries something or a verb takes it (unless `hands` says
   where that drawing's hand is). Not from behind.
   Where no drawing fits the seat the legs bend under the cloth and the lap

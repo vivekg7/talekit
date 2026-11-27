@@ -151,6 +151,11 @@ export interface Pose {
     /** Where the drawing is moved to, box units, on top of the body's own offset. */
     at?: [number, number];
   };
+  /**
+   * How far each arm's shoulder has been moved (in `off`) to where the lap drawn sitting
+   * has it (`Rig.lap.shoulders`), box units.
+   */
+  shoulders?: Record<string, Pt>;
 }
 
 /**
@@ -165,6 +170,11 @@ export interface Pose {
 export const POSTURES = ['sit', 'floor', 'kneel', 'knees', 'lie', 'lie.closed'] as const;
 export type Posture = (typeof POSTURES)[number];
 export const isPosture = (k: string): boolean => (POSTURES as readonly string[]).includes(k);
+/** How far into a posture the body has settled before parts drawn in it start to show. */
+export const POSTURE_FROM = 0.6;
+/** How far parts drawn in a posture have taken over, the body `w` of the way into it (0..1). */
+export const postureShown = (w: number): number =>
+  easeInOut(clamp01((w - POSTURE_FROM) / (1 - POSTURE_FROM)));
 /** Down on a knee or both: a posture, but not sat, so a reach is not made from a seat. */
 const kneeling = (pose: Pose) => pose.posture?.name === 'kneel' || pose.posture?.name === 'knees';
 
@@ -740,7 +750,7 @@ function restOnLap(rig: Rig, pose: Pose, k: number, depth: number): void {
   const { reach } = rig.lap!;
   for (const far of [false, true]) {
     const grip = (far && rig.farHold) || rig.hold;
-    const [sx] = rig.parts[grip.part].pivot;
+    const sx = rig.parts[grip.part].pivot[0] + (pose.shoulders?.[grip.part]?.[0] ?? 0);
     const leg = ['legL', 'legR'].reduce((a, b) =>
       Math.abs(rig.parts[a].pivot[0] - sx) <= Math.abs(rig.parts[b].pivot[0] - sx) ? a : b
     );
@@ -752,6 +762,21 @@ function restOnLap(rig: Rig, pose: Pose, k: number, depth: number): void {
       hy + Math.max(0, depth - SEAT_DEPTH),
     ]);
     reachTo(rig, pose, [x + pose.dx, y + pose.dy], k, 'none', far, REST_HANG);
+  }
+}
+
+/**
+ * The arms' shoulders `f` of the way to where the lap drawn sitting has them
+ * (`Rig.lap.shoulders`), as far as `shoulders` says they have come so far (`Pose.shoulders`),
+ * none for the arms in `drawn` (shown as drawn in the posture, where their drawing puts them).
+ */
+export function moveShoulders(rig: Rig, pose: Pose, f: number, drawn: string[] = []): void {
+  for (const [arm, [dx, dy]] of Object.entries(rig.lap?.shoulders ?? {})) {
+    const w = drawn.includes(arm) ? 0 : f;
+    const [ax, ay] = pose.shoulders?.[arm] ?? [0, 0];
+    if (!w && !ax && !ay) continue;
+    nudge(pose, arm, dx * w - ax, dy * w - ay);
+    pose.shoulders = { ...pose.shoulders, [arm]: [dx * w, dy * w] };
   }
 }
 
@@ -2467,7 +2492,11 @@ export function applyVerb(
         pose.dy += fall * k + seat * (1 - k);
         pose.rot.torso = 0;
         pose.posture = { name: seat > 0 ? 'sit' : 'floor', w: k, depth, seat, drop: fall };
-        if (lapShows(rig, seat, depth)) restOnLap(rig, pose, k, depth);
+        if (lapShows(rig, seat, depth)) {
+          // Into the lap drawn sitting, the arms hang from its shoulders before they rest.
+          moveShoulders(rig, pose, postureShown(k));
+          restOnLap(rig, pose, k, depth);
+        }
       }
       break;
     case 'lie': {

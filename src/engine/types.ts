@@ -164,7 +164,7 @@ export const CharacterSchema = z.object({
     .record(z.string(), z.tuple([z.number(), z.number()]))
     .optional()
     .describe(
-      "Rig parts that turn about a point of this character's own, [x, y] in the box: where the drawing joins its parent. { tail: [84, 128] } for a tail whose root is not at the rig's tail pivot (quadruped 44, 110), which would otherwise swing about a point part way along it. Hung parts set theirs in `hangs`"
+      "Rig parts that turn about a point of this character's own, [x, y] in the box: where the drawing joins its parent. { tail: [84, 128] } for a tail whose root is not at the rig's tail pivot (quadruped 44, 110), which would otherwise swing about a point part way along it. Hung parts set theirs in `hangs`. `armR.sit` (`armL.sit`): the shoulder of a person's lower body drawn sitting (`legR.sit`) turned unlike the standing one (side-on under a three-quarter figure), which the rig's arm hangs from while sat in it"
     ),
   bends: z
     .record(z.string(), z.tuple([z.number(), z.number()]))

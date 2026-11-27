@@ -65,10 +65,11 @@ export interface Rig {
    * drawn thighs reach, read across the drawing at the hips, and how far down the drawings
    * for the posture go. A lap drawn as seen (a three-quarter body's thighs come toward the
    * viewer, so they are shorter than the rig's) is where the hands rest. `seat`: how far
-   * under the hips the drawing meets the seat, when the character says (`lapSeat`). Set
-   * by `rigOf`.
+   * under the hips the drawing meets the seat, when the character says (`lapSeat`).
+   * `shoulders`: how far each arm's shoulder lies from its standing pivot in a body drawn
+   * sitting turned unlike the standing one (`pivots` `armR.sit`). Set by `rigOf`.
    */
-  lap?: { reach: number; bottom: number; seat?: number };
+  lap?: { reach: number; bottom: number; seat?: number; shoulders?: Record<string, Pt> };
   /**
    * A person's lower body drawn down on one knee (`legR.kneel`): where its front knee is,
    * as the joint (`knee`, box units), and how far down the drawings for the posture go. A
@@ -605,7 +606,14 @@ function lapped(rig: Rig, character: RigSource): Rig {
   if (!span || span[1] <= front) return rig;
   const bottom = drawnBottom(character, 'sit');
   if (bottom === undefined) return rig;
-  return { ...rig, lap: { reach: span[1] - front, bottom, seat } };
+  const shoulders: Record<string, Pt> = {};
+  for (const arm of ['armL', 'armR']) {
+    const at = character.pivots?.[`${arm}.sit`];
+    const [x, y] = rig.parts[arm].pivot;
+    if (at && (at[0] !== x || at[1] !== y)) shoulders[arm] = [at[0] - x, at[1] - y];
+  }
+  const lap = { reach: span[1] - front, bottom, seat };
+  return { ...rig, lap: Object.keys(shoulders).length ? { ...lap, shoulders } : lap };
 }
 
 /**

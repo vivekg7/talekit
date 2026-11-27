@@ -1048,6 +1048,50 @@ describe('postures', () => {
     expect(p.rot.armR!).toBeLessThan(-85);
   });
 
+  it('hangs an arm from the shoulder the drawn sit has (`armR.sit`), resting and pointing', () => {
+    const base = skirted(false);
+    const [px, py] = rigOf(base).parts.armR.pivot;
+    // Drawn side-on sitting, the shoulder 30 further back and 4 lower than the standing one.
+    const kid = CharacterSchema.parse({ ...base, pivots: { 'armR.sit': [px - 30, py + 4] } });
+    const rig = rigOf(kid);
+    expect(rig.parts.armR.pivot).toEqual([px, py]);
+    expect(rig.lap?.shoulders).toEqual({ armR: [-30, 4] });
+    const shoulder = (p: ReturnType<typeof sitOn>, arm: string) =>
+      toRoot(rig, p, arm, rig.parts[arm].pivot);
+    // Where the shoulders are sat with none given (the turned body steps the arms a little).
+    const plain = sitOn(base, 100);
+    const [sx, sy] = toRoot(rigOf(base), plain, 'armR', [px, py]);
+    const p = sitOn(kid, 100);
+    expect(shoulder(p, 'armR')[0]).toBeCloseTo(sx - 30, 5);
+    expect(shoulder(p, 'armR')[1]).toBeCloseTo(sy + 4, 5);
+    expect(shoulder(p, 'armL')).toEqual(toRoot(rigOf(base), plain, 'armL', rig.parts.armL.pivot));
+    // The hand still comes down onto the lap, from there.
+    const hip = rig.parts.legR.pivot[1];
+    expect(Math.abs(toRoot(rig, p, rig.farHold!.part, rig.farHold!.point)[1] - hip)).toBeLessThan(
+      3
+    );
+    // And points from there (the body leans into it, the shoulder with it).
+    applyVerb(rig, p, 'point', 0.5, 0, undefined, 2);
+    applyVerb(rigOf(base), plain, 'point', 0.5, 0, undefined, 2);
+    const [ax, ay] = shoulder(p, 'armR');
+    const [bx, by] = toRoot(rigOf(base), plain, 'armR', [px, py]);
+    expect(Math.hypot(ax - bx, ay - by)).toBeCloseTo(Math.hypot(30, 4), 5);
+    // Standing it hangs from its own pivot.
+    const up = basePose(rig, 'idle', 0, 0);
+    expect(up.off.armR).toBeUndefined();
+    // An arm drawn sitting is drawn where its drawing puts it.
+    const drawn = CharacterSchema.parse({
+      ...kid,
+      parts: {
+        ...kid.parts,
+        armR: { default: kid.parts.armR, sit: "<rect x='120' y='170' width='16' height='60'/>" },
+      },
+    });
+    const q = sitOn(drawn, 100);
+    expect(q.posed?.parts).toContain('armR');
+    expect(q.off.armR ?? [0, 0]).toEqual([0, 0]);
+  });
+
   it('rests what it carries in the lap, sat, and gives a drawn sitting arm back to the rig', () => {
     const lantern = CharacterSchema.parse({
       id: 'lantern',
