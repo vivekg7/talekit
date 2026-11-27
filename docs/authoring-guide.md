@@ -231,7 +231,7 @@ Library: `kid` (girl), `boy`, `grownup` (man), `woman` (kurta, plait),
   shade darker, its border too), and it is a skirt round the legs rather
   than a sheet in front of them: the inside is drawn behind both legs and
   bent as the skirt is, and the skirt then gives a stride only part of the
-  way (its back edge about a third, its front most of it), so the hem keeps
+  way (its back edge about a fifth, its front most of it), so the hem keeps
   near its drawn shape and the legs come out from inside the cloth, its
   back showing round the thigh behind; without one the skirt stretches all
   the way between the legs, or the thigh behind would show against the

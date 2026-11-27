@@ -90,6 +90,9 @@ describe('skirt', () => {
     // inside showing just past its back edge but never past its front.
     expect(sheet.hemBack[0]).toBeLessThan(60 - 20);
     expect(outside.hemBack[0]).toBeGreaterThan(sheet.hemBack[0] + 15);
+    // The leg behind comes out from under the hem, which stays near the calf as a gown's does
+    // in Gemini's walking pictures: taken a third of the way back it flared past the heel.
+    expect(outside.hemBack[0]).toBeGreaterThan(60 - 8);
     expect(outside.hemFront[0]).toBeLessThan(sheet.hemFront[0] - 4);
     expect(inside.hemBack[0]).toBeLessThan(outside.hemBack[0]);
     expect(inside.hemBack[0]).toBeGreaterThan(sheet.hemBack[0]);

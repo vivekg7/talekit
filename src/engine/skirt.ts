@@ -37,12 +37,13 @@ const TRAIL: [number, number] = [0.7, 0.2];
  * How far a skirt with an inside drawn (the humanoid's `skirtBack`) takes its back edge back
  * with the leg behind: the thigh comes out from inside the cloth, the skirt's back showing
  * round it. With nothing behind the legs it must go all the way, or the thigh shows against
- * the ground, and the hem stretched far wider than cloth would go.
+ * the ground, and the hem stretched far wider than cloth would go. A fifth: the calf comes
+ * out from under the hem, as in a gown's walk drawn by hand; a third flared it past the heel.
  */
 const LINED: Record<SkirtLayer, [number, number]> = {
   sheet: [1, 1],
-  outside: [0.35, 0.7],
-  inside: [0.45, 0.7],
+  outside: [0.2, 0.7],
+  inside: [0.3, 0.7],
 };
 
 /**
