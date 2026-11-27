@@ -413,6 +413,12 @@ export const WeatherSchema = z
       .describe(
         'Wind: positive blows to the right, negative to the left, 1 a gale. It slants rain, drifts snow, smoke, sparks and leaves, moves the clouds, and from 0.3 up draws wavy gusts streaming across the frame'
       ),
+    gusts: z
+      .boolean()
+      .optional()
+      .describe(
+        'false: no wavy gust streaks at any wind, for a painted storybook look where curling white lines read as cartoon wind. The wind still slants rain, drives snow and leaves and blows springs and sails. Default true; a weather action is the whole new weather, so repeat it there'
+      ),
     leaves: z
       .object({
         amount: z.number().min(0.1).max(1).default(0.5),

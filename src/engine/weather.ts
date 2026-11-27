@@ -167,6 +167,7 @@ function blendWeather(a: Weather, b: Weather, u: number): Weather {
           }
         : undefined,
     wind: num(a.wind, b.wind),
+    gusts: u < 0.5 ? a.gusts : b.gusts,
     heat: num(a.heat, b.heat),
     scale: b.scale ?? a.scale,
     // A storm's strikes start or stop halfway through the turn.
@@ -224,7 +225,7 @@ export function weatherView(
     front += snow('front', w.snow.amount, ctx, top);
   }
   if (w.leaves) front += leaves(w.leaves.amount, w.leaves.colors ?? LEAF_COLORS, ctx);
-  if (Math.abs(wind) >= 0.3) front += gusts(ctx);
+  if (Math.abs(wind) >= 0.3 && w.gusts !== false) front += gusts(ctx);
   // Screen space inside the world group: undo the stage's camera transform.
   const unCamera = `translate(${n(c.x)} ${n(c.y)}) scale(${n(1 / c.zoom)}) translate(${n(-W / 2)} ${n(-H / 2)})`;
   if (back) stage += `<g transform='${unCamera}'>${back}</g>`;

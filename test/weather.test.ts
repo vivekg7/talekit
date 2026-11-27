@@ -74,6 +74,23 @@ describe('weather', () => {
       for (const [, y1] of lines(svg, cls)) expect(y1).toBeGreaterThanOrEqual(300 - 0.01);
   });
 
+  it('draws gust streaks in a wind unless told not to, still slanting the rain', () => {
+    const windy = project({ weather: { rain: {}, wind: 0.8 } });
+    expect(composeFrame(windy, windy.shots[0], 1)).toContain("class='gusts'");
+    const still = project({ weather: { rain: {}, wind: 0.8, gusts: false } });
+    const svg = composeFrame(still, still.shots[0], 1);
+    expect(svg).not.toContain("class='gusts'");
+    const slant = lines(svg, 'rain-back').map(([x1, , x2]) => x2 - x1);
+    expect(slant.every((d) => d > 0)).toBe(true);
+    // Through a weather action, kept off where the new weather says so too.
+    const turned = project(
+      { weather: { wind: 0.4, gusts: false } },
+      { actions: [{ t: 0, weather: { wind: 1, gusts: false }, duration: 0.5 }] }
+    );
+    for (const t of [0.1, 0.4, 2])
+      expect(composeFrame(turned, turned.shots[0], t)).not.toContain("class='gusts'");
+  });
+
   it("lets a shot's weather replace the scene's", () => {
     const p = project({ weather: { rain: {} } }, { weather: {} });
     expect(composeFrame(p, p.shots[0], 1)).not.toContain('rain-');

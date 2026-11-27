@@ -968,7 +968,10 @@ on the ground, fire-pit stones) and name the rest. Paint a fair sky and let
   leaves for a close-up scene drawn large.
 - `wind` (-1 to 1, positive blows right): slants rain, carries snow,
   smoke, sparks and leaves, moves clouds, gusts from 0.3, blows springs and
-  leans `sail` props ([Carrying](#carrying-attach)).
+  leans `sail` props ([Carrying](#carrying-attach)). From 0.3 it also
+  draws wavy white gust streaks; `"gusts": false` leaves them out (a
+  painted, grown-up look, where they read as cartoon wind) and keeps
+  everything else the wind does.
   `leaves: { "amount": 0.5 }` tumbles leaves (`colors` recolours).
 - `clouds`: drift down to `low` (default 0.32 × height); `dark` 0 white to
   1 storm (darkens the frame); from `amount` 0.4 they wash out `far`.
